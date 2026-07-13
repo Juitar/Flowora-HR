@@ -1,0 +1,21 @@
+# 复制为 application-cloud.yml 后填写真实配置；该文件不会被 Git 跟踪。
+spring:
+  datasource:
+    # 云 MySQL 建议开启 TLS；参数以云服务商的连接说明为准。
+    url: jdbc:mysql://<host>:3306/<database>?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=true
+    username: <username>
+    password: <password>
+  data:
+    redis:
+      host: <redis-host>
+      port: 6379
+      username: <redis-username>
+      password: <redis-password>
+      ssl:
+        enabled: true
+
+minio:
+  endpoint: https://<object-storage-endpoint>
+  access-key: <access-key>
+  secret-key: <secret-key>
+  bucket: flowora-hr

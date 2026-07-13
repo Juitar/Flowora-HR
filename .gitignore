@@ -1,0 +1,45 @@
+# Java
+backend/target/
+*.class
+
+# Node
+frontend/node_modules/
+frontend/dist/
+frontend/coverage/
+frontend/.vite/
+*.tsbuildinfo
+
+# Logs
+*.log
+logs/
+
+# Local environment and IDE files
+.env
+.env.*.local
+backend/src/main/resources/application-cloud.yml
+.idea/
+.vscode/
+*.iml
+
+# Runtime data
+deploy/data/
+
+# Local Docker overrides
+docker-compose.override.yml
+
+# Database dumps and backups
+*.sql.gz
+*.dump
+backups/
+
+# Certificates and private keys
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+
+# Operating system files
+.DS_Store
+Thumbs.db
+Desktop.ini
