@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <defs>
+    <!-- 核心亮白光束 -->
+    <linearGradient id="glow-core" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="1" />
+      <stop offset="10%" stop-color="#3BE2F6" stop-opacity="0.8" />
+      <stop offset="100%" stop-color="#60A5FA" stop-opacity="0" />
+    </linearGradient>
+
+    <!-- 外围青蓝发光晕染 -->
+    <linearGradient id="glow-outer" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#3BE2F6" stop-opacity="0.8" />
+      <stop offset="50%" stop-color="#60A5FA" stop-opacity="0.4" />
+      <stop offset="100%" stop-color="#8B5CF6" stop-opacity="0" />
+    </linearGradient>
+
+    <!-- 地面蓝色光斑反射 -->
+    <radialGradient id="ground-refl" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#3BE2F6" stop-opacity="0.6" />
+      <stop offset="30%" stop-color="#60A5FA" stop-opacity="0.3" />
+      <stop offset="100%" stop-color="#05080F" stop-opacity="0" />
+    </radialGradient>
+    
+    <!-- 地面深色环境投影 -->
+    <radialGradient id="ground-shadow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#020408" stop-opacity="0.5" />
+      <stop offset="40%" stop-color="#05080F" stop-opacity="0.15" />
+      <stop offset="100%" stop-color="#05080F" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+
+  <!-- 地面物理投影 -->
+  <ellipse cx="50" cy="85" rx="40" ry="10" fill="url(#ground-shadow)" />
+
+  <!-- 漏斗形外层发光 (更宽散) -->
+  <path d="M 35 15 L 65 15 L 85 75 C 85 75, 50 85, 15 75 Z" fill="url(#glow-outer)" filter="blur(6px)" />
+  
+  <!-- 漏斗形核心高光束 (锐利集中) -->
+  <path d="M 40 15 L 60 15 L 70 65 C 70 65, 50 72, 30 65 Z" fill="url(#glow-core)" filter="blur(2px)" />
+
+  <!-- 地面高亮反射光斑 -->
+  <ellipse cx="50" cy="85" rx="25" ry="5" fill="url(#ground-refl)" />
+  <ellipse cx="50" cy="85" rx="10" ry="2" fill="#FFFFFF" filter="blur(1px)" opacity="0.6" />
+</svg>

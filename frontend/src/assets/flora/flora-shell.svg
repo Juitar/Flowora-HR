@@ -1,0 +1,89 @@
+<svg 
+  xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <defs>
+    <!-- 1. 外壳材质：高光白瓷/塑料立体渐变 -->
+    <radialGradient id="shell-base" cx="35%" cy="25%" r="75%" fx="30%" fy="20%">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="35%" stop-color="#F8FAFC" />
+      <stop offset="70%" stop-color="#E2E8F0" />
+      <stop offset="95%" stop-color="#A5B4FC" />
+      <stop offset="100%" stop-color="#8B9BD1" />
+    </radialGradient>
+    <!-- 2. 外壳顶部/左侧锐利边缘反光 -->
+    <linearGradient id="shell-edge-light" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="1" />
+      <stop offset="30%" stop-color="#FFFFFF" stop-opacity="0.4" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
+    </linearGradient>
+    <!-- 3. 外壳底部环境蓝光反射 -->
+    <radialGradient id="shell-bot-light" cx="50%" cy="95%" r="60%" fx="50%" fy="95%">
+      <stop offset="0%" stop-color="#3BE2F6" stop-opacity="0.55" />
+      <stop offset="50%" stop-color="#60A5FA" stop-opacity="0.2" />
+      <stop offset="100%" stop-color="#A5B4FC" stop-opacity="0" />
+    </radialGradient>
+    <!-- 4. 深色面罩玻璃材质渐变 (中心稍微亮，边缘黑) -->
+    <radialGradient id="screen-base" cx="45%" cy="35%" r="65%" fx="40%" fy="30%">
+      <stop offset="0%" stop-color="#1E293B" />
+      <stop offset="50%" stop-color="#0F172A" />
+      <stop offset="90%" stop-color="#05080F" />
+      <stop offset="100%" stop-color="#020408" />
+    </radialGradient>
+    <!-- 5. 屏幕青色呼吸灯带渐变 -->
+    <linearGradient id="screen-ring" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#65D6BE" />
+      <stop offset="30%" stop-color="#3BE2F6" />
+      <stop offset="70%" stop-color="#60A5FA" />
+      <stop offset="100%" stop-color="#A98BFF" />
+    </linearGradient>
+    <!-- 6. 屏幕玻璃内高光层 (模拟曲面玻璃反光) -->
+    <linearGradient id="screen-hl" x1="0%" y1="0%" x2="30%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.5" />
+      <stop offset="25%" stop-color="#FFFFFF" stop-opacity="0.1" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
+    </linearGradient>
+    <!-- 7. 外壳底部背光阴影，产生悬浮立体感 -->
+    <filter id="bottom-shadow">
+      <feDropShadow dx="0" dy="6" stdDeviation="5" flood-color="#1E293B" flood-opacity="0.25"/>
+    </filter>
+    <!-- 8. 面罩嵌入凹陷阴影 -->
+    <filter id="screen-inset">
+      <feOffset dx="0" dy="3"/>
+      <feGaussianBlur stdDeviation="2.5" result="offset-blur"/>
+      <feComposite operator="out" in="SourceGraphic" in2="offset-blur" result="inverse"/>
+      <feFlood flood-color="#020408" flood-opacity="0.75" result="color"/>
+      <feComposite operator="in" in="color" in2="inverse" result="shadow"/>
+      <feComposite operator="over" in="shadow" in2="SourceGraphic"/>
+    </filter>
+  </defs>
+  <!-- ================= 躯干渲染 ================= -->
+  <!-- 带有底部阴影的圆滚滚的主壳体 -->
+  <ellipse cx="50" cy="48" rx="46" ry="43" fill="url(#shell-base)" filter="url(#bottom-shadow)" />
+  <!-- 底部环境反射蓝光层，融合进主材质 -->
+  <ellipse cx="50" cy="48" rx="46" ry="43" fill="url(#shell-bot-light)" style="mix-blend-mode: screen;" />
+  <!-- 顶部和左侧强烈高光轮廓线，增加材质光泽和厚度感 -->
+  <ellipse cx="50" cy="48" rx="45" ry="42" fill="none" stroke="url(#shell-edge-light)" stroke-width="2.5" />
+  <!-- 外壳内侧暗部，强化形体边缘的体量感 -->
+  <ellipse cx="50" cy="48" rx="46" ry="43" fill="none" stroke="#64748B" stroke-width="1.5" stroke-opacity="0.3" />
+  <!-- ================= 屏幕与灯圈渲染 ================= -->
+  <!-- 屏幕挖孔的立体倒角暗边 (模拟接缝深度) -->
+  <path d="M 20 48 C 20 28, 30 22, 50 22 C 70 22, 80 28, 80 48 C 80 68, 70 74, 50 74 C 30 74, 20 68, 20 48 Z" 
+        fill="none" stroke="#64748B" stroke-width="5" filter="blur(2px)" opacity="0.6"/>
+  <!-- 高亮呼吸灯圈发光晕染 (强模糊) -->
+  <path d="M 21 48 C 21 28, 31 23, 50 23 C 69 23, 79 28, 79 48 C 79 68, 69 73, 50 73 C 31 73, 21 68, 21 48 Z" 
+        fill="none" stroke="#3BE2F6" stroke-width="8" filter="blur(5px)" opacity="0.65"/>
+  <!-- 呼吸灯圈高亮核心实体线 -->
+  <path d="M 21 48 C 21 28, 31 23, 50 23 C 69 23, 79 28, 79 48 C 79 68, 69 73, 50 73 C 31 73, 21 68, 21 48 Z" 
+        fill="none" stroke="url(#screen-ring)" stroke-width="2.5" />
+  <!-- 深色面罩玻璃主体 (应用内发光/内阴影使之看起来深陷) -->
+  <path d="M 22.5 48 C 22.5 29, 32 24.5, 50 24.5 C 68 24.5, 77.5 29, 77.5 48 C 77.5 67, 68 71.5, 50 71.5 C 32 71.5, 22.5 67, 22.5 48 Z" 
+        fill="url(#screen-base)" filter="url(#screen-inset)" />
+  <!-- 曲面玻璃强烈反光层 1 (大面积柔和泛白) -->
+  <path d="M 23.5 48 C 23.5 30, 32 25.5, 50 25.5 C 68 25.5, 76.5 30, 76.5 48 C 65 38, 35 38, 23.5 48 Z" 
+        fill="url(#screen-hl)" />
+  <!-- 曲面玻璃强烈反光层 2 (非常锐利的左上弧线高光) -->
+  <path d="M 26 42 C 28 30, 38 27, 50 27 C 62 27, 72 30, 74 42 C 64 33, 36 33, 26 42 Z" 
+        fill="#FFFFFF" opacity="0.35" filter="blur(0.5px)" />
+  <!-- 右下角玻璃反光 (微弱反射环境色) -->
+  <path d="M 75 56 C 73 66, 65 70, 50 70 C 40 70, 32 68, 27 60 C 35 68, 65 68, 75 56 Z" 
+        fill="#3BE2F6" opacity="0.15" filter="blur(1px)" />
+</svg>

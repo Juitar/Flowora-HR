@@ -1,0 +1,34 @@
+<svg 
+  xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <defs>
+    <filter id="neon-cyan" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="1.5" result="blur1" />
+      <feGaussianBlur stdDeviation="3" result="blur2" />
+      <feGaussianBlur stdDeviation="5" result="blur3" />
+      <feMerge>
+        <feMergeNode in="blur3" />
+        <feMergeNode in="blur2" />
+        <feMergeNode in="blur1" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+  </defs>
+  <g filter="url(#neon-cyan)" fill="none" stroke="#3BE2F6" stroke-width="3.5" stroke-linecap="round">
+    <!-- 倾听时专注的眼线 (略微弯曲) -->
+    <path d="M 37 45 Q 42 42 47 45" />
+    <path d="M 53 45 Q 58 42 63 45" />
+    <!-- 嘴部声波动画波纹 -->
+    <path class="wave1" d="M 44 54 L 44 54" stroke-width="4"/>
+    <path class="wave2" d="M 50 54 L 50 54" stroke-width="4"/>
+    <path class="wave3" d="M 56 54 L 56 54" stroke-width="4"/>
+  </g>
+  <style>
+    @keyframes wave {
+      0%, 100% { transform: scaleY(1); }
+      50% { transform: scaleY(3.5); }
+    }
+    .wave1 { animation: wave 1s infinite; transform-origin: 50% 54px; }
+    .wave2 { animation: wave 1s infinite 0.2s; transform-origin: 50% 54px; }
+    .wave3 { animation: wave 1s infinite 0.4s; transform-origin: 50% 54px; }
+  </style>
+</svg>

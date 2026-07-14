@@ -1,0 +1,31 @@
+<svg 
+  xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <defs>
+    <filter id="neon-cyan" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="1.5" result="blur1" />
+      <feGaussianBlur stdDeviation="3" result="blur2" />
+      <feGaussianBlur stdDeviation="5" result="blur3" />
+      <feMerge>
+        <feMergeNode in="blur3" />
+        <feMergeNode in="blur2" />
+        <feMergeNode in="blur1" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+  </defs>
+  <g filter="url(#neon-cyan)" fill="#3BE2F6">
+    <!-- 思考状态的...呼吸闪烁 -->
+    <circle cx="40" cy="48" r="3" class="dot-1" />
+    <circle cx="50" cy="48" r="3" class="dot-2" />
+    <circle cx="60" cy="48" r="3" class="dot-3" />
+  </g>
+  <style>
+    @keyframes think-pulse {
+      0%, 100% { opacity: 0.2; transform: scale(0.8); }
+      50% { opacity: 1; transform: scale(1.2); }
+    }
+    .dot-1 { animation: think-pulse 1.5s infinite; transform-origin: center; }
+    .dot-2 { animation: think-pulse 1.5s infinite 0.3s; transform-origin: center; }
+    .dot-3 { animation: think-pulse 1.5s infinite 0.6s; transform-origin: center; }
+  </style>
+</svg>

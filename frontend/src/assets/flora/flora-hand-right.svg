@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <defs>
+    <!-- 手部主材质 -->
+    <radialGradient id="hand-grad" cx="30%" cy="30%" r="70%" fx="30%" fy="25%">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="50%" stop-color="#F8FAFC" />
+      <stop offset="85%" stop-color="#CBD5E1" />
+      <stop offset="100%" stop-color="#94A3B8" />
+    </radialGradient>
+    
+    <!-- 底部蓝光反射 -->
+    <radialGradient id="hand-bot-light" cx="50%" cy="100%" r="65%">
+      <stop offset="0%" stop-color="#3BE2F6" stop-opacity="0.6" />
+      <stop offset="60%" stop-color="#60A5FA" stop-opacity="0.2" />
+      <stop offset="100%" stop-color="#94A3B8" stop-opacity="0" />
+    </radialGradient>
+
+    <!-- 高光轮廓线 -->
+    <linearGradient id="hand-edge-light" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="1" />
+      <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.3" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
+    </linearGradient>
+
+    <filter id="hand-shadow">
+      <feDropShadow dx="-3" dy="6" stdDeviation="4" flood-color="#1E293B" flood-opacity="0.25"/>
+    </filter>
+  </defs>
+
+  <g filter="url(#hand-shadow)">
+    <!-- 圆润的手部胶囊，向左上倾斜连接身体 -->
+    <path d="M 40 25 C 75 25, 85 45, 85 55 C 85 70, 65 80, 40 80 C 20 80, 15 65, 15 55 C 15 45, 20 25, 40 25 Z" 
+          fill="url(#hand-grad)" transform="rotate(15, 50, 50)"/>
+    
+    <!-- 蓝色环境反射 -->
+    <path d="M 40 25 C 75 25, 85 45, 85 55 C 85 70, 65 80, 40 80 C 20 80, 15 65, 15 55 C 15 45, 20 25, 40 25 Z" 
+          fill="url(#hand-bot-light)" transform="rotate(15, 50, 50)" style="mix-blend-mode: screen;"/>
+          
+    <!-- 边缘高光线 -->
+    <path d="M 40 25 C 75 25, 85 45, 85 55 C 85 70, 65 80, 40 80 C 20 80, 15 65, 15 55 C 15 45, 20 25, 40 25 Z" 
+          fill="none" stroke="url(#hand-edge-light)" stroke-width="2" transform="rotate(15, 50, 50)"/>
+
+    <!-- 关节连接处发光点核心 -->
+    <circle cx="28" cy="50" r="10" fill="#3BE2F6" filter="blur(3px)" opacity="0.6"/>
+    <!-- 发光点实心轮廓 -->
+    <circle cx="28" cy="50" r="5" fill="#FFFFFF" opacity="0.8" filter="blur(0.5px)"/>
+  </g>
+</svg>

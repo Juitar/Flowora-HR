@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <defs>
+    <filter id="neon-cyan" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="1.5" result="blur1" />
+      <feGaussianBlur stdDeviation="3" result="blur2" />
+      <feGaussianBlur stdDeviation="5" result="blur3" />
+      <feMerge>
+        <feMergeNode in="blur3" />
+        <feMergeNode in="blur2" />
+        <feMergeNode in="blur1" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+    <filter id="neon-orange" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="1.5" result="blur1" />
+      <feGaussianBlur stdDeviation="3" result="blur2" />
+      <feGaussianBlur stdDeviation="5" result="blur3" />
+      <feMerge>
+        <feMergeNode in="blur3" />
+        <feMergeNode in="blur2" />
+        <feMergeNode in="blur1" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+  </defs>
+  <g filter="url(#neon-cyan)" fill="#3BE2F6" stroke="#3BE2F6">
+    <!-- 眼睛 -->
+    <circle cx="42" cy="45" r="4" />
+    <circle cx="58" cy="45" r="4" />
+    <path d="M 46 54 Q 50 58 54 54" fill="none" stroke-width="2.5" stroke-linecap="round"/>
+  </g>
+  <!-- 橙色警告提示符号 ! -->
+  <g filter="url(#neon-orange)" fill="#F59E0B">
+    <circle cx="75" cy="30" r="10" fill="#1E293B" filter="blur(1px)"/>
+    <path d="M 75 25 L 75 32" stroke="#F59E0B" stroke-width="3" stroke-linecap="round"/>
+    <circle cx="75" cy="36" r="1.5" />
+  </g>
+  <style>
+    @keyframes alert-pulse {
+      0%, 100% { transform: scale(1); opacity: 0.8; }
+      50% { transform: scale(1.15); opacity: 1; }
+    }
+    path[stroke="#F59E0B"], circle[r="1.5"] { animation: alert-pulse 1.2s infinite; transform-origin: 75px 30px; }
+  </style>
+</svg>

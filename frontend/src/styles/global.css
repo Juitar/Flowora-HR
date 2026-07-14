@@ -1,9 +1,1168 @@
-:root { font-family: Inter, "Microsoft YaHei", sans-serif; color: #1f1f1f; background: #f5f5f5; }
-* { box-sizing: border-box; }
-body { margin: 0; }
-.app-layout { min-height: 100vh; }
-.brand { height: 64px; padding: 20px 24px; color: #fff; font-size: 18px; font-weight: 600; }
-.topbar { display: flex; align-items: center; justify-content: space-between; padding: 0 24px; background: #fff; }
-.page-content { padding: 24px; }
-.page-loading, .login-page { display: flex; min-height: 100vh; align-items: center; justify-content: center; }
-.login-card { width: min(400px, calc(100vw - 32px)); }
+/* Flowora HR - 全局样式系统 (Liquid Glass 液态玻璃风格) */
+
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700&family=Noto+Sans+SC:wght@300;400;500;700&display=swap');
+
+:root {
+  font-family: "Outfit", "Inter", "Noto Sans SC", sans-serif;
+  font-synthesis: none;
+
+  /* Design Tokens from FRONTEND_AGENTS.md */
+  --radius-control: 12px;
+  --radius-card: 18px;
+  --radius-feature: 24px;
+  --radius-hero: 30px;
+  --radius-pill: 999px;
+
+  --accent-blue: #687BFF;
+  --accent-mint: #65D6BE;
+  --accent-violet: #A98BFF;
+  --accent-peach: #FF9B86;
+  --accent-yellow: #F3C96B;
+  --accent-sky: #65B9FF;
+
+  --page-bg-light: #F6F7FC;
+  --page-bg-dark: #081421;
+
+  --surface-light: rgba(255, 255, 255, 0.78);
+  --surface-dark: rgba(14, 29, 45, 0.78);
+
+  --glass-light: rgba(255, 255, 255, 0.58);
+  --glass-dark: rgba(15, 31, 48, 0.68);
+
+  --border-light: rgba(113, 132, 166, 0.12);
+  --border-dark: rgba(174, 209, 255, 0.12);
+
+  --text-primary-light: #172238;
+  --text-secondary-light: #66738a;
+  --text-primary-dark: #f4f7fb;
+  --text-secondary-dark: #9eabc0;
+
+  --shadow-soft: 0 12px 36px rgba(65, 82, 125, 0.08);
+  --shadow-floating: 0 24px 64px rgba(60, 76, 128, 0.14);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  overflow-x: hidden;
+  background: #081421;
+}
+
+/* 全屏主题容器 */
+.flowora-app-container {
+  display: flex;
+  flex-direction: column;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  position: relative;
+}
+
+/* 内部基础布局 */
+.app-layout-inner {
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  overflow: hidden;
+  position: relative;
+}
+
+/* 浅色主题背景与环境柔光 */
+.flowora-light {
+  background: var(--page-bg-light) !important;
+  color: var(--text-primary-light);
+}
+.flowora-light::before, .flowora-light::after {
+  content: '';
+  position: absolute;
+  width: 500px;
+  height: 500px;
+  border-radius: 50%;
+  filter: blur(160px);
+  opacity: 0.16;
+  pointer-events: none;
+  z-index: 0;
+}
+.flowora-light::before {
+  top: -150px;
+  left: -150px;
+  background: var(--accent-blue);
+}
+.flowora-light::after {
+  bottom: -150px;
+  right: -150px;
+  background: var(--accent-mint);
+}
+
+/* 深色主题背景与环境柔光 */
+.flowora-dark {
+  background: var(--page-bg-dark) !important;
+  color: var(--text-primary-dark);
+}
+.flowora-dark::before, .flowora-dark::after {
+  content: '';
+  position: absolute;
+  width: 500px;
+  height: 500px;
+  border-radius: 50%;
+  filter: blur(160px);
+  opacity: 0.08;
+  pointer-events: none;
+  z-index: 0;
+}
+.flowora-dark::before {
+  top: -150px;
+  left: -150px;
+  background: var(--accent-blue);
+}
+.flowora-dark::after {
+  bottom: -150px;
+  right: -150px;
+  background: var(--accent-mint);
+}
+
+/* 浅深色通用布局背景穿透 */
+.flowora-light .app-layout-inner,
+.flowora-light .login-page-inner {
+  background: transparent !important;
+}
+.flowora-dark .app-layout-inner,
+.flowora-dark .login-page-inner {
+  background: transparent !important;
+}
+
+.app-main-layout {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  height: 100vh;
+  overflow-y: auto;
+  position: relative;
+  z-index: 1;
+}
+
+/* 侧边栏 (Sider) */
+.app-sider {
+  position: relative;
+  z-index: 10;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+}
+
+.flowora-light .app-sider {
+  background: rgba(255, 255, 255, 0.42) !important;
+  backdrop-filter: blur(25px);
+  -webkit-backdrop-filter: blur(25px);
+  border-right: 1px solid var(--border-light);
+}
+
+.flowora-dark .app-sider {
+  background: rgba(14, 29, 45, 0.55) !important;
+  backdrop-filter: blur(25px);
+  -webkit-backdrop-filter: blur(25px);
+  border-right: 1px solid var(--border-dark);
+}
+
+/* 品牌区 */
+.brand {
+  height: 72px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 24px;
+  font-family: "Outfit", sans-serif;
+  font-size: 19px;
+  font-weight: 700;
+  white-space: nowrap;
+  z-index: 2;
+}
+.flowora-light .brand { color: var(--text-primary-light); }
+.flowora-dark .brand { color: var(--text-primary-dark); }
+
+.brand-mark {
+  position: relative;
+  display: inline-block;
+  width: 26px;
+  height: 26px;
+  flex: 0 0 auto;
+}
+.brand-mark i {
+  position: absolute;
+  width: 16px;
+  height: 9px;
+  border-radius: 12px 12px 4px 12px;
+  transform: rotate(-35deg);
+}
+.brand-mark i:nth-child(1) { top: 0px; left: 4px; background: linear-gradient(135deg, #6ee3c1, #4fbfcf); }
+.brand-mark i:nth-child(2) { top: 9px; left: 0px; background: linear-gradient(135deg, #70d8e8, #5273f5); }
+.brand-mark i:nth-child(3) { top: 14px; left: 10px; background: linear-gradient(135deg, #a78bfa, #f472b6); }
+
+.nav-caption {
+  margin: 0 24px 12px;
+  font-size: 9px;
+  letter-spacing: .06em;
+  white-space: nowrap;
+  opacity: 0.7;
+  font-weight: 500;
+  z-index: 2;
+}
+.flowora-light .nav-caption { color: var(--text-secondary-light); }
+.flowora-dark .nav-caption { color: var(--text-secondary-dark); }
+
+/* 导航组与菜单 */
+.nav-group {
+  position: relative;
+  z-index: 2;
+  margin-bottom: 14px;
+}
+.nav-group > span {
+  display: block;
+  padding: 0 24px;
+  margin-bottom: 6px;
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+.flowora-light .nav-group > span { color: var(--text-secondary-light); }
+.flowora-dark .nav-group > span { color: var(--text-secondary-dark); }
+
+.nav-group .ant-menu {
+  background: transparent !important;
+  border: 0 !important;
+}
+.nav-group .ant-menu-item {
+  width: calc(100% - 24px);
+  height: 38px;
+  margin: 2px 12px !important;
+  color: var(--text-secondary-light) !important;
+  font-size: 13px;
+  border-radius: var(--radius-pill) !important;
+  border: 1px solid transparent;
+  transition: all 0.22s ease;
+}
+.flowora-dark .nav-group .ant-menu-item { color: var(--text-secondary-dark) !important; }
+
+.nav-group .ant-menu-item .anticon {
+  font-size: 15px;
+}
+
+/* 导航选中高亮：玻璃胶囊高亮 */
+.flowora-light .ant-menu-item-selected {
+  background: rgba(255, 255, 255, 0.62) !important;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.85) !important;
+  box-shadow: 0 4px 12px rgba(113, 132, 166, 0.08) !important;
+  color: var(--accent-blue) !important;
+  font-weight: 600;
+}
+.flowora-dark .ant-menu-item-selected {
+  background: rgba(20, 38, 60, 0.55) !important;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25) !important;
+  color: #ffffff !important;
+  font-weight: 600;
+}
+
+/* 顶部栏 (Topbar) */
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  min-height: 72px;
+  padding: 0 24px;
+}
+.flowora-light .topbar {
+  background: rgba(246, 247, 252, 0.45) !important;
+  backdrop-filter: blur(15px);
+  -webkit-backdrop-filter: blur(15px);
+  border-bottom: 1px solid var(--border-light);
+}
+.flowora-dark .topbar {
+  background: rgba(8, 20, 33, 0.45) !important;
+  backdrop-filter: blur(15px);
+  -webkit-backdrop-filter: blur(15px);
+  border-bottom: 1px solid var(--border-dark);
+}
+
+.collapse-button {
+  margin-right: 12px;
+  color: var(--text-secondary-light);
+}
+.flowora-dark .collapse-button {
+  color: var(--text-secondary-dark);
+}
+
+.topbar-title {
+  min-width: 120px;
+  margin: 0 !important;
+  font-size: 18px !important;
+  font-weight: 700 !important;
+  display: flex;
+  align-items: center;
+  font-family: "Outfit", sans-serif;
+}
+.flowora-light .topbar-title { color: var(--text-primary-light) !important; }
+.flowora-dark .topbar-title { color: var(--text-primary-dark) !important; }
+
+/* 权限微标 */
+.permission-badge {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 12px;
+  padding: 2px 10px;
+  font-size: 10px;
+  font-weight: 600;
+  border-radius: 99px;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+.flowora-light .permission-badge {
+  background: rgba(101, 214, 190, 0.08);
+  color: #2b8a6d;
+  border: 1px solid rgba(101, 214, 190, 0.25);
+}
+.flowora-dark .permission-badge {
+  background: rgba(101, 214, 190, 0.16);
+  color: #4ade80;
+  border: 1px solid rgba(101, 214, 190, 0.35);
+  box-shadow: 0 0 8px rgba(101, 214, 190, 0.15);
+}
+
+.global-search {
+  width: 240px;
+  margin-left: auto;
+  border-radius: 999px;
+  border: 1.5px solid transparent;
+  transition: all 0.3s;
+}
+.flowora-light .global-search {
+  background: rgba(255, 255, 255, 0.45);
+  border-color: var(--border-light);
+}
+.flowora-dark .global-search {
+  background: rgba(15, 31, 48, 0.45);
+  border-color: var(--border-dark);
+}
+.global-search:focus-within {
+  border-color: var(--accent-blue) !important;
+}
+.global-search input {
+  background: transparent !important;
+}
+
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-left: 16px;
+}
+
+/* 主题切换开关 */
+.theme-toggle-btn {
+  font-size: 16px;
+  color: var(--text-secondary-light);
+  transition: all 0.3s ease;
+}
+.flowora-dark .theme-toggle-btn {
+  color: var(--text-secondary-dark);
+}
+.theme-toggle-btn:hover {
+  transform: rotate(30deg) scale(1.1);
+  color: var(--accent-blue);
+}
+
+.login-theme-btn {
+  position: absolute;
+  top: 24px;
+  right: 24px;
+  z-index: 100;
+}
+
+.user-avatar {
+  color: #ffffff;
+  font-weight: 600;
+  background: linear-gradient(135deg, #7e90ff, var(--accent-blue));
+}
+.user-meta {
+  display: grid;
+  line-height: 1.2;
+}
+.user-meta strong {
+  font-size: 11px;
+}
+.flowora-light .user-meta strong { color: var(--text-primary-light); }
+.flowora-dark .user-meta strong { color: var(--text-primary-dark); }
+
+.user-meta span {
+  margin-top: 1px;
+  font-size: 9px;
+}
+.flowora-light .user-meta span { color: var(--text-secondary-light); }
+.flowora-dark .user-meta span { color: var(--text-secondary-dark); }
+
+/* 页面主体内容区 */
+.page-content {
+  position: relative;
+  min-height: 0;
+  padding: 20px 24px;
+  z-index: 1;
+}
+
+.scaffold-page {
+  position: relative;
+  animation: page-in .4s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+@keyframes page-in { 
+  from { opacity: 0; transform: translateY(10px); } 
+  to { opacity: 1; transform: translateY(0); } 
+}
+
+/* 真正的 iOS Liquid Glass 卡片样式 */
+.glass-card {
+  border-radius: var(--radius-card) !important;
+  transition: all 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.flowora-light .glass-card {
+  background: rgba(255, 255, 255, 0.58) !important;
+  backdrop-filter: blur(22px) saturate(145%) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(145%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.72) !important;
+  box-shadow: 
+    0 18px 50px rgba(78, 94, 160, 0.07), 
+    inset 0 1px 0 rgba(255, 255, 255, 0.85) !important;
+}
+
+.flowora-dark .glass-card {
+  background: rgba(15, 31, 48, 0.62) !important;
+  backdrop-filter: blur(22px) saturate(145%) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(145%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  box-shadow: 
+    0 18px 50px rgba(0, 0, 0, 0.28), 
+    inset 0 1px 0 rgba(255, 255, 255, 0.15) !important;
+}
+
+.glass-card:hover {
+  transform: translateY(-2px);
+}
+.flowora-light .glass-card:hover {
+  border-color: rgba(255, 255, 255, 0.95) !important;
+  box-shadow: 
+    0 22px 60px rgba(78, 94, 160, 0.12), 
+    inset 0 1px 0 rgba(255, 255, 255, 0.95) !important;
+}
+.flowora-dark .glass-card:hover {
+  border-color: rgba(255, 255, 255, 0.18) !important;
+  box-shadow: 
+    0 22px 60px rgba(0, 0, 0, 0.38), 
+    inset 0 1px 0 rgba(255, 255, 255, 0.22) !important;
+}
+
+.glass-card .ant-card-head {
+  border-bottom: 0 !important;
+  padding: 0 16px !important;
+  min-height: 44px !important;
+}
+.glass-card .ant-card-head-title {
+  font-weight: 600 !important;
+  font-size: 15px !important;
+}
+.flowora-light .glass-card .ant-card-head-title { color: var(--text-primary-light); }
+.flowora-dark .glass-card .ant-card-head-title { color: var(--text-primary-dark); }
+
+.glass-card .ant-card-body {
+  padding: 16px !important;
+}
+
+/* 巨幕面板卡片 (Page Hero) */
+.page-hero {
+  position: relative;
+  min-height: 180px;
+  margin-bottom: 20px;
+  overflow: hidden;
+  border-radius: var(--radius-hero);
+}
+
+.flowora-light .page-hero {
+  background: rgba(255, 255, 255, 0.65) !important;
+  backdrop-filter: blur(26px) saturate(140%) !important;
+  -webkit-backdrop-filter: blur(26px) saturate(140%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.8) !important;
+  box-shadow: 
+    0 20px 50px rgba(78, 94, 160, 0.08), 
+    inset 0 1px 0 rgba(255, 255, 255, 0.9) !important;
+}
+
+.flowora-dark .page-hero {
+  background: rgba(15, 31, 48, 0.68) !important;
+  backdrop-filter: blur(26px) saturate(140%) !important;
+  -webkit-backdrop-filter: blur(26px) saturate(140%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  box-shadow: 
+    0 20px 50px rgba(0, 0, 0, 0.32), 
+    inset 0 1px 0 rgba(255, 255, 255, 0.2) !important;
+}
+
+.hero-copy {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  padding: 28px 32px;
+}
+.page-eyebrow {
+  font-family: "Outfit", sans-serif;
+  color: var(--accent-blue);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .15em;
+  text-transform: uppercase;
+}
+.page-hero h1 {
+  margin: 8px 0 6px !important;
+  font-size: 28px !important;
+  line-height: 1.25 !important;
+  font-weight: 600 !important;
+  font-family: "Outfit", "Noto Sans SC", sans-serif;
+}
+.flowora-light .page-hero h1 { color: var(--text-primary-light); }
+.flowora-dark .page-hero h1 { color: var(--text-primary-dark); }
+
+.page-hero p {
+  margin-bottom: 18px;
+  font-size: 13.5px;
+  line-height: 1.6;
+}
+.flowora-light .page-hero p { color: var(--text-secondary-light); }
+.flowora-dark .page-hero p { color: var(--text-secondary-dark); }
+
+.page-hero .ant-btn {
+  border-radius: var(--radius-control);
+  font-size: 12px;
+}
+
+/* 玻璃分段页签 (Segmented Page Tabs) */
+.page-tabs {
+  margin-bottom: 20px;
+  padding: 4px !important;
+  border-radius: var(--radius-control) !important;
+  display: inline-flex;
+}
+.flowora-light .page-tabs {
+  background: rgba(255, 255, 255, 0.45) !important;
+  border: 1px solid var(--border-light) !important;
+}
+.flowora-dark .page-tabs {
+  background: rgba(15, 31, 48, 0.45) !important;
+  border: 1px solid var(--border-dark) !important;
+}
+.page-tabs .ant-segmented-item {
+  color: var(--text-secondary-light) !important;
+  font-size: 12.5px;
+  transition: all 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.flowora-dark .page-tabs .ant-segmented-item { color: var(--text-secondary-dark) !important; }
+
+.page-tabs .ant-segmented-item-selected {
+  color: var(--accent-blue) !important;
+  font-weight: 600;
+}
+.flowora-light .page-tabs .ant-segmented-item-selected {
+  background: rgba(255, 255, 255, 0.85) !important;
+  box-shadow: 0 3px 10px rgba(113, 132, 166, 0.08) !important;
+  border-radius: calc(var(--radius-control) - 2px) !important;
+}
+.flowora-dark .page-tabs .ant-segmented-item-selected {
+  background: rgba(20, 38, 60, 0.7) !important;
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.35) !important;
+  border-radius: calc(var(--radius-control) - 2px) !important;
+}
+
+/* 2行错落配置卡片 */
+.config-grid-layout {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 16px;
+  margin-bottom: 20px;
+}
+@media (max-width: 1440px) {
+  .config-grid-layout {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+.config-item-card {
+  display: flex;
+  flex-direction: column;
+  min-height: 140px;
+  position: relative;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+/* 高光扫过效果 */
+.config-item-card::after {
+  content: '';
+  position: absolute;
+  top: -50%;
+  left: -50%;
+  width: 200%;
+  height: 200%;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.15) 0%, transparent 60%);
+  opacity: 0;
+  transition: opacity 0.3s;
+  pointer-events: none;
+  z-index: 1;
+}
+.config-item-card:hover::after {
+  opacity: 1;
+}
+
+.config-item-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+.config-item-icon-box {
+  width: 38px;
+  height: 38px;
+  border-radius: var(--radius-control);
+  display: grid;
+  place-items: center;
+  font-size: 16px;
+}
+.config-item-arrow {
+  font-size: 13px;
+  color: var(--text-secondary-light);
+  transition: transform 0.25s;
+}
+.flowora-dark .config-item-arrow {
+  color: var(--text-secondary-dark);
+}
+.config-item-card:hover .config-item-arrow {
+  transform: translateX(3px);
+  color: var(--accent-blue);
+}
+
+.config-item-card h3 {
+  font-size: 15px;
+  font-weight: 600;
+  margin: 0 0 4px !important;
+}
+.flowora-light .config-item-card h3 { color: var(--text-primary-light); }
+.flowora-dark .config-item-card h3 { color: var(--text-primary-dark); }
+
+.config-item-desc {
+  font-size: 11.5px;
+  margin: 0 0 16px !important;
+  flex-grow: 1;
+}
+.flowora-light .config-item-desc { color: var(--text-secondary-light); }
+.flowora-dark .config-item-desc { color: var(--text-secondary-dark); }
+
+.config-item-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: auto;
+}
+.config-item-badge {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 8px;
+  border-radius: var(--radius-pill);
+}
+
+/* 错落尺寸微调（1，4，6，7项高度更高以形成节奏） */
+.config-grid-layout > div:nth-child(2n) {
+  transform: translateY(8px);
+}
+@media (max-width: 1440px) {
+  .config-grid-layout > div:nth-child(2n) {
+    transform: none;
+  }
+}
+
+/* 全局固定 AI 助手 (Flora) */
+.global-flora-agent {
+  position: fixed;
+  z-index: 1000;
+  right: 28px;
+  bottom: 28px;
+  width: 76px;
+  height: 84px;
+  cursor: pointer;
+  transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.global-flora-agent:hover {
+  transform: scale(1.05);
+}
+.global-flora-agent.active {
+  transform: scale(0.95);
+}
+
+/* Flora 机器人分层动效样式 */
+.flora-agent-wrapper {
+  transform-style: preserve-3d;
+  perspective: 1000px;
+}
+
+/* 躯体漂浮动画 */
+.flora-agent-wrapper .flora-layer-body {
+  animation: flora-body-float 3.4s ease-in-out infinite;
+}
+
+/* 底座光晕缩放动画 */
+.flora-agent-wrapper .flora-layer-glow {
+  animation: flora-glow-pulse 3.4s ease-in-out infinite;
+}
+
+/* 默认状态下手部上下悬浮动画 */
+.flora-agent-wrapper .flora-layer-hand {
+  animation: flora-hand-float 3.4s ease-in-out infinite;
+}
+
+/* 左手浮动稍微错开 */
+.flora-agent-wrapper .left-hand {
+  animation-delay: 0.2s;
+  transform-origin: 50% 10%;
+}
+/* 右手浮动稍微错开 */
+.flora-agent-wrapper .right-hand {
+  animation-delay: 0.5s;
+  transform-origin: 50% 10%;
+}
+
+/* 开心状态手部招手动画 */
+.flora-state-happy .right-hand {
+  animation: flora-hand-wave 1s ease-in-out infinite !important;
+  transform-origin: 50% 10%;
+}
+
+/* 思考状态小手托腮微动动画 */
+.flora-state-thinking .right-hand {
+  animation: flora-hand-think 2s ease-in-out infinite !important;
+  transform-origin: 50% 10%;
+}
+.flora-state-thinking .left-hand {
+  animation: flora-hand-think-left 2s ease-in-out infinite !important;
+  transform-origin: 50% 10%;
+}
+
+/* 听的状态手部贴耳侧听动画 */
+.flora-state-listening .left-hand {
+  animation: flora-hand-listen 2.5s ease-in-out infinite !important;
+  transform-origin: 50% 10%;
+}
+
+/* 关键帧定义 */
+@keyframes flora-body-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-6px); }
+}
+
+@keyframes flora-glow-pulse {
+  0%, 100% { transform: scale(1); opacity: 0.8; }
+  50% { transform: scale(0.9); opacity: 0.5; }
+}
+
+@keyframes flora-hand-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-3px); }
+}
+
+@keyframes flora-hand-wave {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(25deg) translateY(-2px); }
+}
+
+@keyframes flora-hand-think {
+  0%, 100% { transform: translate(0, 0) rotate(0); }
+  50% { transform: translate(-2px, -6px) rotate(-15deg); }
+}
+@keyframes flora-hand-think-left {
+  0%, 100% { transform: translate(0, 0) rotate(0); }
+  50% { transform: translate(2px, -6px) rotate(15deg); }
+}
+
+@keyframes flora-hand-listen {
+  0%, 100% { transform: translate(0, 0) rotate(0); }
+  50% { transform: translate(4px, -4px) rotate(20deg); }
+}
+
+
+/* Hover 气泡 */
+.flora-hover-bubble {
+  position: absolute;
+  bottom: 82px;
+  right: 0;
+  padding: 10px 14px;
+  border-radius: var(--radius-control);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  box-shadow: 0 8px 24px rgba(113, 132, 166, 0.08);
+  opacity: 0;
+  transform: translateY(10px) scale(0.92);
+  pointer-events: none;
+  transition: all 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  z-index: 1001;
+}
+.global-flora-agent:hover .flora-hover-bubble {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+.flowora-light .flora-hover-bubble {
+  background: rgba(255, 255, 255, 0.95);
+  border: 1px solid rgba(113, 132, 166, 0.15);
+  color: var(--text-primary-light);
+}
+.flowora-dark .flora-hover-bubble {
+  background: rgba(15, 31, 48, 0.95);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: var(--text-primary-dark);
+}
+
+/* AI 对话滑出面板 */
+.flora-sliding-panel {
+  position: fixed;
+  top: 0;
+  right: 0;
+  width: 380px;
+  height: 100vh;
+  z-index: 999;
+  transform: translateX(100%);
+  transition: transform 0.32s cubic-bezier(0.16, 1, 0.3, 1);
+  display: flex;
+  flex-direction: column;
+}
+.flora-sliding-panel.open {
+  transform: translateX(0);
+}
+.flowora-light .flora-sliding-panel {
+  background: rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(28px);
+  -webkit-backdrop-filter: blur(28px);
+  border-left: 1px solid var(--border-light);
+  box-shadow: -10px 0 40px rgba(78, 94, 160, 0.05);
+}
+.flowora-dark .flora-sliding-panel {
+  background: rgba(14, 29, 45, 0.75);
+  backdrop-filter: blur(28px);
+  -webkit-backdrop-filter: blur(28px);
+  border-left: 1px solid var(--border-dark);
+  box-shadow: -10px 0 40px rgba(0, 0, 0, 0.35);
+}
+
+.flora-panel-header {
+  height: 72px;
+  padding: 0 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+.flora-panel-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.flora-panel-title h3 {
+  margin: 0 !important;
+  font-size: 15px;
+  font-weight: 600;
+}
+.flowora-light .flora-panel-title h3 { color: var(--text-primary-light); }
+.flowora-dark .flora-panel-title h3 { color: var(--text-primary-dark); }
+
+.flora-panel-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.flora-msg-bubble {
+  max-width: 85%;
+  padding: 10px 14px;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.flora-msg-bubble.bot {
+  align-self: flex-start;
+  border-radius: 4px 14px 14px 14px;
+}
+.flowora-light .flora-msg-bubble.bot {
+  background: rgba(255, 255, 255, 0.85);
+  color: var(--text-primary-light);
+  border: 1px solid rgba(113, 132, 166, 0.1);
+}
+.flowora-dark .flora-msg-bubble.bot {
+  background: rgba(20, 38, 60, 0.6);
+  color: var(--text-primary-dark);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.flora-msg-bubble.user {
+  align-self: flex-end;
+  border-radius: 14px 4px 14px 14px;
+  font-weight: 500;
+}
+.flowora-light .flora-msg-bubble.user {
+  background: rgba(104, 123, 255, 0.1);
+  color: var(--accent-blue);
+  border: 1px solid rgba(104, 123, 255, 0.2);
+}
+.flowora-dark .flora-msg-bubble.user {
+  background: rgba(104, 123, 255, 0.22);
+  color: #ffffff;
+  border: 1px solid rgba(104, 123, 255, 0.35);
+}
+
+.flora-panel-footer {
+  padding: 16px 20px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+/* AI 建议卡片特有样式 */
+.settings-ai-advice-card {
+  background: linear-gradient(135deg, rgba(104, 123, 255, 0.08), rgba(169, 139, 255, 0.04)) !important;
+}
+
+.settings-ai-advice-avatar {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 20px;
+  color: var(--accent-blue);
+}
+.flowora-light .settings-ai-advice-avatar {
+  background: #ffffff;
+  box-shadow: 0 4px 12px rgba(104, 123, 255, 0.1);
+}
+.flowora-dark .settings-ai-advice-avatar {
+  background: rgba(20, 38, 60, 0.6);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+}
+
+/* 时间线 */
+.settings-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.settings-timeline-item {
+  display: flex;
+  gap: 12px;
+  position: relative;
+}
+.settings-timeline-line {
+  width: 1px;
+  background: rgba(113, 132, 166, 0.15);
+  position: absolute;
+  left: 5px;
+  top: 14px;
+  bottom: -16px;
+}
+.settings-timeline-item:last-child .settings-timeline-line {
+  display: none;
+}
+.settings-timeline-dot {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  z-index: 1;
+}
+
+.settings-timeline-content {
+  font-size: 12px;
+  flex-grow: 1;
+}
+.settings-timeline-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 1px;
+}
+
+/* 登录页面重构 */
+.login-page-inner {
+  width: 100vw;
+  height: 100vh;
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(320px, 1fr);
+  align-items: center;
+  gap: 4vw;
+  overflow: hidden;
+  padding: 5vw;
+  position: relative;
+}
+
+.login-intro {
+  position: relative;
+  z-index: 5;
+}
+.login-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 24px;
+  font-family: "Outfit", sans-serif;
+  font-size: 21px;
+  font-weight: 700;
+}
+.flowora-light .login-brand { color: var(--text-primary-light); }
+.flowora-dark .login-brand { color: var(--text-primary-dark); }
+
+.login-intro h1 {
+  font-size: clamp(26px, 3.2vw, 42px) !important;
+  line-height: 1.3;
+  font-weight: 800 !important;
+  margin-bottom: 12px !important;
+}
+.flowora-light .login-intro h1 { color: var(--text-primary-light); }
+.flowora-dark .login-intro h1 { color: var(--text-primary-dark); }
+
+.login-intro p {
+  font-size: 15px;
+}
+.flowora-light .login-intro p { color: var(--text-secondary-light); }
+.flowora-dark .login-intro p { color: var(--text-secondary-dark); }
+
+.login-bot {
+  display: grid;
+  width: 68px;
+  height: 68px;
+  margin-top: 36px;
+  place-items: center;
+  border-radius: 50%;
+  font-size: 28px;
+}
+.flowora-light .login-bot {
+  background: linear-gradient(145deg, #fff, rgba(104, 123, 255, 0.15));
+  border: 6px solid #fff;
+  box-shadow: 0 10px 24px rgba(104, 123, 255, 0.1);
+  color: var(--accent-blue);
+}
+.flowora-dark .login-bot {
+  background: linear-gradient(145deg, rgba(30, 41, 74, 0.6), rgba(104, 123, 255, 0.3));
+  border: 6px solid rgba(255, 255, 255, 0.05);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.3);
+  color: #ffffff;
+}
+
+/* 登录面板磨砂玻璃 */
+.login-panel {
+  position: relative;
+  z-index: 5;
+  width: 100%;
+  padding: 32px;
+  border-radius: 24px;
+  backdrop-filter: blur(25px) saturate(120%);
+  -webkit-backdrop-filter: blur(25px) saturate(120%);
+}
+.flowora-light .login-panel {
+  background: rgba(255, 255, 255, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  box-shadow: 0 20px 50px rgba(74, 93, 154, 0.08);
+}
+.flowora-dark .login-panel {
+  background: rgba(15, 31, 48, 0.65);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.4);
+}
+
+.login-panel h2 {
+  font-size: 21px !important;
+  font-weight: 700 !important;
+  margin-bottom: 6px !important;
+}
+.flowora-light .login-panel h2 { color: var(--text-primary-light); }
+.flowora-dark .login-panel h2 { color: var(--text-primary-dark); }
+
+.login-subtitle {
+  font-size: 11.5px;
+  margin-bottom: 20px;
+}
+
+.login-options {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: -6px 0 16px;
+  font-size: 11.5px;
+}
+
+.login-security {
+  margin-top: 20px;
+  color: var(--text-secondary-light);
+  font-size: 10px;
+  text-align: center;
+}
+
+/* 表单输入框毛玻璃微调 */
+.ant-input, .ant-input-password, .ant-select-selector {
+  border-radius: 8px !important;
+  transition: all 0.2s;
+}
+.flowora-light .ant-input, .flowora-light .ant-input-password {
+  background: rgba(255, 255, 255, 0.5) !important;
+  border-color: rgba(104, 123, 255, 0.15) !important;
+}
+.flowora-dark .ant-input, .flowora-dark .ant-input-password {
+  background: rgba(15, 31, 48, 0.5) !important;
+  border-color: rgba(255, 255, 255, 0.08) !important;
+  color: #cbd5e1 !important;
+}
+
+.ant-btn-primary {
+  background: linear-gradient(135deg, #7e90ff, var(--accent-blue)) !important;
+  border: 0 !important;
+  font-weight: 500;
+}
+.ant-btn-primary:hover {
+  background: linear-gradient(135deg, #8f9fff, #6382f6) !important;
+  transform: translateY(-1px);
+}
+
+/* 按钮、卡片、输入框阴影及圆角 */
+.ant-btn {
+  border-radius: 8px;
+}
+
+/* 响应式调整 */
+@media (max-width: 1200px) {
+  .login-page-inner {
+    grid-template-columns: 1fr;
+  }
+  .login-intro {
+    display: none;
+  }
+  .login-panel {
+    max-width: 400px;
+    margin: 0 auto;
+  }
+}
