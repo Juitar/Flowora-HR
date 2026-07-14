@@ -61,6 +61,21 @@ class SalaryEmployeeCalculatorTests {
         assertEquals("NEGATIVE_NET_SALARY", result.anomalyMessage());
     }
 
+    @Test
+    void recordsDocumentedAttendanceWarningsWithoutBlockingCalculation() {
+        ConfirmedMonthlySummary attendance = attendance(new BigDecimal("16"), new BigDecimal("51"));
+        var result = calculator.calculate(88L, YearMonth.of(2026, 7), profile(), attendance, List.of(
+                item("BASE", "基本工资", "EARNING", null, new BigDecimal("1000"), 1),
+                item("TAX", "个税", "TAX", null, null, 2),
+                item("NET", "实发", "NET", null, null, 3)
+        ), List.of(), null);
+
+        assertEquals("WARN", result.payslip().getCalculationStatus());
+        assertTrue(result.payslip().getAnomalyMessage().contains("LONG_LEAVE"));
+        assertTrue(result.payslip().getAnomalyMessage().contains("OVERTIME_OVER_50_HOURS"));
+        assertFalse(result.anomaly());
+    }
+
     private SalaryProfileSnapshot profile() {
         SalaryProfileSnapshot profile = new SalaryProfileSnapshot();
         profile.setEmployeeId(7L);
@@ -77,11 +92,15 @@ class SalaryEmployeeCalculatorTests {
     }
 
     private ConfirmedMonthlySummary attendance() {
+        return attendance(BigDecimal.ZERO, BigDecimal.ZERO);
+    }
+
+    private ConfirmedMonthlySummary attendance(BigDecimal leaveDays, BigDecimal overtimeHours) {
         return ConfirmedMonthlySummary.builder().employeeId(7L).summaryMonth("2026-07").status("CONFIRMED")
                 .workDays(new BigDecimal("23")).actualWorkDays(new BigDecimal("23"))
                 .lateCount(0).lateMinutes(0).earlyLeaveCount(0).earlyLeaveMinutes(0)
-                .absenceDays(BigDecimal.ZERO).leaveDays(BigDecimal.ZERO).paidLeaveDays(BigDecimal.ZERO)
-                .unpaidLeaveDays(BigDecimal.ZERO).overtimeHours(BigDecimal.ZERO)
+                .absenceDays(BigDecimal.ZERO).leaveDays(leaveDays).paidLeaveDays(BigDecimal.ZERO)
+                .unpaidLeaveDays(BigDecimal.ZERO).overtimeHours(overtimeHours)
                 .compTimeHours(BigDecimal.ZERO).payableOvertimeHours(BigDecimal.ZERO).build();
     }
 

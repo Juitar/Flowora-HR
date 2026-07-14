@@ -16,6 +16,7 @@ import com.flowora.hr.modules.salary.entity.SalaryCalculationAttempt;
 import com.flowora.hr.modules.salary.entity.SalaryDetail;
 import com.flowora.hr.modules.salary.entity.SalaryItem;
 import com.flowora.hr.modules.salary.entity.SalaryProfileSnapshot;
+import com.flowora.hr.modules.salary.entity.SalaryTaxAccumulationContribution;
 import com.flowora.hr.modules.salary.entity.TaxAccumulation;
 import com.flowora.hr.modules.salary.integration.EmployeeSalaryProfileQuery;
 import com.flowora.hr.modules.salary.integration.EmployeeSalaryProfileQueryService;
@@ -28,6 +29,7 @@ import com.flowora.hr.modules.salary.mapper.SalaryCalculationAttemptMapper;
 import com.flowora.hr.modules.salary.mapper.SalaryDetailMapper;
 import com.flowora.hr.modules.salary.mapper.SalaryItemMapper;
 import com.flowora.hr.modules.salary.mapper.SalaryProfileSnapshotMapper;
+import com.flowora.hr.modules.salary.mapper.SalaryTaxAccumulationContributionMapper;
 import com.flowora.hr.modules.salary.mapper.TaxAccumulationMapper;
 import com.flowora.hr.modules.salary.service.SalaryBatchCalculationLock;
 import com.flowora.hr.modules.salary.service.SalaryBatchStateMachine;
@@ -76,6 +78,7 @@ public class SalaryCalculationServiceImpl implements SalaryCalculationService {
     private final SalaryDetailMapper detailMapper;
     private final PayslipMapper payslipMapper;
     private final TaxAccumulationMapper taxMapper;
+    private final SalaryTaxAccumulationContributionMapper contributionMapper;
     private final ObjectProvider<EmployeeSalaryProfileQueryService> profileQueryProvider;
     private final SalaryProfileSnapshotService snapshotService;
     private final AttendanceMonthlySummaryQueryService attendanceQueryService;
@@ -95,6 +98,7 @@ public class SalaryCalculationServiceImpl implements SalaryCalculationService {
                                         SalaryDetailMapper detailMapper,
                                         PayslipMapper payslipMapper,
                                         TaxAccumulationMapper taxMapper,
+                                        SalaryTaxAccumulationContributionMapper contributionMapper,
                                         ObjectProvider<EmployeeSalaryProfileQueryService> profileQueryProvider,
                                         SalaryProfileSnapshotService snapshotService,
                                         AttendanceMonthlySummaryQueryService attendanceQueryService,
@@ -113,6 +117,7 @@ public class SalaryCalculationServiceImpl implements SalaryCalculationService {
         this.detailMapper = detailMapper;
         this.payslipMapper = payslipMapper;
         this.taxMapper = taxMapper;
+        this.contributionMapper = contributionMapper;
         this.profileQueryProvider = profileQueryProvider;
         this.snapshotService = snapshotService;
         this.attendanceQueryService = attendanceQueryService;
@@ -224,6 +229,7 @@ public class SalaryCalculationServiceImpl implements SalaryCalculationService {
         if (profileQueryService == null) {
             throw new SalaryTechnicalException("员工档案模块的薪资档案查询契约尚未装配");
         }
+        ensurePriorPayrollFinalized(context);
         List<SalaryProfileSnapshot> oldSnapshots = snapshotMapper.selectList(
                 new LambdaQueryWrapper<SalaryProfileSnapshot>().eq(SalaryProfileSnapshot::getBatchId,
                         context.batch().getId()));
@@ -243,6 +249,10 @@ public class SalaryCalculationServiceImpl implements SalaryCalculationService {
                 .eq(TaxAccumulation::getTaxYear, context.month().getYear()));
         Map<Long, TaxAccumulation> accumulationByEmployee = uniqueIndex(accumulations,
                 TaxAccumulation::getEmployeeId, "员工年度个税累计记录重复");
+        Map<Long, SalaryTaxAccumulationContribution> existingContributionByEmployee = uniqueIndex(
+                contributionMapper.selectList(new LambdaQueryWrapper<SalaryTaxAccumulationContribution>()
+                        .eq(SalaryTaxAccumulationContribution::getBatchId, context.batch().getId())),
+                SalaryTaxAccumulationContribution::getEmployeeId, "薪资批次个税贡献记录重复");
 
         List<EmployeeSalaryProfileSource> sources;
         try {
@@ -285,10 +295,29 @@ public class SalaryCalculationServiceImpl implements SalaryCalculationService {
         Map<Long, TaxAccumulation> baselines = new HashMap<>();
         for (Long employeeId : context.employeeIds()) {
             baselines.put(employeeId, baseline(employeeId, context.month(), accumulationByEmployee.get(employeeId),
-                    payslipByEmployee.get(employeeId), oldSnapshotByEmployee.get(employeeId)));
+                    payslipByEmployee.get(employeeId), oldSnapshotByEmployee.get(employeeId),
+                    existingContributionByEmployee.get(employeeId)));
         }
         return new CalculationData(snapshotByEmployee, attendanceByEmployee, itemsByAccount,
                 adjustmentsByEmployee, baselines, previousNetByEmployee);
+    }
+
+    private void ensurePriorPayrollFinalized(CalculationContext context) {
+        List<Payslip> priorPayslips = payslipMapper.selectList(new LambdaQueryWrapper<Payslip>()
+                .in(Payslip::getEmployeeId, context.employeeIds())
+                .ge(Payslip::getSalaryMonth, context.month().getYear() + "-01")
+                .lt(Payslip::getSalaryMonth, context.month().toString()));
+        if (priorPayslips.isEmpty()) return;
+        Set<Long> batchIds = priorPayslips.stream().map(Payslip::getBatchId).collect(Collectors.toSet());
+        Map<Long, String> statuses = batchMapper.selectList(new LambdaQueryWrapper<SalaryBatch>()
+                        .in(SalaryBatch::getId, batchIds))
+                .stream().collect(Collectors.toMap(SalaryBatch::getId, SalaryBatch::getStatus));
+        Set<String> finalized = Set.of("APPROVED", "PUBLISHED", "PAID", "LOCKED");
+        boolean unfinished = priorPayslips.stream().anyMatch(payslip ->
+                !finalized.contains(statuses.get(payslip.getBatchId())));
+        if (unfinished) {
+            throw business("员工存在更早月份未完成的薪资批次，不能计算后续月份");
+        }
     }
 
     private List<SalaryEmployeeCalculationResult> calculateEmployees(CalculationContext context,
@@ -313,6 +342,8 @@ public class SalaryCalculationServiceImpl implements SalaryCalculationService {
         context.employeeIds().stream().map(data.snapshots()::get).forEach(snapshotMapper::insert);
         detailMapper.delete(new LambdaQueryWrapper<SalaryDetail>()
                 .eq(SalaryDetail::getBatchId, context.batch().getId()));
+        contributionMapper.delete(new LambdaQueryWrapper<SalaryTaxAccumulationContribution>()
+                .eq(SalaryTaxAccumulationContribution::getBatchId, context.batch().getId()));
         BigDecimal gross = BigDecimal.ZERO;
         BigDecimal deduction = BigDecimal.ZERO;
         BigDecimal tax = BigDecimal.ZERO;
@@ -320,6 +351,8 @@ public class SalaryCalculationServiceImpl implements SalaryCalculationService {
         for (SalaryEmployeeCalculationResult result : results) {
             result.details().forEach(detailMapper::insert);
             upsertPayslip(result.payslip());
+            contributionMapper.insert(taxContribution(context.batch().getId(),
+                    data.taxBaselines().get(result.payslip().getEmployeeId()), result.taxAccumulation()));
             upsertTax(result.taxAccumulation());
             gross = gross.add(result.payslip().getGrossSalary());
             deduction = deduction.add(result.payslip().getDeductionAmount());
@@ -388,6 +421,33 @@ public class SalaryCalculationServiceImpl implements SalaryCalculationService {
         }
     }
 
+    private SalaryTaxAccumulationContribution taxContribution(Long batchId, TaxAccumulation before,
+                                                               TaxAccumulation after) {
+        if (before == null || after == null || !Objects.equals(before.getEmployeeId(), after.getEmployeeId())
+                || !Objects.equals(before.getTaxYear(), after.getTaxYear())) {
+            throw business("薪资批次个税贡献快照不完整");
+        }
+        SalaryTaxAccumulationContribution value = new SalaryTaxAccumulationContribution();
+        value.setBatchId(batchId);
+        value.setEmployeeId(after.getEmployeeId());
+        value.setTaxYear(after.getTaxYear());
+        value.setBeforeAccumulatedIncome(this.value(before.getAccumulatedIncome()));
+        value.setBeforeAccumulatedDeduction(this.value(before.getAccumulatedDeduction()));
+        value.setBeforeAccumulatedSpecialDeduction(this.value(before.getAccumulatedSpecialDeduction()));
+        value.setBeforeAccumulatedTaxableIncome(this.value(before.getAccumulatedTaxableIncome()));
+        value.setBeforeAccumulatedTax(this.value(before.getAccumulatedTax()));
+        value.setBeforeAccumulatedPaidTax(this.value(before.getAccumulatedPaidTax()));
+        value.setAfterAccumulatedIncome(this.value(after.getAccumulatedIncome()));
+        value.setAfterAccumulatedDeduction(this.value(after.getAccumulatedDeduction()));
+        value.setAfterAccumulatedSpecialDeduction(this.value(after.getAccumulatedSpecialDeduction()));
+        value.setAfterAccumulatedTaxableIncome(this.value(after.getAccumulatedTaxableIncome()));
+        value.setAfterAccumulatedTax(this.value(after.getAccumulatedTax()));
+        value.setAfterAccumulatedPaidTax(this.value(after.getAccumulatedPaidTax()));
+        value.setCreateTime(LocalDateTime.now());
+        value.setUpdateTime(value.getCreateTime());
+        return value;
+    }
+
     private void persistFailure(CalculationContext context, SalaryCalculationCommand command,
                                 RuntimeException exception) {
         SalaryBatch batch = batchMapper.selectById(context.batch().getId());
@@ -417,7 +477,11 @@ public class SalaryCalculationServiceImpl implements SalaryCalculationService {
     }
 
     private TaxAccumulation baseline(Long employeeId, YearMonth month, TaxAccumulation source,
-                                     Payslip currentPayslip, SalaryProfileSnapshot oldSnapshot) {
+                                     Payslip currentPayslip, SalaryProfileSnapshot oldSnapshot,
+                                     SalaryTaxAccumulationContribution existingContribution) {
+        if (currentPayslip != null && existingContribution != null) {
+            return contributionBaseline(employeeId, month, source, existingContribution);
+        }
         TaxAccumulation result = new TaxAccumulation();
         result.setEmployeeId(employeeId);
         result.setTaxYear(month.getYear());
@@ -446,6 +510,33 @@ public class SalaryCalculationServiceImpl implements SalaryCalculationService {
             result.setAccumulatedPaidTax(nonNegative(result.getAccumulatedPaidTax()
                     .subtract(currentPayslip.getTaxAmount())));
         }
+        return result;
+    }
+
+    private TaxAccumulation contributionBaseline(Long employeeId, YearMonth month, TaxAccumulation source,
+                                                  SalaryTaxAccumulationContribution contribution) {
+        if (source == null || !Objects.equals(employeeId, contribution.getEmployeeId())
+                || !Objects.equals(month.getYear(), contribution.getTaxYear())
+                || !same(source.getAccumulatedIncome(), contribution.getAfterAccumulatedIncome())
+                || !same(source.getAccumulatedDeduction(), contribution.getAfterAccumulatedDeduction())
+                || !same(source.getAccumulatedSpecialDeduction(),
+                contribution.getAfterAccumulatedSpecialDeduction())
+                || !same(source.getAccumulatedTaxableIncome(), contribution.getAfterAccumulatedTaxableIncome())
+                || !same(source.getAccumulatedTax(), contribution.getAfterAccumulatedTax())
+                || !same(source.getAccumulatedPaidTax(), contribution.getAfterAccumulatedPaidTax())) {
+            throw business("员工个税累计已被后续月份更新，不能重算较早薪资月份");
+        }
+        TaxAccumulation result = new TaxAccumulation();
+        result.setId(source.getId());
+        result.setEmployeeId(employeeId);
+        result.setTaxYear(month.getYear());
+        result.setAccumulatedIncome(value(contribution.getBeforeAccumulatedIncome()));
+        result.setAccumulatedDeduction(value(contribution.getBeforeAccumulatedDeduction()));
+        result.setAccumulatedSpecialDeduction(value(contribution.getBeforeAccumulatedSpecialDeduction()));
+        result.setAccumulatedTaxableIncome(value(contribution.getBeforeAccumulatedTaxableIncome()));
+        result.setAccumulatedTax(value(contribution.getBeforeAccumulatedTax()));
+        result.setAccumulatedPaidTax(value(contribution.getBeforeAccumulatedPaidTax()));
+        result.setVersion(source.getVersion() == null ? 0 : source.getVersion());
         return result;
     }
 
@@ -519,6 +610,10 @@ public class SalaryCalculationServiceImpl implements SalaryCalculationService {
 
     private BigDecimal value(BigDecimal value) {
         return value == null ? BigDecimal.ZERO.setScale(2) : value;
+    }
+
+    private boolean same(BigDecimal left, BigDecimal right) {
+        return value(left).compareTo(value(right)) == 0;
     }
 
     private BigDecimal nonNegative(BigDecimal value) {
