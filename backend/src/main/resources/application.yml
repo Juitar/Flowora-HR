@@ -49,3 +49,10 @@ organization:
   outbox:
     publisher-enabled: ${ORGANIZATION_OUTBOX_PUBLISHER_ENABLED:false}
     fixed-delay-ms: ${ORGANIZATION_OUTBOX_FIXED_DELAY_MS:5000}
+
+employee:
+  crypto:
+    secret-key: ${EMPLOYEE_AES_SECRET_KEY:local-development-key-change-before-deploy}
+  outbox:
+    publisher-enabled: ${EMPLOYEE_OUTBOX_PUBLISHER_ENABLED:false}
+    fixed-delay-ms: ${EMPLOYEE_OUTBOX_FIXED_DELAY_MS:5000}
