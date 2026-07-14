@@ -2,8 +2,8 @@ package com.flowora.hr.modules.salary.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.flowora.hr.common.exception.BusinessException;
-import com.flowora.hr.modules.salary.dto.SalaryPayslipItemView;
-import com.flowora.hr.modules.salary.dto.SalaryPayslipView;
+import com.flowora.hr.modules.salary.vo.SalaryPayslipItemView;
+import com.flowora.hr.modules.salary.vo.SalaryPayslipView;
 import com.flowora.hr.modules.salary.entity.Payslip;
 import com.flowora.hr.modules.salary.entity.SalaryDetail;
 import com.flowora.hr.modules.salary.integration.SalarySecondFactorGateway;
