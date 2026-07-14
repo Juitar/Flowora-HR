@@ -8,6 +8,7 @@ import com.flowora.hr.modules.notification.mapper.NotificationSendLogMapper;
 import com.flowora.hr.modules.notification.service.NotificationDeliveryService;
 import com.flowora.hr.modules.notification.service.NotificationRecipientResolver;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.ObjectProvider;
 import org.redisson.api.RLock;
 import org.redisson.api.RedissonClient;
 import org.springframework.mail.SimpleMailMessage;
@@ -25,7 +26,7 @@ public class NotificationDeliveryServiceImpl implements NotificationDeliveryServ
     private final NotificationSendLogMapper logs;
     private final NotificationMessageMapper messages;
     private final NotificationRecipientResolver recipients;
-    private final JavaMailSender mailSender;
+    private final ObjectProvider<JavaMailSender> mailSenders;
     private final RedissonClient redisson;
 
     @Override
@@ -51,6 +52,8 @@ public class NotificationDeliveryServiceImpl implements NotificationDeliveryServ
             String address = recipients.emailOf(log.getReceiverUserId()).orElseThrow(() -> new IllegalStateException("接收人没有可用邮箱"));
             SimpleMailMessage mail = new SimpleMailMessage();
             mail.setTo(address); mail.setSubject(message.getTitle()); mail.setText(message.getContent());
+            JavaMailSender mailSender = mailSenders.getIfAvailable();
+            if (mailSender == null) throw new IllegalStateException("邮件通道未配置");
             mailSender.send(mail);
             log.setTargetAddress(address); log.setSendStatus("SENT"); log.setSentTime(LocalDateTime.now()); log.setErrorMessage(null);
         } catch (Exception exception) {
