@@ -3,7 +3,6 @@ package com.flowora.hr.modules.report.controller;
 import com.flowora.hr.common.exception.BusinessException;
 import com.flowora.hr.common.result.Result;
 import com.flowora.hr.modules.report.dto.CreateReportExportCommand;
-import com.flowora.hr.modules.report.entity.ReportExportTask;
 import com.flowora.hr.modules.report.integration.ReportCurrentUserGateway;
 import com.flowora.hr.modules.report.service.ReportDashboardService;
 import com.flowora.hr.modules.report.service.ReportDataQualityIssueService;
@@ -139,12 +138,12 @@ public class ReportController {
 
     @PostMapping("/exports")
     @PreAuthorize("hasAnyAuthority('report:attendance:export','report:salary:export','report:hr:view','report:decision:view')")
-    public Result<?> createExport(@RequestBody CreateReportExportCommand input) {
+    public Result<?> createExport(@RequestBody CreateReportExportRequest input) {
         String permission = exportPermission(input.reportType());
         Map<String, Object> query = new LinkedHashMap<>(input.queryParams() == null ? Map.of() : input.queryParams());
         List<Long> requested = numbers(query.get("employeeIds"));
         query.put("employeeIds", current().resolveEmployeeScope(permission, requested));
-        ReportExportTask task = exportTaskService.create(new CreateReportExportCommand(input.reportType(),
+        var task = exportTaskService.create(new CreateReportExportCommand(input.reportType(),
                 current().currentUserId(), input.requestId(), query));
         return Result.success(exportQueryService.get(task.getId()));
     }
@@ -208,4 +207,6 @@ public class ReportController {
     }
 
     public record IgnoreIssueRequest(String reason) { }
+    public record CreateReportExportRequest(String reportType, String requestId,
+                                            Map<String, Object> queryParams) { }
 }

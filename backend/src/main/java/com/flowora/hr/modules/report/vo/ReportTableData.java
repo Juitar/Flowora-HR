@@ -1,4 +1,4 @@
-package com.flowora.hr.modules.report.dto;
+package com.flowora.hr.modules.report.vo;
 
 import com.flowora.hr.common.result.PageResult;
 

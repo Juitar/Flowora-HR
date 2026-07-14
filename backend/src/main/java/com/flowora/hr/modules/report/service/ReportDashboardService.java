@@ -1,10 +1,10 @@
 package com.flowora.hr.modules.report.service;
 
-import com.flowora.hr.modules.report.dto.DecisionDashboardData;
-import com.flowora.hr.modules.report.dto.DepartmentDashboardRow;
-import com.flowora.hr.modules.report.dto.HrDashboardData;
-import com.flowora.hr.modules.report.dto.PersonalDashboardData;
-import com.flowora.hr.modules.report.dto.ReportQualityResponse;
+import com.flowora.hr.modules.report.vo.DecisionDashboardData;
+import com.flowora.hr.modules.report.vo.DepartmentDashboardRow;
+import com.flowora.hr.modules.report.vo.HrDashboardData;
+import com.flowora.hr.modules.report.vo.PersonalDashboardData;
+import com.flowora.hr.modules.report.vo.ReportQualityResponse;
 
 import java.util.List;
 
