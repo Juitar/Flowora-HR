@@ -1,0 +1,131 @@
+package com.flowora.hr.modules.salary.service.impl;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.flowora.hr.common.exception.BusinessException;
+import com.flowora.hr.common.result.PageResult;
+import com.flowora.hr.modules.salary.dto.PayslipListView;
+import com.flowora.hr.modules.salary.dto.SalaryBatchDetailsView;
+import com.flowora.hr.modules.salary.dto.SalaryBatchView;
+import com.flowora.hr.modules.salary.dto.SalaryCalculationAttemptView;
+import com.flowora.hr.modules.salary.dto.SalaryDetailView;
+import com.flowora.hr.modules.salary.dto.SalaryAccountView;
+import com.flowora.hr.modules.salary.entity.Payslip;
+import com.flowora.hr.modules.salary.entity.SalaryAccount;
+import com.flowora.hr.modules.salary.entity.SalaryBatch;
+import com.flowora.hr.modules.salary.entity.SalaryBatchMember;
+import com.flowora.hr.modules.salary.entity.SalaryCalculationAttempt;
+import com.flowora.hr.modules.salary.entity.SalaryDetail;
+import com.flowora.hr.modules.salary.mapper.PayslipMapper;
+import com.flowora.hr.modules.salary.mapper.SalaryAccountMapper;
+import com.flowora.hr.modules.salary.mapper.SalaryBatchMapper;
+import com.flowora.hr.modules.salary.mapper.SalaryBatchMemberMapper;
+import com.flowora.hr.modules.salary.mapper.SalaryCalculationAttemptMapper;
+import com.flowora.hr.modules.salary.mapper.SalaryDetailMapper;
+import com.flowora.hr.modules.salary.service.SalaryQueryService;
+import org.springframework.stereotype.Service;
+
+import java.time.YearMonth;
+import java.util.List;
+
+@Service
+public class SalaryQueryServiceImpl implements SalaryQueryService {
+    private final SalaryAccountMapper accountMapper;
+    private final SalaryBatchMapper batchMapper;
+    private final SalaryBatchMemberMapper memberMapper;
+    private final SalaryDetailMapper detailMapper;
+    private final SalaryCalculationAttemptMapper attemptMapper;
+    private final PayslipMapper payslipMapper;
+
+    public SalaryQueryServiceImpl(SalaryAccountMapper accountMapper, SalaryBatchMapper batchMapper,
+                                  SalaryBatchMemberMapper memberMapper, SalaryDetailMapper detailMapper,
+                                  SalaryCalculationAttemptMapper attemptMapper, PayslipMapper payslipMapper) {
+        this.accountMapper = accountMapper;
+        this.batchMapper = batchMapper;
+        this.memberMapper = memberMapper;
+        this.detailMapper = detailMapper;
+        this.attemptMapper = attemptMapper;
+        this.payslipMapper = payslipMapper;
+    }
+
+    @Override
+    public PageResult<SalaryAccountView> accounts(long page, long size, String status, String keyword) {
+        checkPage(page, size);
+        LambdaQueryWrapper<SalaryAccount> query = new LambdaQueryWrapper<>();
+        if (status != null && !status.isBlank()) query.eq(SalaryAccount::getStatus, status);
+        if (keyword != null && !keyword.isBlank()) query.like(SalaryAccount::getAccountName, keyword.trim());
+        query.orderByDesc(SalaryAccount::getUpdateTime, SalaryAccount::getId);
+        Page<SalaryAccount> result = accountMapper.selectPage(Page.of(page, size), query);
+        return new PageResult<>(result.getTotal(), page, size, result.getRecords().stream().map(item ->
+                new SalaryAccountView(item.getId(), item.getAccountName(), item.getDescription(), item.getScopeType(),
+                        item.getScopeValues(), item.getEffectiveDate(), item.getStatus(), item.getCreateTime(),
+                        item.getUpdateTime())).toList());
+    }
+
+    @Override
+    public PageResult<SalaryBatchView> batches(long page, long size, String month, String status,
+                                               List<Long> employeeIds) {
+        checkPage(page, size);
+        LambdaQueryWrapper<SalaryBatch> query = new LambdaQueryWrapper<>();
+        if (month != null && !month.isBlank()) {
+            try { YearMonth.parse(month); } catch (RuntimeException exception) { throw invalid("薪资月份不合法"); }
+            query.eq(SalaryBatch::getSalaryMonth, month);
+        }
+        if (status != null && !status.isBlank()) query.eq(SalaryBatch::getStatus, status);
+        if (employeeIds != null && !employeeIds.isEmpty()) {
+            List<Long> batchIds = memberMapper.selectList(new LambdaQueryWrapper<SalaryBatchMember>()
+                            .in(SalaryBatchMember::getEmployeeId, employeeIds))
+                    .stream().map(SalaryBatchMember::getBatchId).distinct().toList();
+            if (batchIds.isEmpty()) return new PageResult<>(0, page, size, List.of());
+            query.in(SalaryBatch::getId, batchIds);
+        }
+        query.orderByDesc(SalaryBatch::getSalaryMonth, SalaryBatch::getId);
+        Page<SalaryBatch> result = batchMapper.selectPage(Page.of(page, size), query);
+        return new PageResult<>(result.getTotal(), page, size, result.getRecords().stream().map(this::view).toList());
+    }
+
+    @Override
+    public SalaryBatchDetailsView batchDetails(Long batchId) {
+        SalaryBatch batch = batchMapper.selectById(batchId);
+        if (batch == null) throw invalid("薪资批次不存在");
+        List<SalaryDetailView> details = detailMapper.selectList(new LambdaQueryWrapper<SalaryDetail>()
+                        .eq(SalaryDetail::getBatchId, batchId)
+                        .orderByAsc(SalaryDetail::getEmployeeId, SalaryDetail::getId))
+                .stream().map(item -> new SalaryDetailView(item.getId(), item.getEmployeeId(), item.getItemCode(),
+                        item.getItemName(), item.getAmount(), item.getSourceType(), item.getRemark())).toList();
+        List<SalaryCalculationAttemptView> attempts = attemptMapper.selectList(
+                        new LambdaQueryWrapper<SalaryCalculationAttempt>().eq(SalaryCalculationAttempt::getBatchId, batchId)
+                                .orderByDesc(SalaryCalculationAttempt::getAttemptNo))
+                .stream().map(item -> new SalaryCalculationAttemptView(item.getId(), item.getAttemptNo(),
+                        item.getTriggerType(), item.getStatus(), item.getFailureType(), item.getErrorCode(),
+                        item.getErrorMessage(), item.getHandlingRemark(), item.getStartedTime(),
+                        item.getFinishedTime(), item.getOperatorId())).toList();
+        return new SalaryBatchDetailsView(view(batch), details, attempts);
+    }
+
+    @Override
+    public List<PayslipListView> myPayslips(Long employeeId) {
+        return payslipMapper.selectList(new LambdaQueryWrapper<Payslip>()
+                        .eq(Payslip::getEmployeeId, employeeId)
+                        .in(Payslip::getPublishStatus, "PUBLISHED", "READ")
+                        .orderByDesc(Payslip::getSalaryMonth))
+                .stream().map(item -> new PayslipListView(item.getId(), item.getSalaryMonth(), item.getNetSalary(),
+                        item.getPublishStatus(), item.getFirstReadTime())).toList();
+    }
+
+    private SalaryBatchView view(SalaryBatch item) {
+        return new SalaryBatchView(item.getId(), item.getSalaryMonth(), item.getBatchName(), item.getBusinessCode(),
+                item.getEmployeeScope(), item.getStatus(), item.getTotalGrossSalary(), item.getTotalDeduction(),
+                item.getTotalTax(), item.getTotalNetSalary(), item.getRetryCount(), item.getLastFailureType(),
+                item.getLastFailureMessage(), item.getCalculateTime(), item.getSubmitTime(), item.getApproveTime(),
+                item.getPublishTime(), item.getPaidTime(), item.getVersion());
+    }
+
+    private void checkPage(long page, long size) {
+        if (page < 1 || size < 1 || size > 200) throw invalid("薪资分页参数不合法");
+    }
+
+    private BusinessException invalid(String message) {
+        return new BusinessException(2_08_001, message);
+    }
+}
