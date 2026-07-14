@@ -1,4 +1,4 @@
-package com.flowora.hr.service.system;
+package com.flowora.hr.modules.system.service;
 
 import java.util.Map;
 

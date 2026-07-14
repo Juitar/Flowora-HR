@@ -1,4 +1,4 @@
-package com.flowora.hr.entity;
+package com.flowora.hr.modules.auth.entity;
 
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;

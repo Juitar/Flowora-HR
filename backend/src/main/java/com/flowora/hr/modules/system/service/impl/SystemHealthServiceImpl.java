@@ -1,6 +1,6 @@
-package com.flowora.hr.service.system.impl;
+package com.flowora.hr.modules.system.service.impl;
 
-import com.flowora.hr.service.system.SystemHealthService;
+import com.flowora.hr.modules.system.service.SystemHealthService;
 import org.springframework.stereotype.Service;
 
 import java.util.Map;

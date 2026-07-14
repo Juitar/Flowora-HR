@@ -1,7 +1,7 @@
-package com.flowora.hr.controller.system;
+package com.flowora.hr.modules.system.controller;
 
 import com.flowora.hr.common.result.Result;
-import com.flowora.hr.service.system.SystemHealthService;
+import com.flowora.hr.modules.system.service.SystemHealthService;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
