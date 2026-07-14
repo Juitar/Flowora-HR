@@ -7,5 +7,6 @@ import com.flowora.hr.common.result.Result; import com.flowora.hr.modules.profil
  @GetMapping("/api/profile/me/attendance") public Result<Map<String,Object>> attendance(@RequestParam String month){return Result.success(profiles.attendance(month));}
  @GetMapping("/api/profile/me/payslips") public Result<List<Map<String,Object>>> payslips(@RequestParam Integer year){return Result.success(profiles.payslips(year));}
  @GetMapping("/api/profile/me/payslips/{id}") public Result<Map<String,Object>> payslip(@PathVariable Long id){return Result.success(profiles.payslip(id));}
+ @GetMapping("/api/profile/me/security/login-logs") public Result<List<com.flowora.hr.modules.system.entity.SysLoginLog>> loginLogs(){return Result.success(profiles.loginLogs());}
  @PutMapping("/api/profile/me/preferences") public Result<SysUserPreference> preferences(@RequestBody SysUserPreference preference){return Result.success(profiles.preference(preference));}
 }
