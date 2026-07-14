@@ -1,0 +1,260 @@
+package com.flowora.hr.modules.salary.controller;
+
+import com.flowora.hr.common.exception.BusinessException;
+import com.flowora.hr.common.result.Result;
+import com.flowora.hr.modules.salary.dto.CreateSalaryBatchCommand;
+import com.flowora.hr.modules.salary.dto.SalaryAccountCommand;
+import com.flowora.hr.modules.salary.dto.SalaryAdjustmentCommand;
+import com.flowora.hr.modules.salary.dto.SalaryCalculationCommand;
+import com.flowora.hr.modules.salary.dto.SalaryItemCommand;
+import com.flowora.hr.modules.salary.entity.SalaryBatch;
+import com.flowora.hr.modules.salary.entity.SalaryAccount;
+import com.flowora.hr.modules.salary.entity.SalaryItem;
+import com.flowora.hr.modules.salary.entity.SalaryAdjustment;
+import com.flowora.hr.modules.salary.dto.SalaryAccountView;
+import com.flowora.hr.modules.salary.dto.SalaryItemView;
+import com.flowora.hr.modules.salary.dto.SalaryAdjustmentView;
+import com.flowora.hr.modules.salary.dto.SalaryBatchView;
+import com.flowora.hr.modules.salary.integration.SalaryCurrentUserGateway;
+import com.flowora.hr.modules.salary.service.SalaryAdjustmentService;
+import com.flowora.hr.modules.salary.service.SalaryBatchApprovalService;
+import com.flowora.hr.modules.salary.service.SalaryBatchLifecycleService;
+import com.flowora.hr.modules.salary.service.SalaryBatchService;
+import com.flowora.hr.modules.salary.service.SalaryCalculationService;
+import com.flowora.hr.modules.salary.service.SalaryConfigurationService;
+import com.flowora.hr.modules.salary.service.SalaryPayslipService;
+import com.flowora.hr.modules.salary.service.SalaryQueryService;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.time.LocalDateTime;
+import java.util.List;
+
+@RestController
+@RequestMapping("/api/salary")
+public class SalaryController {
+    private final SalaryConfigurationService configurationService;
+    private final SalaryBatchService batchService;
+    private final SalaryCalculationService calculationService;
+    private final SalaryAdjustmentService adjustmentService;
+    private final SalaryBatchApprovalService approvalService;
+    private final SalaryBatchLifecycleService lifecycleService;
+    private final SalaryPayslipService payslipService;
+    private final SalaryQueryService queryService;
+    private final ObjectProvider<SalaryCurrentUserGateway> currentUserProvider;
+
+    public SalaryController(SalaryConfigurationService configurationService, SalaryBatchService batchService,
+                            SalaryCalculationService calculationService, SalaryAdjustmentService adjustmentService,
+                            SalaryBatchApprovalService approvalService, SalaryBatchLifecycleService lifecycleService,
+                            SalaryPayslipService payslipService, SalaryQueryService queryService,
+                            ObjectProvider<SalaryCurrentUserGateway> currentUserProvider) {
+        this.configurationService = configurationService;
+        this.batchService = batchService;
+        this.calculationService = calculationService;
+        this.adjustmentService = adjustmentService;
+        this.approvalService = approvalService;
+        this.lifecycleService = lifecycleService;
+        this.payslipService = payslipService;
+        this.queryService = queryService;
+        this.currentUserProvider = currentUserProvider;
+    }
+
+    @PostMapping("/accounts")
+    @PreAuthorize("hasAuthority('sal:account:manage')")
+    public Result<?> createAccount(@RequestBody SalaryAccountCommand input) {
+        return Result.success(toView(configurationService.createAccount(accountCommand(input))));
+    }
+
+    @PutMapping("/accounts/{id}")
+    @PreAuthorize("hasAuthority('sal:account:manage')")
+    public Result<?> updateAccount(@PathVariable Long id, @RequestBody SalaryAccountCommand input) {
+        return Result.success(toView(configurationService.updateAccount(id, accountCommand(input))));
+    }
+
+    @GetMapping("/accounts")
+    @PreAuthorize("hasAuthority('sal:account:manage')")
+    public Result<?> accounts(@RequestParam(defaultValue = "1") long page,
+                              @RequestParam(defaultValue = "20") long size,
+                              @RequestParam(required = false) String status,
+                              @RequestParam(required = false) String keyword) {
+        return Result.success(queryService.accounts(page, size, status, keyword));
+    }
+
+    @PostMapping("/items")
+    @PreAuthorize("hasAuthority('sal:item:manage')")
+    public Result<?> createItem(@RequestBody SalaryItemCommand command) {
+        return Result.success(toView(configurationService.createItem(command)));
+    }
+
+    @PutMapping("/items/{id}")
+    @PreAuthorize("hasAuthority('sal:item:manage')")
+    public Result<?> updateItem(@PathVariable Long id, @RequestBody SalaryItemCommand command) {
+        return Result.success(toView(configurationService.updateItem(id, command)));
+    }
+
+    @PostMapping("/batches")
+    @PreAuthorize("hasAuthority('sal:batch:create')")
+    public Result<?> createBatch(@RequestBody CreateSalaryBatchCommand input) {
+        List<Long> employeeIds = current().resolveEmployeeScope("sal:batch:create", input.employeeIds());
+        if (employeeIds.size() != input.employeeIds().size()) throw forbidden();
+        return Result.success(toView(batchService.create(new CreateSalaryBatchCommand(input.salaryMonth(), input.batchName(),
+                input.businessCode(), input.employeeScope(), employeeIds, current().currentUserId()))));
+    }
+
+    @GetMapping("/batches")
+    @PreAuthorize("hasAnyAuthority('sal:batch:create','sal:batch:calculate','sal:batch:submit','sal:batch:audit')")
+    public Result<?> batches(@RequestParam(defaultValue = "1") long page,
+                             @RequestParam(defaultValue = "20") long size,
+                             @RequestParam(required = false) String month,
+                             @RequestParam(required = false) String status,
+                             @RequestParam(required = false) List<Long> employeeIds) {
+        List<Long> scope = current().resolveEmployeeScope("sal:batch:calculate",
+                employeeIds == null ? List.of() : employeeIds);
+        return Result.success(queryService.batches(page, size, month, status, scope));
+    }
+
+    @PostMapping("/batches/{id}/calculate")
+    @PreAuthorize("hasAuthority('sal:batch:calculate')")
+    public Result<?> calculate(@PathVariable Long id, @RequestBody CalculateRequest request) {
+        requireBatch("sal:batch:calculate", id);
+        return Result.success(toView(calculationService.calculate(new SalaryCalculationCommand(id,
+                current().currentUserId(), request.version(), "MANUAL", request.handlingRemark(), request.requestId()))));
+    }
+
+    @GetMapping("/batches/{id}/details")
+    @PreAuthorize("hasAnyAuthority('sal:batch:calculate','sal:batch:submit','sal:batch:audit')")
+    public Result<?> details(@PathVariable Long id) {
+        requireBatch("sal:batch:calculate", id);
+        return Result.success(queryService.batchDetails(id));
+    }
+
+    @GetMapping("/batches/{id}/calculation-attempts")
+    @PreAuthorize("hasAuthority('sal:batch:calculate')")
+    public Result<?> attempts(@PathVariable Long id) {
+        requireBatch("sal:batch:calculate", id);
+        return Result.success(queryService.batchDetails(id).attempts());
+    }
+
+    @PostMapping("/batches/{id}/adjustments")
+    @PreAuthorize("hasAuthority('sal:batch:calculate')")
+    public Result<?> addAdjustment(@PathVariable Long id, @RequestBody SalaryAdjustmentCommand input) {
+        requireBatch("sal:batch:calculate", id);
+        return Result.success(toView(adjustmentService.add(id, adjustmentCommand(input))));
+    }
+
+    @PutMapping("/batches/{id}/adjustments/{adjustmentId}")
+    @PreAuthorize("hasAuthority('sal:batch:calculate')")
+    public Result<?> updateAdjustment(@PathVariable Long id, @PathVariable Long adjustmentId,
+                                      @RequestBody SalaryAdjustmentCommand input) {
+        requireBatch("sal:batch:calculate", id);
+        return Result.success(toView(adjustmentService.update(id, adjustmentId, adjustmentCommand(input))));
+    }
+
+    @DeleteMapping("/batches/{id}/adjustments/{adjustmentId}")
+    @PreAuthorize("hasAuthority('sal:batch:calculate')")
+    public Result<?> deleteAdjustment(@PathVariable Long id, @PathVariable Long adjustmentId,
+                                      @RequestParam Integer version) {
+        requireBatch("sal:batch:calculate", id);
+        adjustmentService.delete(id, adjustmentId, version);
+        return Result.success(null);
+    }
+
+    @PostMapping("/batches/{id}/submit")
+    @PreAuthorize("hasAuthority('sal:batch:submit')")
+    public Result<?> submit(@PathVariable Long id, @RequestBody VersionedRequest request) {
+        requireBatch("sal:batch:submit", id);
+        return Result.success(toView(approvalService.submit(id, current().currentUserId(), request.version(), request.requestId())));
+    }
+
+    @PostMapping("/batches/{id}/publish")
+    @PreAuthorize("hasAuthority('sal:payslip:publish')")
+    public Result<?> publish(@PathVariable Long id, @RequestBody VersionRequest request) {
+        requireBatch("sal:payslip:publish", id);
+        return Result.success(toView(lifecycleService.publish(id, request.version(), LocalDateTime.now())));
+    }
+
+    @PostMapping("/batches/{id}/mark-paid")
+    @PreAuthorize("hasAuthority('sal:payslip:publish')")
+    public Result<?> markPaid(@PathVariable Long id, @RequestBody MarkPaidRequest request) {
+        requireBatch("sal:payslip:publish", id);
+        return Result.success(toView(lifecycleService.markPaid(id, request.paymentReference(), current().currentUserId(),
+                request.version(), LocalDateTime.now())));
+    }
+
+    @GetMapping("/payslips/me")
+    @PreAuthorize("hasAuthority('sal:payslip:view')")
+    public Result<?> myPayslips() {
+        return Result.success(queryService.myPayslips(current().currentEmployeeId()));
+    }
+
+    @GetMapping("/payslips/{id}")
+    @PreAuthorize("hasAuthority('sal:payslip:view')")
+    public Result<?> payslip(@PathVariable Long id,
+                             @RequestHeader(value = "X-Second-Factor-Ticket", required = false) String ticket) {
+        SalaryCurrentUserGateway user = current();
+        return Result.success(payslipService.viewMine(id, user.currentEmployeeId(), user.currentUserId(), ticket));
+    }
+
+    private SalaryAccountCommand accountCommand(SalaryAccountCommand input) {
+        return new SalaryAccountCommand(input.accountName(), input.description(), input.scopeType(), input.scopeValues(),
+                input.effectiveDate(), input.status(), current().currentUserId());
+    }
+
+    private SalaryAdjustmentCommand adjustmentCommand(SalaryAdjustmentCommand input) {
+        return new SalaryAdjustmentCommand(input.employeeId(), input.salaryItemId(), input.afterAmount(),
+                input.reason(), current().currentUserId(), input.version());
+    }
+
+    private SalaryCurrentUserGateway current() {
+        SalaryCurrentUserGateway gateway = currentUserProvider.getIfAvailable();
+        if (gateway == null) throw new BusinessException(2_01_001, "当前用户上下文尚未装配");
+        return gateway;
+    }
+
+    private void requireBatch(String permission, Long batchId) {
+        if (!current().canAccessBatch(permission, batchId)) throw forbidden();
+    }
+
+    private BusinessException forbidden() {
+        return new BusinessException(2_08_005, "无权访问该薪资批次");
+    }
+
+    private SalaryAccountView toView(SalaryAccount item) {
+        return new SalaryAccountView(item.getId(), item.getAccountName(), item.getDescription(), item.getScopeType(),
+                item.getScopeValues(), item.getEffectiveDate(), item.getStatus(), item.getCreateTime(), item.getUpdateTime());
+    }
+
+    private SalaryItemView toView(SalaryItem item) {
+        return new SalaryItemView(item.getId(), item.getAccountId(), item.getItemCode(), item.getItemName(),
+                item.getItemType(), item.getFormulaExpression(), item.getDefaultAmount(), item.getIsEditable(),
+                item.getSortOrder(), item.getStatus());
+    }
+
+    private SalaryAdjustmentView toView(SalaryAdjustment item) {
+        return new SalaryAdjustmentView(item.getId(), item.getBatchId(), item.getEmployeeId(), item.getItemCode(),
+                item.getBeforeAmount(), item.getAfterAmount(), item.getReason(), item.getOperatorId(), item.getCreateTime());
+    }
+
+    private SalaryBatchView toView(SalaryBatch item) {
+        return new SalaryBatchView(item.getId(), item.getSalaryMonth(), item.getBatchName(), item.getBusinessCode(),
+                item.getEmployeeScope(), item.getStatus(), item.getTotalGrossSalary(), item.getTotalDeduction(),
+                item.getTotalTax(), item.getTotalNetSalary(), item.getRetryCount(), item.getLastFailureType(),
+                item.getLastFailureMessage(), item.getCalculateTime(), item.getSubmitTime(), item.getApproveTime(),
+                item.getPublishTime(), item.getPaidTime(), item.getVersion());
+    }
+
+    public record CalculateRequest(Integer version, String handlingRemark, String requestId) { }
+    public record VersionedRequest(Integer version, String requestId) { }
+    public record VersionRequest(Integer version) { }
+    public record MarkPaidRequest(Integer version, String paymentReference) { }
+}
