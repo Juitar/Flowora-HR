@@ -42,6 +42,9 @@ public class SalaryBatch {
     private LocalDateTime paidTime;
     private Long paidOperatorId;
     private String paymentReference;
+    private LocalDateTime canceledTime;
+    private Long cancelOperatorId;
+    private String cancelReason;
     @Version private Integer version;
     @TableLogic private Integer isDeleted;
 }
