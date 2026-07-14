@@ -1,0 +1,1 @@
+package com.flowora.hr.modules.ai.mapper; import com.baomidou.mybatisplus.core.mapper.BaseMapper; import com.flowora.hr.modules.ai.entity.AiActionDraft; import org.apache.ibatis.annotations.Mapper; @Mapper public interface AiActionDraftMapper extends BaseMapper<AiActionDraft>{}

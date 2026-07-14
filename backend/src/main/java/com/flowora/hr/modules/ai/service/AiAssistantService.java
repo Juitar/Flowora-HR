@@ -1,0 +1,3 @@
+package com.flowora.hr.modules.ai.service;
+import com.flowora.hr.modules.ai.entity.*; import org.springframework.web.servlet.mvc.method.annotation.SseEmitter; import java.util.*;
+public interface AiAssistantService { AiSession createSession(String requestId,String title,String route); List<AiSession> sessions(); List<AiMessage> messages(Long sessionId); SseEmitter stream(Long sessionId,String requestId,String clientMessageId,String question,String route); void cancel(Long messageId); AiActionDraft createDraft(Long sessionId,Long messageId,String action,String module,String risk,String payload); Map<String,Object> adoptDraft(Long id,Integer version); void feedback(Long messageId,String type,String reason,String comment); }
