@@ -1,4 +1,4 @@
-package com.flowora.hr.modules.attendance.dto;
+package com.flowora.hr.modules.attendance.vo;
 
 import java.time.LocalDate;
 import java.time.LocalTime;

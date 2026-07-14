@@ -1,4 +1,6 @@
-package com.flowora.hr.modules.attendance.dto;
+package com.flowora.hr.modules.attendance.vo;
+
+import com.flowora.hr.modules.attendance.dto.AttendanceGroupCommand;
 
 import java.time.LocalDateTime;
 import java.time.LocalTime;

@@ -1,11 +1,11 @@
 package com.flowora.hr.modules.attendance.service;
 
 import com.flowora.hr.common.result.PageResult;
-import com.flowora.hr.modules.attendance.dto.AttendanceRecordView;
-import com.flowora.hr.modules.attendance.dto.LeaveBalanceView;
-import com.flowora.hr.modules.attendance.dto.LeaveRequestView;
-import com.flowora.hr.modules.attendance.dto.MonthlySummaryView;
-import com.flowora.hr.modules.attendance.dto.EmployeeShiftView;
+import com.flowora.hr.modules.attendance.vo.AttendanceRecordView;
+import com.flowora.hr.modules.attendance.vo.LeaveBalanceView;
+import com.flowora.hr.modules.attendance.vo.LeaveRequestView;
+import com.flowora.hr.modules.attendance.vo.MonthlySummaryView;
+import com.flowora.hr.modules.attendance.vo.EmployeeShiftView;
 
 import java.util.List;
 

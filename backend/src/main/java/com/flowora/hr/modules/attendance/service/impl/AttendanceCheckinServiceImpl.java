@@ -3,7 +3,7 @@ package com.flowora.hr.modules.attendance.service.impl;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.flowora.hr.common.exception.BusinessException;
 import com.flowora.hr.modules.attendance.dto.CheckinCommand;
-import com.flowora.hr.modules.attendance.dto.CheckinResult;
+import com.flowora.hr.modules.attendance.vo.CheckinResult;
 import com.flowora.hr.modules.attendance.entity.AttendanceRecord;
 import com.flowora.hr.modules.attendance.mapper.AttendanceRecordMapper;
 import com.flowora.hr.modules.attendance.service.AttendanceCheckinService;
