@@ -1,8 +1,8 @@
-package com.flowora.hr.modules.report.dto;
+package com.flowora.hr.modules.report.vo;
 
 import com.flowora.hr.modules.attendance.dto.ConfirmedMonthlySummary;
-import com.flowora.hr.modules.attendance.dto.LeaveBalanceView;
-import com.flowora.hr.modules.salary.dto.PayslipListView;
+import com.flowora.hr.modules.attendance.vo.LeaveBalanceView;
+import com.flowora.hr.modules.salary.vo.PayslipListView;
 
 import java.util.List;
 

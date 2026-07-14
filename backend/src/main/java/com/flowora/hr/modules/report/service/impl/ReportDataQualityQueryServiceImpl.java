@@ -4,7 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.flowora.hr.common.exception.BusinessException;
 import com.flowora.hr.common.result.PageResult;
-import com.flowora.hr.modules.report.dto.ReportDataQualityIssueView;
+import com.flowora.hr.modules.report.vo.ReportDataQualityIssueView;
 import com.flowora.hr.modules.report.entity.ReportDataQualityIssue;
 import com.flowora.hr.modules.report.mapper.ReportDataQualityIssueMapper;
 import com.flowora.hr.modules.report.service.ReportDataQualityQueryService;

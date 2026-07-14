@@ -1,7 +1,7 @@
 package com.flowora.hr.modules.report.service;
 
 import com.flowora.hr.common.result.PageResult;
-import com.flowora.hr.modules.report.dto.ReportDataQualityIssueView;
+import com.flowora.hr.modules.report.vo.ReportDataQualityIssueView;
 
 import java.util.List;
 

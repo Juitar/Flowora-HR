@@ -1,7 +1,7 @@
 package com.flowora.hr.modules.report.service.impl;
 
 import com.flowora.hr.common.exception.BusinessException;
-import com.flowora.hr.modules.report.dto.ReportExportTaskView;
+import com.flowora.hr.modules.report.vo.ReportExportTaskView;
 import com.flowora.hr.modules.report.entity.ReportExportTask;
 import com.flowora.hr.modules.report.mapper.ReportExportTaskMapper;
 import com.flowora.hr.modules.report.service.ReportExportQueryService;

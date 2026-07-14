@@ -1,7 +1,7 @@
 package com.flowora.hr.modules.report.service;
 
-import com.flowora.hr.modules.report.dto.ReportQualityResponse;
-import com.flowora.hr.modules.report.dto.ReportTableData;
+import com.flowora.hr.modules.report.vo.ReportQualityResponse;
+import com.flowora.hr.modules.report.vo.ReportTableData;
 
 import java.util.Map;
 

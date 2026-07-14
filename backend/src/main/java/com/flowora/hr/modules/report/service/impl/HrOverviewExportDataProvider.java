@@ -1,9 +1,9 @@
 package com.flowora.hr.modules.report.service.impl;
 
 import com.flowora.hr.modules.report.dto.DataQualityViolation;
-import com.flowora.hr.modules.report.dto.HrDashboardData;
+import com.flowora.hr.modules.report.vo.HrDashboardData;
 import com.flowora.hr.modules.report.dto.ReportExportPayload;
-import com.flowora.hr.modules.report.dto.ReportQualityResponse;
+import com.flowora.hr.modules.report.vo.ReportQualityResponse;
 import com.flowora.hr.modules.report.entity.ReportExportTask;
 import com.flowora.hr.modules.report.service.ReportDashboardService;
 import com.flowora.hr.modules.report.service.ReportExportDataProvider;

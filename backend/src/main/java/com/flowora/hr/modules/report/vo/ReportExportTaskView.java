@@ -1,4 +1,4 @@
-package com.flowora.hr.modules.report.dto;
+package com.flowora.hr.modules.report.vo;
 
 import java.time.LocalDateTime;
 
