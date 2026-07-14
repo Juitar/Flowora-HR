@@ -11,10 +11,10 @@ import com.flowora.hr.modules.salary.entity.SalaryBatch;
 import com.flowora.hr.modules.salary.entity.SalaryAccount;
 import com.flowora.hr.modules.salary.entity.SalaryItem;
 import com.flowora.hr.modules.salary.entity.SalaryAdjustment;
-import com.flowora.hr.modules.salary.dto.SalaryAccountView;
-import com.flowora.hr.modules.salary.dto.SalaryItemView;
-import com.flowora.hr.modules.salary.dto.SalaryAdjustmentView;
-import com.flowora.hr.modules.salary.dto.SalaryBatchView;
+import com.flowora.hr.modules.salary.vo.SalaryAccountView;
+import com.flowora.hr.modules.salary.vo.SalaryItemView;
+import com.flowora.hr.modules.salary.vo.SalaryAdjustmentView;
+import com.flowora.hr.modules.salary.vo.SalaryBatchView;
 import com.flowora.hr.modules.salary.integration.SalaryCurrentUserGateway;
 import com.flowora.hr.modules.salary.service.SalaryAdjustmentService;
 import com.flowora.hr.modules.salary.service.SalaryBatchApprovalService;
@@ -71,13 +71,13 @@ public class SalaryController {
 
     @PostMapping("/accounts")
     @PreAuthorize("hasAuthority('sal:account:manage')")
-    public Result<?> createAccount(@RequestBody SalaryAccountCommand input) {
+    public Result<?> createAccount(@RequestBody SalaryAccountRequest input) {
         return Result.success(toView(configurationService.createAccount(accountCommand(input))));
     }
 
     @PutMapping("/accounts/{id}")
     @PreAuthorize("hasAuthority('sal:account:manage')")
-    public Result<?> updateAccount(@PathVariable Long id, @RequestBody SalaryAccountCommand input) {
+    public Result<?> updateAccount(@PathVariable Long id, @RequestBody SalaryAccountRequest input) {
         return Result.success(toView(configurationService.updateAccount(id, accountCommand(input))));
     }
 
@@ -104,7 +104,7 @@ public class SalaryController {
 
     @PostMapping("/batches")
     @PreAuthorize("hasAuthority('sal:batch:create')")
-    public Result<?> createBatch(@RequestBody CreateSalaryBatchCommand input) {
+    public Result<?> createBatch(@RequestBody CreateSalaryBatchRequest input) {
         List<Long> employeeIds = current().resolveEmployeeScope("sal:batch:create", input.employeeIds());
         if (employeeIds.size() != input.employeeIds().size()) throw forbidden();
         return Result.success(toView(batchService.create(new CreateSalaryBatchCommand(input.salaryMonth(), input.batchName(),
@@ -147,7 +147,7 @@ public class SalaryController {
 
     @PostMapping("/batches/{id}/adjustments")
     @PreAuthorize("hasAuthority('sal:batch:calculate')")
-    public Result<?> addAdjustment(@PathVariable Long id, @RequestBody SalaryAdjustmentCommand input) {
+    public Result<?> addAdjustment(@PathVariable Long id, @RequestBody SalaryAdjustmentRequest input) {
         requireBatch("sal:batch:calculate", id);
         return Result.success(toView(adjustmentService.add(id, adjustmentCommand(input))));
     }
@@ -155,7 +155,7 @@ public class SalaryController {
     @PutMapping("/batches/{id}/adjustments/{adjustmentId}")
     @PreAuthorize("hasAuthority('sal:batch:calculate')")
     public Result<?> updateAdjustment(@PathVariable Long id, @PathVariable Long adjustmentId,
-                                      @RequestBody SalaryAdjustmentCommand input) {
+                                      @RequestBody SalaryAdjustmentRequest input) {
         requireBatch("sal:batch:calculate", id);
         return Result.success(toView(adjustmentService.update(id, adjustmentId, adjustmentCommand(input))));
     }
@@ -205,12 +205,12 @@ public class SalaryController {
         return Result.success(payslipService.viewMine(id, user.currentEmployeeId(), user.currentUserId(), ticket));
     }
 
-    private SalaryAccountCommand accountCommand(SalaryAccountCommand input) {
+    private SalaryAccountCommand accountCommand(SalaryAccountRequest input) {
         return new SalaryAccountCommand(input.accountName(), input.description(), input.scopeType(), input.scopeValues(),
                 input.effectiveDate(), input.status(), current().currentUserId());
     }
 
-    private SalaryAdjustmentCommand adjustmentCommand(SalaryAdjustmentCommand input) {
+    private SalaryAdjustmentCommand adjustmentCommand(SalaryAdjustmentRequest input) {
         return new SalaryAdjustmentCommand(input.employeeId(), input.salaryItemId(), input.afterAmount(),
                 input.reason(), current().currentUserId(), input.version());
     }
@@ -257,4 +257,10 @@ public class SalaryController {
     public record VersionedRequest(Integer version, String requestId) { }
     public record VersionRequest(Integer version) { }
     public record MarkPaidRequest(Integer version, String paymentReference) { }
+    public record SalaryAccountRequest(String accountName, String description, String scopeType,
+                                       List<Long> scopeValues, java.time.LocalDate effectiveDate, String status) { }
+    public record CreateSalaryBatchRequest(String salaryMonth, String batchName, String businessCode,
+                                           String employeeScope, List<Long> employeeIds) { }
+    public record SalaryAdjustmentRequest(Long employeeId, Long salaryItemId, java.math.BigDecimal afterAmount,
+                                          String reason, Integer version) { }
 }

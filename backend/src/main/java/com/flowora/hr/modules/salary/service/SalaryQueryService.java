@@ -1,11 +1,11 @@
 package com.flowora.hr.modules.salary.service;
 
 import com.flowora.hr.common.result.PageResult;
-import com.flowora.hr.modules.salary.dto.PayslipListView;
-import com.flowora.hr.modules.salary.dto.SalaryBatchDetailsView;
-import com.flowora.hr.modules.salary.dto.SalaryBatchView;
+import com.flowora.hr.modules.salary.vo.PayslipListView;
+import com.flowora.hr.modules.salary.vo.SalaryBatchDetailsView;
+import com.flowora.hr.modules.salary.vo.SalaryBatchView;
 import com.flowora.hr.modules.salary.entity.SalaryAccount;
-import com.flowora.hr.modules.salary.dto.SalaryAccountView;
+import com.flowora.hr.modules.salary.vo.SalaryAccountView;
 
 import java.util.List;
 

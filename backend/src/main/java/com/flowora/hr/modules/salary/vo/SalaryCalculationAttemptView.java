@@ -1,4 +1,4 @@
-package com.flowora.hr.modules.salary.dto;
+package com.flowora.hr.modules.salary.vo;
 
 import java.time.LocalDateTime;
 
