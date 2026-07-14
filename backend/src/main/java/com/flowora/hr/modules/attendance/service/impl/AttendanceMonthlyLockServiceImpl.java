@@ -93,6 +93,27 @@ public class AttendanceMonthlyLockServiceImpl implements AttendanceMonthlyLockSe
         recalculationService.processPending(employeeId, summaryMonth);
     }
 
+    @Override
+    @Transactional
+    public void unlockIfOwned(Long employeeId, String summaryMonth, Long salaryBatchId, String requestId) {
+        validateArguments(employeeId, summaryMonth, salaryBatchId, requestId);
+        if (returnIfDuplicate(employeeId, summaryMonth, salaryBatchId, requestId, "UNLOCK")) {
+            return;
+        }
+        MonthlySummary summary = summaryMapper.selectOne(new LambdaQueryWrapper<MonthlySummary>()
+                .eq(MonthlySummary::getEmployeeId, employeeId)
+                .eq(MonthlySummary::getSummaryMonth, summaryMonth));
+        recordOperation(employeeId, summaryMonth, salaryBatchId, requestId, "UNLOCK");
+        if (summary == null || !"LOCKED".equals(summary.getStatus())
+                || !Objects.equals(summary.getLockedBySalaryBatchId(), salaryBatchId)) {
+            return;
+        }
+        if (summaryMapper.unlockOwned(summary.getId(), salaryBatchId) != 1) {
+            throw new BusinessException(2_07_007, "考勤月报锁定状态已发生变化，请重试");
+        }
+        recalculationService.processPending(employeeId, summaryMonth);
+    }
+
     private boolean returnIfDuplicate(Long employeeId, String summaryMonth, Long salaryBatchId,
                                       String requestId, String operationType) {
         MonthlyLockOperation existing = operationMapper.selectOne(new LambdaQueryWrapper<MonthlyLockOperation>()

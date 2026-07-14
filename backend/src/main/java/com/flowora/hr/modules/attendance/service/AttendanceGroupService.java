@@ -2,7 +2,7 @@ package com.flowora.hr.modules.attendance.service;
 
 import com.flowora.hr.common.result.PageResult;
 import com.flowora.hr.modules.attendance.dto.AttendanceGroupCommand;
-import com.flowora.hr.modules.attendance.dto.AttendanceGroupView;
+import com.flowora.hr.modules.attendance.vo.AttendanceGroupView;
 
 public interface AttendanceGroupService {
     AttendanceGroupView create(AttendanceGroupCommand command, Long operatorId);

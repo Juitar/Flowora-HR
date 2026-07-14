@@ -6,14 +6,14 @@ import com.flowora.hr.modules.attendance.dto.AttendanceGroupCommand;
 import com.flowora.hr.modules.attendance.dto.CheckinCommand;
 import com.flowora.hr.modules.attendance.dto.EmployeeShiftCommand;
 import com.flowora.hr.modules.attendance.dto.LeaveApplicationCommand;
-import com.flowora.hr.modules.attendance.dto.MonthlySummaryView;
+import com.flowora.hr.modules.attendance.vo.MonthlySummaryView;
 import com.flowora.hr.modules.attendance.dto.OvertimeApplicationCommand;
 import com.flowora.hr.modules.attendance.dto.RepairApplicationCommand;
 import com.flowora.hr.modules.attendance.dto.WorkCalendarCommand;
-import com.flowora.hr.modules.attendance.dto.WorkCalendarView;
-import com.flowora.hr.modules.attendance.dto.EmployeeShiftView;
-import com.flowora.hr.modules.attendance.dto.DailySummaryView;
-import com.flowora.hr.modules.attendance.dto.AttendanceApplicationView;
+import com.flowora.hr.modules.attendance.vo.WorkCalendarView;
+import com.flowora.hr.modules.attendance.vo.EmployeeShiftView;
+import com.flowora.hr.modules.attendance.vo.DailySummaryView;
+import com.flowora.hr.modules.attendance.vo.AttendanceApplicationView;
 import com.flowora.hr.modules.attendance.entity.WorkCalendar;
 import com.flowora.hr.modules.attendance.entity.EmployeeShiftCalendar;
 import com.flowora.hr.modules.attendance.entity.DailySummary;
@@ -124,7 +124,7 @@ public class AttendanceController {
 
     @PostMapping("/employee-shifts")
     @PreAuthorize("hasAuthority('att:group:manage')")
-    public Result<?> saveShift(@RequestBody EmployeeShiftCommand command) {
+    public Result<?> saveShift(@RequestBody EmployeeShiftRequest command) {
         Long employeeId = allowedEmployee(command.employeeId(), "att:group:manage");
         EmployeeShiftCommand secured = new EmployeeShiftCommand(employeeId, command.shiftDate(),
                 command.attendanceGroupId(), command.shiftType(), command.onDutyTime(), command.offDutyTime(),
@@ -134,7 +134,7 @@ public class AttendanceController {
 
     @PutMapping("/employee-shifts/{id}")
     @PreAuthorize("hasAuthority('att:group:manage')")
-    public Result<?> updateShift(@PathVariable Long id, @RequestBody EmployeeShiftCommand command) {
+    public Result<?> updateShift(@PathVariable Long id, @RequestBody EmployeeShiftRequest command) {
         Long employeeId = allowedEmployee(command.employeeId(), "att:group:manage");
         EmployeeShiftCommand secured = new EmployeeShiftCommand(employeeId, command.shiftDate(),
                 command.attendanceGroupId(), command.shiftType(), command.onDutyTime(), command.offDutyTime(),
@@ -294,4 +294,7 @@ public class AttendanceController {
     public record DailySummaryCommand(Long employeeId, LocalDate workDate) { }
     public record MonthlySummaryCommand(Long employeeId, String summaryMonth) { }
     public record MonthlyReviewCommand(String action) { }
+    public record EmployeeShiftRequest(Long employeeId, LocalDate shiftDate, Long attendanceGroupId,
+                                       String shiftType, java.time.LocalTime onDutyTime,
+                                       java.time.LocalTime offDutyTime, String status, String remark) { }
 }

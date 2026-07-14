@@ -5,7 +5,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.flowora.hr.common.exception.BusinessException;
 import com.flowora.hr.common.result.PageResult;
 import com.flowora.hr.modules.attendance.dto.AttendanceGroupCommand;
-import com.flowora.hr.modules.attendance.dto.AttendanceGroupView;
+import com.flowora.hr.modules.attendance.vo.AttendanceGroupView;
 import com.flowora.hr.modules.attendance.entity.AttendanceGroup;
 import com.flowora.hr.modules.attendance.entity.AttendanceGroupPoint;
 import com.flowora.hr.modules.attendance.entity.AttendanceGroupScope;

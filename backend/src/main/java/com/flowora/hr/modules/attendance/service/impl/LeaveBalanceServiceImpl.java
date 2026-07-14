@@ -113,6 +113,51 @@ public class LeaveBalanceServiceImpl implements LeaveBalanceService {
         }
     }
 
+    @Override
+    @Transactional
+    public BigDecimal grantAnnual(Long employeeId, Long sourceId, int year, int tenureYears,
+                                  int activeMonthsInYear) {
+        if (employeeId == null || sourceId == null) {
+            throw new BusinessException(2_07_006, "年假初始化来源不完整");
+        }
+        BigDecimal hours = policy.calculateAnnualHours(tenureYears, activeMonthsInYear);
+        LeaveBalanceDetail existing = detailMapper.selectOne(new LambdaQueryWrapper<LeaveBalanceDetail>()
+                .eq(LeaveBalanceDetail::getSourceType, "ANNUAL_INIT")
+                .eq(LeaveBalanceDetail::getSourceId, sourceId));
+        if (existing != null) return existing.getGrantHours();
+        LeaveBalanceDetail detail = new LeaveBalanceDetail();
+        detail.setEmployeeId(employeeId);
+        detail.setLeaveType("ANNUAL");
+        detail.setBalanceYear(year);
+        detail.setSourceType("ANNUAL_INIT");
+        detail.setSourceId(sourceId);
+        detail.setGrantHours(hours);
+        detail.setUsedHours(BigDecimal.ZERO.setScale(2));
+        detail.setRemainingHours(hours);
+        detail.setStatus(hours.signum() == 0 ? "USED_UP" : "VALID");
+        detail.setCreateTime(LocalDateTime.now());
+        detailMapper.insert(detail);
+        LeaveBalance balance = findBalance(employeeId, "ANNUAL", year);
+        if (balance == null) {
+            balance = new LeaveBalance();
+            balance.setEmployeeId(employeeId);
+            balance.setLeaveType("ANNUAL");
+            balance.setYear(year);
+            balance.setTotalHours(hours);
+            balance.setUsedHours(BigDecimal.ZERO.setScale(2));
+            balance.setFrozenHours(BigDecimal.ZERO.setScale(2));
+            balance.setRemainingHours(hours);
+            balance.setVersion(0);
+            balance.setUpdateTime(LocalDateTime.now());
+            balanceMapper.insert(balance);
+        } else {
+            balance.setTotalHours(balance.getTotalHours().add(hours));
+            balance.setRemainingHours(balance.getRemainingHours().add(hours));
+            updateBalance(balance);
+        }
+        return hours;
+    }
+
     private void consumeCompTimeDetails(Long employeeId, int year, BigDecimal hours) {
         List<LeaveBalanceDetail> details = detailMapper.selectList(new LambdaQueryWrapper<LeaveBalanceDetail>()
                 .eq(LeaveBalanceDetail::getEmployeeId, employeeId)
