@@ -85,7 +85,8 @@ class ProcessApplicationServiceImplTests {
 
         var result = service().start(new StartProcessRequest(
                 "CHECKIN_FIX_APPROVAL", "ATTENDANCE", 1L, "ATTENDANCE-1", "补卡申请",
-                "attendanceRepairCallback", Map.of(), "req-start-1", 1, null), applicant);
+                "attendanceRepairCallback", Map.of("requiresCeoReview", true, "majorDecision", true),
+                "req-start-1", 1), applicant);
 
         assertThat(result.status()).isEqualTo(ProcessStatus.RUNNING.name());
         assertThat(result.currentTask().status()).isEqualTo(TaskStatus.PENDING.name());
@@ -122,6 +123,8 @@ class ProcessApplicationServiceImplTests {
         assertThat(result.status()).isEqualTo(ProcessStatus.APPROVED.name());
         assertThat(result.allowedActions()).isEmpty();
         verify(historyMapper).insert(any(ProcessHistory.class));
+        verify(definitionRegistry, never()).require(any(String.class),
+                any(com.flowora.hr.modules.process.dto.ProcessRoutingContext.class));
         ArgumentCaptor<ProcessCallbackCompletedEvent> completion =
                 ArgumentCaptor.forClass(ProcessCallbackCompletedEvent.class);
         verify(eventPublisher).publishCompletion(completion.capture());
@@ -290,7 +293,7 @@ class ProcessApplicationServiceImplTests {
 
         assertThatThrownBy(() -> service().start(new StartProcessRequest(
                 "CHECKIN_FIX_APPROVAL", "ATTENDANCE", 2L, "ATTENDANCE-2", "另一张补卡申请",
-                "attendanceRepairCallback", Map.of(), "req-start-reused", 1, null), applicant))
+                "attendanceRepairCallback", Map.of(), "req-start-reused", 1), applicant))
                 .isInstanceOfSatisfying(BusinessException.class,
                         exception -> assertThat(exception.getCode())
                                 .isEqualTo(ProcessErrorCode.IDEMPOTENCY_CONFLICT));

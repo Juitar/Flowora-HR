@@ -1,7 +1,7 @@
 package com.flowora.hr.modules.salary.integration;
 
 import com.flowora.hr.modules.auth.service.UserIdentityQueryService;
-import com.flowora.hr.modules.process.dto.StartProcessRequest;
+import com.flowora.hr.modules.process.dto.StartProcessCommand;
 import com.flowora.hr.modules.process.service.ProcessApplicationService;
 import com.flowora.hr.modules.process.vo.ProcessDetailVO;
 import org.junit.jupiter.api.Test;
@@ -24,7 +24,7 @@ class ProcessSalaryApprovalGatewayTests {
         UserIdentityQueryService identities = mock(UserIdentityQueryService.class);
         when(identities.findByUserId(9L)).thenReturn(Optional.of(
                 new UserIdentityQueryService.UserIdentity(9L, 100L, "申请人")));
-        when(processes.start(any(), any())).thenReturn(new ProcessDetailVO(
+        when(processes.start(any(StartProcessCommand.class), any())).thenReturn(new ProcessDetailVO(
                 "1000", "SALARY_BATCH_APPROVAL", "SAL-1", "薪资审批", null, "申请人", "RUNNING", 2,
                 null, null, null, List.of(), List.of()));
         ProcessSalaryApprovalGateway gateway = new ProcessSalaryApprovalGateway(processes, identities);
@@ -33,10 +33,10 @@ class ProcessSalaryApprovalGatewayTests {
                 "SALARY_BATCH_APPROVAL", "SALARY", 1L, "SAL-1", "薪资审批", 9L,
                 "salaryBatchCallback", Map.of(), "request-1", 1));
 
-        ArgumentCaptor<StartProcessRequest> request = ArgumentCaptor.forClass(StartProcessRequest.class);
+        ArgumentCaptor<StartProcessCommand> request = ArgumentCaptor.forClass(StartProcessCommand.class);
         verify(processes).start(request.capture(), any());
         assertThat(result).isEqualTo(new SalaryApprovalStartResult(1000L, "RUNNING", 2));
-        assertThat(request.getValue().routingContext()).isNull();
+        assertThat(request.getValue().variables()).isEmpty();
         assertThat(request.getValue().callbackKey()).isEqualTo("salaryBatchCallback");
     }
 }

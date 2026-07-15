@@ -15,7 +15,6 @@ public record StartProcessRequest(
         @NotBlank @Size(max = 128) String callbackKey,
         Map<String, Object> variables,
         @NotBlank @Size(max = 64) String requestId,
-        @NotNull Integer submitRound,
-        ProcessRoutingContext routingContext
+        @NotNull Integer submitRound
 ) {
 }

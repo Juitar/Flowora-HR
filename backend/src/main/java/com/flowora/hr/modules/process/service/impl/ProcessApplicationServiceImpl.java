@@ -8,6 +8,7 @@ import com.flowora.hr.modules.process.definition.ProcessDefinition;
 import com.flowora.hr.modules.process.definition.ProcessDefinitionRegistry;
 import com.flowora.hr.modules.process.dto.CancelProcessRequest;
 import com.flowora.hr.modules.process.dto.StartProcessRequest;
+import com.flowora.hr.modules.process.dto.StartProcessCommand;
 import com.flowora.hr.modules.process.dto.TaskActionRequest;
 import com.flowora.hr.modules.process.dto.UrgeTaskRequest;
 import com.flowora.hr.modules.process.entity.ProcessHistory;
@@ -87,6 +88,12 @@ public class ProcessApplicationServiceImpl implements ProcessApplicationService 
     @Override
     @Transactional
     public ProcessDetailVO start(StartProcessRequest request, AuthPrincipal principal) {
+        return start(StartProcessCommand.fromExternal(request), principal);
+    }
+
+    @Override
+    @Transactional
+    public ProcessDetailVO start(StartProcessCommand request, AuthPrincipal principal) {
         ProcessHistory replay = historyMapper.selectByRequestId(request.requestId());
         if (replay != null) {
             validateReplay(replay, ProcessAction.SUBMIT, null, null, principal);

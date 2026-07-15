@@ -3,7 +3,7 @@ package com.flowora.hr.modules.transfer.integration;
 import com.flowora.hr.modules.auth.model.AuthPrincipal;
 import com.flowora.hr.modules.auth.service.UserIdentityQueryService;
 import com.flowora.hr.modules.process.dto.CancelProcessRequest;
-import com.flowora.hr.modules.process.dto.StartProcessRequest;
+import com.flowora.hr.modules.process.dto.StartProcessCommand;
 import com.flowora.hr.modules.process.dto.UrgeTaskRequest;
 import com.flowora.hr.modules.process.service.ProcessApplicationService;
 import com.flowora.hr.modules.process.vo.ProcessDetailVO;
@@ -34,7 +34,7 @@ public class ProcessTransferApprovalGateway implements ApprovalGateway {
 
     @Override
     public ApprovalStartResult start(ApprovalStartCommand request) {
-        ProcessDetailVO detail = processes.start(new StartProcessRequest(
+        ProcessDetailVO detail = processes.start(new StartProcessCommand(
                 request.processType(), request.businessModule(), request.businessId(), request.businessCode(),
                 request.title(), request.callbackKey(), request.variables(), request.requestId(),
                 request.submitRound(), null), principal(request.applicantId()));

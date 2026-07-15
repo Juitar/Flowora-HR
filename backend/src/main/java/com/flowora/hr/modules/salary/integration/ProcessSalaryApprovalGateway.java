@@ -2,7 +2,7 @@ package com.flowora.hr.modules.salary.integration;
 
 import com.flowora.hr.modules.auth.model.AuthPrincipal;
 import com.flowora.hr.modules.auth.service.UserIdentityQueryService;
-import com.flowora.hr.modules.process.dto.StartProcessRequest;
+import com.flowora.hr.modules.process.dto.StartProcessCommand;
 import com.flowora.hr.modules.process.service.ProcessApplicationService;
 import com.flowora.hr.modules.process.vo.ProcessDetailVO;
 import org.springframework.stereotype.Component;
@@ -26,7 +26,7 @@ public class ProcessSalaryApprovalGateway implements SalaryApprovalGateway {
     public SalaryApprovalStartResult start(SalaryApprovalStartRequest request) {
         UserIdentityQueryService.UserIdentity applicant = identities.findByUserId(request.applicantId())
                 .orElseThrow(() -> new IllegalStateException("审批申请人账号不可用"));
-        ProcessDetailVO detail = processes.start(new StartProcessRequest(
+        ProcessDetailVO detail = processes.start(new StartProcessCommand(
                 request.processType(), request.businessModule(), request.businessId(), request.businessCode(),
                 request.title(), request.callbackKey(), request.variables(), request.requestId(),
                 request.submitRound(), null), principal(applicant));

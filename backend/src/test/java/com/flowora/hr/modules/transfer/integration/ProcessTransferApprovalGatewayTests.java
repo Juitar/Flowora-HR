@@ -1,7 +1,7 @@
 package com.flowora.hr.modules.transfer.integration;
 
 import com.flowora.hr.modules.auth.service.UserIdentityQueryService;
-import com.flowora.hr.modules.process.dto.StartProcessRequest;
+import com.flowora.hr.modules.process.dto.StartProcessCommand;
 import com.flowora.hr.modules.process.service.ProcessApplicationService;
 import com.flowora.hr.modules.process.vo.ProcessDetailVO;
 import com.flowora.hr.modules.process.vo.ProcessHistoryVO;
@@ -26,18 +26,20 @@ class ProcessTransferApprovalGatewayTests {
         TransferActorProvider actor = mock(TransferActorProvider.class);
         when(identities.findActiveByUserId(9L)).thenReturn(Optional.of(
                 new UserIdentityQueryService.UserIdentity(9L, 100L, "申请人")));
-        when(processes.start(any(), any())).thenReturn(detail("1000", "RUNNING", 3, null, List.of()));
+        when(processes.start(any(StartProcessCommand.class), any()))
+                .thenReturn(detail("1000", "RUNNING", 3, null, List.of()));
 
         ProcessTransferApprovalGateway gateway = new ProcessTransferApprovalGateway(processes, identities, actor);
         ApprovalGateway.ApprovalStartResult result = gateway.start(new ApprovalGateway.ApprovalStartCommand(
                 "TRANSFER_APPROVAL", "EMP_FLOW", 12L, "TFR20260716001", "张三调岗审批", 9L, 100L,
-                "empFlowApprovalCallback", Map.of("employeeId", 20L), 1, "request-1"));
+                "empFlowApprovalCallback", Map.of("employeeId", 20L, "transferType", "TRANSFER"),
+                1, "request-1"));
 
-        ArgumentCaptor<StartProcessRequest> request = ArgumentCaptor.forClass(StartProcessRequest.class);
+        ArgumentCaptor<StartProcessCommand> request = ArgumentCaptor.forClass(StartProcessCommand.class);
         verify(processes).start(request.capture(), any());
         assertThat(request.getValue().businessModule()).isEqualTo("EMP_FLOW");
         assertThat(request.getValue().callbackKey()).isEqualTo("empFlowApprovalCallback");
-        assertThat(request.getValue().routingContext()).isNull();
+        assertThat(request.getValue().variables()).containsEntry("transferType", "TRANSFER");
         assertThat(result.processInstanceId()).isEqualTo(1000L);
         assertThat(result.version()).isEqualTo(3);
     }
