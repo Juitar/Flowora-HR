@@ -15,6 +15,8 @@ import java.time.YearMonth;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.HashSet;
+import java.util.Set;
 
 @Service
 public class SalaryProfileSnapshotServiceImpl implements SalaryProfileSnapshotService {
@@ -33,7 +35,7 @@ public class SalaryProfileSnapshotServiceImpl implements SalaryProfileSnapshotSe
         if (batchId == null || salaryMonth == null || employeeIds == null || employeeIds.isEmpty()) {
             throw business("薪资档案快照参数不完整");
         }
-        Map<Long, EmployeeSalaryProfileSource> byEmployee = indexSources(sources);
+        Map<Long, EmployeeSalaryProfileSource> byEmployee = indexSources(sources, new HashSet<>(employeeIds));
         List<SalaryProfileSnapshot> snapshots = employeeIds.stream()
                 .distinct()
                 .map(employeeId -> toSnapshot(batchId, employeeId, salaryMonth, byEmployee.get(employeeId)))
@@ -56,10 +58,13 @@ public class SalaryProfileSnapshotServiceImpl implements SalaryProfileSnapshotSe
         return snapshots;
     }
 
-    private Map<Long, EmployeeSalaryProfileSource> indexSources(List<EmployeeSalaryProfileSource> sources) {
+    private Map<Long, EmployeeSalaryProfileSource> indexSources(
+            List<EmployeeSalaryProfileSource> sources, Set<Long> requestedEmployees) {
         Map<Long, EmployeeSalaryProfileSource> result = new HashMap<>();
         for (EmployeeSalaryProfileSource source : sources == null ? List.<EmployeeSalaryProfileSource>of() : sources) {
-            if (source == null || source.employeeId() == null || result.putIfAbsent(source.employeeId(), source) != null) {
+            if (source == null || source.employeeId() == null
+                    || !requestedEmployees.contains(source.employeeId())
+                    || result.putIfAbsent(source.employeeId(), source) != null) {
                 throw business("员工薪资档案查询结果重复或缺少员工标识");
             }
         }

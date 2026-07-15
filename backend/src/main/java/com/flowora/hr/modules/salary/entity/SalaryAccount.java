@@ -12,7 +12,7 @@ import java.time.LocalDateTime;
 @Data
 @TableName("sal_salary_account")
 public class SalaryAccount {
-    @TableId(type = IdType.AUTO) private Long id;
+    @TableId(type = IdType.ASSIGN_ID) private Long id;
     private String accountName;
     private String description;
     private String scopeType;

@@ -13,10 +13,11 @@ import java.time.LocalDateTime;
 @Data
 @TableName("sal_salary_batch")
 public class SalaryBatch {
-    @TableId(type = IdType.AUTO) private Long id;
+    @TableId(type = IdType.ASSIGN_ID) private Long id;
     private String salaryMonth;
     private String batchName;
     private String businessCode;
+    private String requestId;
     private String employeeScope;
     private String status;
     private BigDecimal totalGrossSalary;

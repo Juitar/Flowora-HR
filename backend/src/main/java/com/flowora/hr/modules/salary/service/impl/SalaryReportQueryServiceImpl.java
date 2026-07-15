@@ -7,14 +7,17 @@ import com.flowora.hr.modules.salary.dto.SalaryDetailSource;
 import com.flowora.hr.modules.salary.dto.SalaryReportQuery;
 import com.flowora.hr.modules.salary.entity.Payslip;
 import com.flowora.hr.modules.salary.entity.SalaryBatch;
+import com.flowora.hr.modules.salary.entity.SalaryBatchMember;
 import com.flowora.hr.modules.salary.entity.SalaryDetail;
 import com.flowora.hr.modules.salary.mapper.PayslipMapper;
 import com.flowora.hr.modules.salary.mapper.SalaryBatchMapper;
+import com.flowora.hr.modules.salary.mapper.SalaryBatchMemberMapper;
 import com.flowora.hr.modules.salary.mapper.SalaryDetailMapper;
 import com.flowora.hr.modules.salary.service.SalaryReportQueryService;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
@@ -23,12 +26,16 @@ import java.util.stream.Collectors;
 @Service
 public class SalaryReportQueryServiceImpl implements SalaryReportQueryService {
     private final SalaryBatchMapper batchMapper;
+    private final SalaryBatchMemberMapper memberMapper;
     private final PayslipMapper payslipMapper;
     private final SalaryDetailMapper detailMapper;
 
-    public SalaryReportQueryServiceImpl(SalaryBatchMapper batchMapper, PayslipMapper payslipMapper,
+    public SalaryReportQueryServiceImpl(SalaryBatchMapper batchMapper,
+                                        SalaryBatchMemberMapper memberMapper,
+                                        PayslipMapper payslipMapper,
                                         SalaryDetailMapper detailMapper) {
         this.batchMapper = batchMapper;
+        this.memberMapper = memberMapper;
         this.payslipMapper = payslipMapper;
         this.detailMapper = detailMapper;
     }
@@ -85,11 +92,32 @@ public class SalaryReportQueryServiceImpl implements SalaryReportQueryService {
                 .toList();
     }
 
+    @Override
+    public long countAbnormalBatches(SalaryReportQuery query) {
+        validateBaseQuery(query);
+        if (query.getEmployeeIds().isEmpty()) return 0;
+        Set<Long> batchIds = memberMapper.selectList(new LambdaQueryWrapper<SalaryBatchMember>()
+                        .in(SalaryBatchMember::getEmployeeId, query.getEmployeeIds()))
+                .stream().map(SalaryBatchMember::getBatchId).collect(Collectors.toSet());
+        if (batchIds.isEmpty()) return 0;
+        List<SalaryBatch> batches = batchMapper.selectList(new LambdaQueryWrapper<SalaryBatch>()
+                .in(SalaryBatch::getId, batchIds)
+                .eq(SalaryBatch::getSalaryMonth, query.getSalaryMonth()));
+        Set<Long> monthBatchIds = batches.stream().map(SalaryBatch::getId).collect(Collectors.toSet());
+        if (monthBatchIds.isEmpty()) return 0;
+        Set<Long> abnormal = new HashSet<>();
+        batches.stream().filter(batch -> Set.of("FAILED", "BLOCKED").contains(batch.getStatus()))
+                .map(SalaryBatch::getId).forEach(abnormal::add);
+        payslipMapper.selectList(new LambdaQueryWrapper<Payslip>()
+                        .in(Payslip::getBatchId, monthBatchIds)
+                        .in(Payslip::getEmployeeId, query.getEmployeeIds())
+                        .in(Payslip::getCalculationStatus, "WARN", "ANOMALY"))
+                .stream().map(Payslip::getBatchId).forEach(abnormal::add);
+        return abnormal.size();
+    }
+
     private QueryContext loadContext(SalaryReportQuery query) {
-        if (query == null || query.getSalaryMonth() == null || query.getSalaryMonth().isBlank()
-                || query.getEmployeeIds() == null) {
-            throw new BusinessException(2_08_001, "薪资报表查询条件不完整");
-        }
+        validateBaseQuery(query);
         if (query.getEmployeeIds().isEmpty()) {
             return new QueryContext(Map.of());
         }
@@ -104,6 +132,13 @@ public class SalaryReportQueryServiceImpl implements SalaryReportQueryService {
                 .stream()
                 .collect(Collectors.toMap(SalaryBatch::getId, Function.identity()));
         return new QueryContext(batches);
+    }
+
+    private void validateBaseQuery(SalaryReportQuery query) {
+        if (query == null || query.getSalaryMonth() == null || query.getSalaryMonth().isBlank()
+                || query.getEmployeeIds() == null) {
+            throw new BusinessException(2_08_001, "薪资报表查询条件不完整");
+        }
     }
 
     private record QueryContext(Map<Long, SalaryBatch> batchById) {

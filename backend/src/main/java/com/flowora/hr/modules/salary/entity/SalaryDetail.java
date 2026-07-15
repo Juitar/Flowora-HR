@@ -10,7 +10,7 @@ import java.math.BigDecimal;
 @Data
 @TableName("sal_salary_detail")
 public class SalaryDetail {
-    @TableId(type = IdType.AUTO) private Long id;
+    @TableId(type = IdType.ASSIGN_ID) private Long id;
     private Long batchId;
     private Long employeeId;
     private String itemCode;

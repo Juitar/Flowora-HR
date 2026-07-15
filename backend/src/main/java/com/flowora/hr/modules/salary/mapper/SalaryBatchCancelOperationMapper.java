@@ -9,9 +9,9 @@ import org.apache.ibatis.annotations.Mapper;
 public interface SalaryBatchCancelOperationMapper extends BaseMapper<SalaryBatchCancelOperation> {
     @Insert("""
             INSERT IGNORE INTO sal_batch_cancel_operation
-                (request_id, batch_id, expected_version, operator_id, reason, processed_time)
+                (id, request_id, batch_id, expected_version, operator_id, reason, processed_time)
             VALUES
-                (#{requestId}, #{batchId}, #{expectedVersion}, #{operatorId}, #{reason}, #{processedTime})
+                (#{id}, #{requestId}, #{batchId}, #{expectedVersion}, #{operatorId}, #{reason}, #{processedTime})
             """)
     int insertIgnore(SalaryBatchCancelOperation operation);
 }

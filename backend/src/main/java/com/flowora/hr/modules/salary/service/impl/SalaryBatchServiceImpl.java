@@ -17,6 +17,7 @@ import java.time.YearMonth;
 import java.time.format.DateTimeParseException;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 @Service
 public class SalaryBatchServiceImpl implements SalaryBatchService {
@@ -32,10 +33,13 @@ public class SalaryBatchServiceImpl implements SalaryBatchService {
     @Transactional
     public SalaryBatch create(CreateSalaryBatchCommand command) {
         validate(command);
+        SalaryBatch existing = findByRequestId(command.requestId());
+        if (existing != null) return requireSameRequest(existing, command);
         SalaryBatch batch = new SalaryBatch();
         batch.setSalaryMonth(command.salaryMonth());
         batch.setBatchName(command.batchName());
         batch.setBusinessCode(command.businessCode());
+        batch.setRequestId(command.requestId());
         batch.setEmployeeScope(command.employeeScope());
         batch.setCreatorId(command.creatorId());
         batch.setStatus("DRAFT");
@@ -56,6 +60,8 @@ public class SalaryBatchServiceImpl implements SalaryBatchService {
                 memberMapper.insert(member);
             }
         } catch (DuplicateKeyException exception) {
+            existing = findByRequestId(command.requestId());
+            if (existing != null) return requireSameRequest(existing, command);
             throw new BusinessException(2_08_001, "薪资月份、批次名称或业务编号重复");
         }
         return batch;
@@ -66,7 +72,9 @@ public class SalaryBatchServiceImpl implements SalaryBatchService {
                 || isBlank(command.businessCode()) || command.businessCode().length() > 64
                 || isBlank(command.employeeScope()) || command.employeeScope().length() > 500
                 || command.creatorId() == null || command.employeeIds() == null || command.employeeIds().isEmpty()
-                || command.employeeIds().stream().anyMatch(id -> id == null || id <= 0)) {
+                || command.employeeIds().stream().anyMatch(id -> id == null || id <= 0)
+                || isBlank(command.requestId()) || command.requestId().length() > 64
+                || !command.requestId().equals(command.requestId().trim())) {
             throw new BusinessException(2_08_001, "薪资批次创建参数不完整");
         }
         try {
@@ -78,6 +86,28 @@ public class SalaryBatchServiceImpl implements SalaryBatchService {
         if (new HashSet<>(employeeIds).size() != employeeIds.size()) {
             throw new BusinessException(2_08_001, "薪资批次员工范围不能重复");
         }
+    }
+
+    private SalaryBatch findByRequestId(String requestId) {
+        if (isBlank(requestId)) return null;
+        return batchMapper.selectOne(new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<SalaryBatch>()
+                .eq(SalaryBatch::getRequestId, requestId));
+    }
+
+    private SalaryBatch requireSameRequest(SalaryBatch existing, CreateSalaryBatchCommand command) {
+        List<SalaryBatchMember> members = memberMapper.selectList(
+                new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<SalaryBatchMember>()
+                        .eq(SalaryBatchMember::getBatchId, existing.getId()));
+        Set<Long> existingEmployeeIds = members.stream().map(SalaryBatchMember::getEmployeeId)
+                .collect(java.util.stream.Collectors.toSet());
+        boolean same = java.util.Objects.equals(existing.getSalaryMonth(), command.salaryMonth())
+                && java.util.Objects.equals(existing.getBatchName(), command.batchName())
+                && java.util.Objects.equals(existing.getBusinessCode(), command.businessCode())
+                && java.util.Objects.equals(existing.getEmployeeScope(), command.employeeScope())
+                && java.util.Objects.equals(existing.getCreatorId(), command.creatorId())
+                && existingEmployeeIds.equals(new HashSet<>(command.employeeIds()));
+        if (!same) throw new BusinessException(2_08_001, "requestId 已被其他薪资批次创建请求使用");
+        return existing;
     }
 
     private boolean isBlank(String value) {

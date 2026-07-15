@@ -11,7 +11,7 @@ import java.time.LocalDateTime;
 @Data
 @TableName("sal_adjustment")
 public class SalaryAdjustment {
-    @TableId(type = IdType.AUTO) private Long id;
+    @TableId(type = IdType.ASSIGN_ID) private Long id;
     private Long batchId;
     private Long employeeId;
     private String itemCode;

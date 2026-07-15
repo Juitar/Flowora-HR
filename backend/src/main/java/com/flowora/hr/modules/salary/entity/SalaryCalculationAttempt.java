@@ -10,7 +10,7 @@ import java.time.LocalDateTime;
 @Data
 @TableName("sal_salary_calculation_attempt")
 public class SalaryCalculationAttempt {
-    @TableId(type = IdType.AUTO) private Long id;
+    @TableId(type = IdType.ASSIGN_ID) private Long id;
     private Long batchId;
     private Integer attemptNo;
     private String triggerType;

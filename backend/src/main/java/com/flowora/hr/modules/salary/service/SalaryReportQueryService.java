@@ -10,4 +10,6 @@ public interface SalaryReportQueryService {
     List<SalaryCostSource> queryCostSources(SalaryReportQuery query);
 
     List<SalaryDetailSource> queryDetailSources(SalaryReportQuery query);
+
+    long countAbnormalBatches(SalaryReportQuery query);
 }

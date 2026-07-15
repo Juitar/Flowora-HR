@@ -21,6 +21,7 @@ import com.flowora.hr.modules.salary.entity.TaxAccumulation;
 import com.flowora.hr.modules.salary.integration.EmployeeSalaryProfileQuery;
 import com.flowora.hr.modules.salary.integration.EmployeeSalaryProfileQueryService;
 import com.flowora.hr.modules.salary.integration.EmployeeSalaryProfileSource;
+import com.flowora.hr.modules.salary.integration.SalaryNotificationGateway;
 import com.flowora.hr.modules.salary.mapper.PayslipMapper;
 import com.flowora.hr.modules.salary.mapper.SalaryAdjustmentMapper;
 import com.flowora.hr.modules.salary.mapper.SalaryBatchMapper;
@@ -68,6 +69,7 @@ import java.util.stream.Collectors;
 public class SalaryCalculationServiceImpl implements SalaryCalculationService {
     private static final Logger LOG = LoggerFactory.getLogger(SalaryCalculationServiceImpl.class);
     private static final Set<String> TRIGGERS = Set.of("MANUAL", "AUTO");
+    private static final int PROFILE_QUERY_CHUNK_SIZE = 500;
 
     private final SalaryBatchMapper batchMapper;
     private final SalaryBatchMemberMapper memberMapper;
@@ -80,6 +82,7 @@ public class SalaryCalculationServiceImpl implements SalaryCalculationService {
     private final TaxAccumulationMapper taxMapper;
     private final SalaryTaxAccumulationContributionMapper contributionMapper;
     private final ObjectProvider<EmployeeSalaryProfileQueryService> profileQueryProvider;
+    private final ObjectProvider<SalaryNotificationGateway> notificationGatewayProvider;
     private final SalaryProfileSnapshotService snapshotService;
     private final AttendanceMonthlySummaryQueryService attendanceQueryService;
     private final AttendanceMonthlyLockService attendanceLockService;
@@ -100,6 +103,7 @@ public class SalaryCalculationServiceImpl implements SalaryCalculationService {
                                         TaxAccumulationMapper taxMapper,
                                         SalaryTaxAccumulationContributionMapper contributionMapper,
                                         ObjectProvider<EmployeeSalaryProfileQueryService> profileQueryProvider,
+                                        ObjectProvider<SalaryNotificationGateway> notificationGatewayProvider,
                                         SalaryProfileSnapshotService snapshotService,
                                         AttendanceMonthlySummaryQueryService attendanceQueryService,
                                         AttendanceMonthlyLockService attendanceLockService,
@@ -119,6 +123,7 @@ public class SalaryCalculationServiceImpl implements SalaryCalculationService {
         this.taxMapper = taxMapper;
         this.contributionMapper = contributionMapper;
         this.profileQueryProvider = profileQueryProvider;
+        this.notificationGatewayProvider = notificationGatewayProvider;
         this.snapshotService = snapshotService;
         this.attendanceQueryService = attendanceQueryService;
         this.attendanceLockService = attendanceLockService;
@@ -154,7 +159,9 @@ public class SalaryCalculationServiceImpl implements SalaryCalculationService {
                 }
                 CalculationContext failedContext = context;
                 try {
-                    transactionTemplate.executeWithoutResult(status -> persistFailure(failedContext, command, exception));
+                    Boolean blocked = transactionTemplate.execute(
+                            status -> persistFailure(failedContext, command, exception));
+                    if (Boolean.TRUE.equals(blocked)) notifyBlocked(failedContext.batch(), command.requestId());
                 } catch (RuntimeException failurePersistenceException) {
                     exception.addSuppressed(failurePersistenceException);
                 }
@@ -164,7 +171,8 @@ public class SalaryCalculationServiceImpl implements SalaryCalculationService {
             try {
                 calculationLock.release(command.batchId(), token);
             } catch (RuntimeException unlockException) {
-                LOG.warn("薪资批次分布式锁释放失败，等待 TTL 自动释放，batchId={}", command.batchId(), unlockException);
+                LOG.warn("薪资批次分布式锁释放失败，等待 TTL 自动释放，batchId={}, failureType={}",
+                        command.batchId(), unlockException.getClass().getSimpleName());
             }
         }
     }
@@ -254,15 +262,8 @@ public class SalaryCalculationServiceImpl implements SalaryCalculationService {
                         .eq(SalaryTaxAccumulationContribution::getBatchId, context.batch().getId())),
                 SalaryTaxAccumulationContribution::getEmployeeId, "薪资批次个税贡献记录重复");
 
-        List<EmployeeSalaryProfileSource> sources;
-        try {
-            sources = profileQueryService.query(new EmployeeSalaryProfileQuery(context.employeeIds(),
-                    context.month().toString(), context.month().atEndOfMonth(), command.requestId()));
-        } catch (BusinessException exception) {
-            throw exception;
-        } catch (RuntimeException exception) {
-            throw new SalaryTechnicalException("员工薪资档案查询失败", exception);
-        }
+        List<EmployeeSalaryProfileSource> sources = querySalaryProfiles(
+                profileQueryService, context, command.requestId());
         List<SalaryProfileSnapshot> snapshots = snapshotService.build(context.batch().getId(),
                 context.employeeIds(), context.month(), sources);
         Map<Long, SalaryProfileSnapshot> snapshotByEmployee = uniqueIndex(snapshots,
@@ -300,6 +301,28 @@ public class SalaryCalculationServiceImpl implements SalaryCalculationService {
         }
         return new CalculationData(snapshotByEmployee, attendanceByEmployee, itemsByAccount,
                 adjustmentsByEmployee, baselines, previousNetByEmployee);
+    }
+
+    private List<EmployeeSalaryProfileSource> querySalaryProfiles(
+            EmployeeSalaryProfileQueryService service, CalculationContext context, String requestId) {
+        List<EmployeeSalaryProfileSource> result = new ArrayList<>();
+        try {
+            for (int start = 0; start < context.employeeIds().size(); start += PROFILE_QUERY_CHUNK_SIZE) {
+                int chunkIndex = start / PROFILE_QUERY_CHUNK_SIZE;
+                List<Long> chunk = context.employeeIds().subList(
+                        start, Math.min(start + PROFILE_QUERY_CHUNK_SIZE, context.employeeIds().size()));
+                String chunkRequestId = UUID.nameUUIDFromBytes((requestId + ":PROFILE:" + chunkIndex)
+                        .getBytes(StandardCharsets.UTF_8)).toString();
+                List<EmployeeSalaryProfileSource> sources = service.query(new EmployeeSalaryProfileQuery(
+                        chunk, context.month().toString(), context.month().atEndOfMonth(), chunkRequestId));
+                if (sources != null) result.addAll(sources);
+            }
+            return result;
+        } catch (BusinessException exception) {
+            throw exception;
+        } catch (RuntimeException exception) {
+            throw new SalaryTechnicalException("员工薪资档案查询失败", exception);
+        }
     }
 
     private void ensurePriorPayrollFinalized(CalculationContext context) {
@@ -448,10 +471,10 @@ public class SalaryCalculationServiceImpl implements SalaryCalculationService {
         return value;
     }
 
-    private void persistFailure(CalculationContext context, SalaryCalculationCommand command,
-                                RuntimeException exception) {
+    private boolean persistFailure(CalculationContext context, SalaryCalculationCommand command,
+                                   RuntimeException exception) {
         SalaryBatch batch = batchMapper.selectById(context.batch().getId());
-        if (batch == null || !"CALCULATING".equals(batch.getStatus())) return;
+        if (batch == null || !"CALCULATING".equals(batch.getStatus())) return false;
         boolean businessFailure = exception instanceof BusinessException;
         SalaryCalculationRetryPolicy.RetryDecision decision = businessFailure
                 ? retryPolicy.businessFailure(orZero(batch.getRetryCount()))
@@ -473,6 +496,20 @@ public class SalaryCalculationServiceImpl implements SalaryCalculationService {
             attempt.setErrorMessage(truncate(exception.getMessage(), 500));
             attempt.setFinishedTime(LocalDateTime.now());
             attemptMapper.updateById(attempt);
+        }
+        return "BLOCKED".equals(decision.status());
+    }
+
+    private void notifyBlocked(SalaryBatch batch, String calculationRequestId) {
+        SalaryNotificationGateway gateway = notificationGatewayProvider.getIfAvailable();
+        if (gateway == null) return;
+        try {
+            gateway.sendToCreatorAndPermissionHolders("SALARY_BATCH_FAILED", batch.getId(), batch.getCreatorId(),
+                    "sal:batch:calculate", Map.of("batchId", batch.getId(), "status", "BLOCKED"),
+                    operationRequestId(calculationRequestId, "NOTIFY_BLOCKED", batch.getId()));
+        } catch (RuntimeException exception) {
+            LOG.warn("薪资批次阻断通知失败，batchId={}, failureType={}",
+                    batch.getId(), exception.getClass().getSimpleName());
         }
     }
 

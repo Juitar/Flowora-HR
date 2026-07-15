@@ -84,6 +84,9 @@ public class SalaryBatchLifecycleServiceImpl implements SalaryBatchLifecycleServ
     @Transactional
     public SalaryBatch archive(Long batchId, Integer expectedVersion) {
         SalaryBatch batch = requiredBatch(batchId);
+        if ("LOCKED".equals(batch.getStatus())) {
+            return batch;
+        }
         checkVersion(batch, expectedVersion);
         batch.setStatus(stateMachine.transition(batch.getStatus(), "ARCHIVE"));
         updateBatch(batch);

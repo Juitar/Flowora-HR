@@ -10,7 +10,7 @@ import java.time.LocalDateTime;
 @Data
 @TableName("sal_batch_cancel_operation")
 public class SalaryBatchCancelOperation {
-    @TableId(type = IdType.AUTO) private Long id;
+    @TableId(type = IdType.ASSIGN_ID) private Long id;
     private String requestId;
     private Long batchId;
     private Integer expectedVersion;

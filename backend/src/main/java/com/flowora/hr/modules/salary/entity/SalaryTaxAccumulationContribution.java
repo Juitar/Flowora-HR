@@ -11,7 +11,7 @@ import java.time.LocalDateTime;
 @Data
 @TableName("sal_tax_accumulation_contribution")
 public class SalaryTaxAccumulationContribution {
-    @TableId(type = IdType.AUTO) private Long id;
+    @TableId(type = IdType.ASSIGN_ID) private Long id;
     private Long batchId;
     private Long employeeId;
     private Integer taxYear;

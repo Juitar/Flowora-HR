@@ -7,6 +7,7 @@ import com.flowora.hr.modules.salary.mapper.SalaryBatchMapper;
 import com.flowora.hr.modules.salary.service.SalaryCalculationService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -14,6 +15,7 @@ import java.time.LocalDateTime;
 import java.util.UUID;
 
 @Component
+@ConditionalOnProperty(name = "flowora.scheduling.enabled", havingValue = "true", matchIfMissing = true)
 public class SalaryCalculationRetryScheduler {
     private static final Logger LOG = LoggerFactory.getLogger(SalaryCalculationRetryScheduler.class);
     private final SalaryBatchMapper batchMapper;
@@ -37,7 +39,8 @@ public class SalaryCalculationRetryScheduler {
                 calculationService.calculate(new SalaryCalculationCommand(batch.getId(), null, null,
                         "AUTO", null, UUID.randomUUID().toString()));
             } catch (RuntimeException exception) {
-                LOG.warn("薪资批次自动重试未完成，batchId={}", batch.getId(), exception);
+                LOG.warn("薪资批次自动重试未完成，batchId={}, failureType={}",
+                        batch.getId(), exception.getClass().getSimpleName());
             }
         }
     }

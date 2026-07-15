@@ -11,7 +11,7 @@ import java.math.BigDecimal;
 @Data
 @TableName("sal_salary_item")
 public class SalaryItem {
-    @TableId(type = IdType.AUTO) private Long id;
+    @TableId(type = IdType.ASSIGN_ID) private Long id;
     private Long accountId;
     private String itemCode;
     private String itemName;
