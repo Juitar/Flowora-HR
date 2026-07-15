@@ -1,9 +1,8 @@
 package com.flowora.hr.modules.process.service.impl;
 
 import com.flowora.hr.common.exception.BusinessException;
-import com.flowora.hr.modules.auth.entity.SysUser;
-import com.flowora.hr.modules.auth.mapper.SysUserMapper;
 import com.flowora.hr.modules.auth.model.AuthPrincipal;
+import com.flowora.hr.modules.auth.service.UserIdentityQueryService;
 import com.flowora.hr.modules.process.definition.ApprovalNodeDefinition;
 import com.flowora.hr.modules.process.definition.ApproverSource;
 import com.flowora.hr.modules.process.definition.ProcessDefinition;
@@ -36,6 +35,7 @@ import org.springframework.http.HttpStatus;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -52,7 +52,7 @@ class ProcessApplicationServiceImplTests {
     @Mock private ProcessInstanceMapper instanceMapper;
     @Mock private ProcessTaskMapper taskMapper;
     @Mock private ProcessHistoryMapper historyMapper;
-    @Mock private SysUserMapper userMapper;
+    @Mock private UserIdentityQueryService userIdentityQueryService;
     @Mock private ProcessDefinitionRegistry definitionRegistry;
     @Mock private ProcessRoutingService routingService;
     @Mock private ProcessBusinessCallbackRegistry callbackRegistry;
@@ -79,7 +79,7 @@ class ProcessApplicationServiceImplTests {
             return 1;
         }).when(historyMapper).insert(any(ProcessHistory.class));
         when(historyMapper.selectByInstanceId(1000L)).thenReturn(List.of());
-        when(userMapper.selectById(10L)).thenReturn(user(10L, "申请人"));
+        identity(10L, "申请人");
 
         var result = service().start(new StartProcessRequest(
                 "ATTENDANCE_CORRECTION", "attendance:1", "补卡申请", "忘记打卡", "req-start-1"), applicant);
@@ -112,7 +112,7 @@ class ProcessApplicationServiceImplTests {
         when(instanceMapper.transition(1000L, ProcessStatus.RUNNING.name(), ProcessStatus.APPROVED.name(), 0)).thenReturn(1);
         when(taskMapper.selectCurrentByInstance(1000L)).thenReturn(completed);
         when(historyMapper.selectByInstanceId(1000L)).thenReturn(List.of());
-        when(userMapper.selectById(10L)).thenReturn(user(10L, "申请人"));
+        identity(10L, "申请人");
 
         var result = service().approve(2000L, new TaskActionRequest(0, "req-approve-1", "同意"), manager);
 
@@ -138,7 +138,7 @@ class ProcessApplicationServiceImplTests {
                 ProcessStatus.APPROVED.name(), 0)).thenReturn(1);
         when(taskMapper.selectCurrentByInstance(1000L)).thenReturn(completed);
         when(historyMapper.selectByInstanceId(1000L)).thenReturn(List.of());
-        when(userMapper.selectById(10L)).thenReturn(user(10L, "申请人"));
+        identity(10L, "申请人");
 
         var result = service().approve(2000L,
                 new TaskActionRequest(1, "req-escalated-approve", "同意"), manager);
@@ -162,7 +162,7 @@ class ProcessApplicationServiceImplTests {
                 ProcessStatus.CANCELLED.name(), 0)).thenReturn(1);
         when(taskMapper.cancelActive(1000L, "申请内容有误")).thenReturn(1);
         when(historyMapper.selectByInstanceId(1000L)).thenReturn(List.of());
-        when(userMapper.selectById(10L)).thenReturn(user(10L, "申请人"));
+        identity(10L, "申请人");
 
         var result = service().cancel(1000L,
                 new CancelProcessRequest(0, "req-escalated-cancel", "申请内容有误"), applicant);
@@ -206,7 +206,7 @@ class ProcessApplicationServiceImplTests {
         when(taskMapper.selectCurrentByInstance(1000L)).thenReturn(nextTask);
         when(taskMapper.countByInstanceAndAssignee(1000L, 20L)).thenReturn(1L);
         when(historyMapper.selectByInstanceId(1000L)).thenReturn(List.of());
-        when(userMapper.selectById(10L)).thenReturn(user(10L, "申请人"));
+        identity(10L, "申请人");
 
         var result = service().approve(2000L,
                 new TaskActionRequest(0, "req-long-leave-approve-1", "同意"), manager);
@@ -246,7 +246,7 @@ class ProcessApplicationServiceImplTests {
         when(instanceMapper.selectById(1000L)).thenReturn(approved);
         when(taskMapper.selectCurrentByInstance(1000L)).thenReturn(completed);
         when(historyMapper.selectByInstanceId(1000L)).thenReturn(List.of(replay));
-        when(userMapper.selectById(10L)).thenReturn(user(10L, "申请人"));
+        identity(10L, "申请人");
 
         var result = service().approve(2000L,
                 new TaskActionRequest(0, "req-replay", "同意"), manager);
@@ -303,7 +303,7 @@ class ProcessApplicationServiceImplTests {
         when(historyMapper.countUrgesByTaskId(2000L)).thenReturn(0L, 1L, 1L);
         when(historyMapper.selectLastUrgeByTaskId(2000L)).thenReturn(null, urged, urged);
         when(historyMapper.selectByInstanceId(1000L)).thenReturn(List.of(urged));
-        when(userMapper.selectById(10L)).thenReturn(user(10L, "申请人"));
+        identity(10L, "申请人");
 
         var result = service().urge(2000L, new UrgeTaskRequest("req-urge-1", "请尽快处理"), applicant);
 
@@ -387,7 +387,7 @@ class ProcessApplicationServiceImplTests {
         when(historyMapper.selectByInstanceId(1000L)).thenReturn(List.of(replay));
         when(historyMapper.countUrgesByTaskId(2000L)).thenReturn(1L);
         when(historyMapper.selectLastUrgeByTaskId(2000L)).thenReturn(replay);
-        when(userMapper.selectById(10L)).thenReturn(user(10L, "申请人"));
+        identity(10L, "申请人");
 
         var result = service().urge(2000L,
                 new UrgeTaskRequest("req-urge-replay", "重复请求"), applicant);
@@ -400,7 +400,7 @@ class ProcessApplicationServiceImplTests {
 
     private ProcessApplicationServiceImpl service() {
         return new ProcessApplicationServiceImpl(instanceMapper, taskMapper, historyMapper,
-                userMapper, definitionRegistry, routingService, callbackRegistry,
+                userIdentityQueryService, definitionRegistry, routingService, callbackRegistry,
                 eventPublisher, 3, 1800, 48);
     }
 
@@ -442,11 +442,9 @@ class ProcessApplicationServiceImplTests {
                 new ApprovalNodeDefinition("DIRECT_MANAGER", "直属上级审批", ApproverSource.DIRECT_MANAGER)), false);
     }
 
-    private SysUser user(Long id, String name) {
-        SysUser user = new SysUser();
-        user.setId(id);
-        user.setRealName(name);
-        return user;
+    private void identity(Long userId, String name) {
+        when(userIdentityQueryService.findByUserId(userId)).thenReturn(Optional.of(
+                new UserIdentityQueryService.UserIdentity(userId, null, name)));
     }
 
     private ProcessHistory history(String action, Long instanceId, Long taskId, Long operatorUserId,

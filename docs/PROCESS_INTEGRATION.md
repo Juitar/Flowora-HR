@@ -13,6 +13,8 @@
 
 当前只有 `DIRECT_MANAGER` 解析器。HR、CEO、原部门主管和目标部门主管解析器需要由组织、员工或权限模块在其代码稳定后提供。
 
+直属上级解析通过员工模块公开的 `EmployeeDirectoryService` 查询汇报关系；员工 Mapper 只访问员工模块拥有的表，再由认证模块公开的 `UserIdentityQueryService` 将员工标识解析为有效账号。审批模块查询操作人显示名称时也只使用该身份查询服务，不直接依赖认证 Entity、Mapper 或 `sys_user` 表。
+
 ## 流程可用性
 
 `GET /api/process/definitions` 返回八种已确认流程定义、节点顺序及 `available`。只有全部节点解析器与必需业务回调均已注册的流程才能发起；缺少依赖时返回 503，不会用空实现伪造业务成功。
