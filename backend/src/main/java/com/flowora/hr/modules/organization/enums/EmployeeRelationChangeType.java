@@ -5,5 +5,6 @@ public enum EmployeeRelationChangeType {
     REGULARIZATION,
     TRANSFER,
     LEAVE,
-    REHIRE
+    REHIRE,
+    RESIGNATION_APPROVED
 }

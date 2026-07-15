@@ -8,6 +8,7 @@ import com.flowora.hr.modules.transfer.dto.TransferListQuery;
 import com.flowora.hr.modules.transfer.integration.TransferAttachmentGateway;
 import com.flowora.hr.modules.transfer.vo.TransferListItemVO;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
 
@@ -20,7 +21,12 @@ public class TransferExportWorker {
     private static final int PAGE_SIZE = 200;
 
     private final TransferExportTaskMapper taskMapper;
-    private final TransferApplicationService applicationService;
+    /**
+     * Resolve the application service only when the asynchronous export starts.
+     * This prevents the worker and the application service from forming a
+     * constructor-time circular dependency during Spring startup.
+     */
+    private final ObjectProvider<TransferApplicationService> applicationService;
     private final TransferExportWriter exportWriter;
     private final TransferAttachmentGateway attachments;
 
@@ -35,7 +41,7 @@ public class TransferExportWorker {
             long page = 1;
             long total;
             do {
-                var result = applicationService.page(new TransferListQuery(
+                var result = applicationService.getObject().page(new TransferListQuery(
                         original.type(), original.status(), page, PAGE_SIZE,
                         original.sortField(), original.sortOrder()));
                 records.addAll(result.records());

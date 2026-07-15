@@ -109,6 +109,28 @@ class OrganizationQueryServiceImplTest {
     }
 
     @Test
+    void rejectsEmployeeSummaryWhoseDepartmentDiffersFromPrimaryRelation() {
+        OrganizationNode departmentNode = node(101L, 1L, "DEPARTMENT");
+        OrganizationNode employeeNode = node(103L, 3001L, "EMPLOYEE");
+        OrganizationNodeRelation departmentRelation = relation(201L, null, 101L, "/101/", 1, 1, 10);
+        OrganizationNodeRelation employeeRelation = relation(203L, 101L, 103L, "/101/103/", 2, null, 15);
+        Department department = department(1L, "总部", "HQ");
+        EmployeeSummary inconsistent = new EmployeeSummary(3001L, "E001", "张三", 2L, 9L,
+                "工程师", "P5", "REGULAR");
+
+        when(cacheService.get(anyString(), eq(com.flowora.hr.modules.organization.vo.OrganizationChildrenVO.class)))
+                .thenReturn(Optional.empty());
+        when(relationMapper.selectEffectiveAt(any())).thenReturn(List.of(departmentRelation, employeeRelation));
+        when(nodeMapper.selectIncludingDeletedByIds(any())).thenReturn(List.of(departmentNode, employeeNode));
+        when(departmentMapper.selectAllIncludingDeleted()).thenReturn(List.of(department));
+        when(employeeGateway.batchSummaries(any(), any())).thenReturn(Map.of(3001L, inconsistent));
+
+        assertThrows(BusinessException.class, () -> service.children(101L, null, 100, null));
+
+        verify(cacheService, never()).put(anyString(), any(), any());
+    }
+
+    @Test
     void rejectsUnboundedFullModeAndUnknownEmployeeStatusBeforeReadingData() {
         assertThrows(BusinessException.class, () -> service.tree(null, 2, true, Set.of(), null,
                 OrganizationLoadMode.FULL));

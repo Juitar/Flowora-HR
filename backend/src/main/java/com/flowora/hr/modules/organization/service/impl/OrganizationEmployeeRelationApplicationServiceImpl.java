@@ -53,7 +53,8 @@ public class OrganizationEmployeeRelationApplicationServiceImpl implements Organ
 
         Set<Long> affected = affectedDepartments(current);
         int relationVersion;
-        if (command.changeType() == EmployeeRelationChangeType.REGULARIZATION) {
+        if (command.changeType() == EmployeeRelationChangeType.REGULARIZATION
+                || command.changeType() == EmployeeRelationChangeType.RESIGNATION_APPROVED) {
             requireExistingRelation(current, "转正员工缺少当前组织关系");
             relationVersion = current.getVersion();
         } else if (command.changeType() == EmployeeRelationChangeType.LEAVE) {
@@ -96,6 +97,7 @@ public class OrganizationEmployeeRelationApplicationServiceImpl implements Organ
 
     private void requireExpectedVersion(EmployeeRelationChangeCommand command) {
         if ((command.changeType() == EmployeeRelationChangeType.REGULARIZATION
+                || command.changeType() == EmployeeRelationChangeType.RESIGNATION_APPROVED
                 || command.changeType() == EmployeeRelationChangeType.TRANSFER
                 || command.changeType() == EmployeeRelationChangeType.LEAVE)
                 && command.expectedRelationVersion() == null) {

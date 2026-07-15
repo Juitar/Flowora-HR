@@ -66,6 +66,24 @@ class OrganizationEmployeeRelationApplicationServiceImplTest {
     }
 
     @Test
+    void resignationApprovalKeepsRelationAndPublishesOrganizationChange() {
+        OrganizationNode employee = employeeNode("ACTIVE");
+        OrganizationNode department = departmentNode(10L, 100L);
+        OrganizationNodeRelation current = relation(500L, 100L, 7);
+        when(nodeMapper.selectOne(any())).thenReturn(employee);
+        when(relationMapper.selectCurrentForUpdate(300L)).thenReturn(current);
+        when(nodeMapper.selectById(100L)).thenReturn(department);
+
+        var result = service.applyChange(command(EmployeeRelationChangeType.RESIGNATION_APPROVED, null, 7));
+
+        assertEquals(7, result.relationVersion());
+        assertEquals("org-43", result.organizationVersion());
+        verify(outboxService).recordChange("EMPLOYEE_RELATION_CHANGED", "org-43", effectiveTime,
+                java.util.Set.of(10L), java.util.Set.of(3001L), "REQ-1", 0L);
+        verify(relationMapper, never()).updateById(any(OrganizationNodeRelation.class));
+    }
+
+    @Test
     void transferClosesOldRelationAndCarriesForwardRelationVersion() {
         OrganizationNode employee = employeeNode("ACTIVE");
         OrganizationNode oldDepartment = departmentNode(10L, 100L);

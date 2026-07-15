@@ -1,0 +1,93 @@
+package com.flowora.hr.modules.employee.service;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.flowora.hr.modules.employee.crypto.EmployeeCryptoService;
+import com.flowora.hr.modules.employee.entity.Employee;
+import com.flowora.hr.modules.employee.entity.EmployeeChangeLog;
+import com.flowora.hr.modules.employee.entity.EmployeePersonalInfo;
+import com.flowora.hr.modules.employee.entity.EmployeeWorkHistory;
+import com.flowora.hr.modules.employee.entity.EmployeeWorkInfo;
+import com.flowora.hr.modules.employee.mapper.EmployeeChangeLogMapper;
+import com.flowora.hr.modules.employee.mapper.EmployeeMapper;
+import com.flowora.hr.modules.employee.mapper.EmployeePersonalInfoMapper;
+import com.flowora.hr.modules.employee.mapper.EmployeeSalaryInfoMapper;
+import com.flowora.hr.modules.employee.mapper.EmployeeWorkHistoryMapper;
+import com.flowora.hr.modules.employee.mapper.EmployeeWorkInfoMapper;
+import com.flowora.hr.modules.employee.integration.EmployeeAccessGateway;
+import com.flowora.hr.modules.employee.service.impl.EmployeeQueryServiceImpl;
+import com.flowora.hr.modules.organization.service.OrganizationEmployeeRelationQueryService;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class EmployeeQueryServiceImplTest {
+    @Mock private EmployeeMapper employeeMapper;
+    @Mock private EmployeePersonalInfoMapper personalMapper;
+    @Mock private EmployeeWorkInfoMapper workMapper;
+    @Mock private EmployeeSalaryInfoMapper salaryMapper;
+    @Mock private EmployeeChangeLogMapper changeMapper;
+    @Mock private EmployeeWorkHistoryMapper workHistoryMapper;
+    @Mock private EmployeeAccessGateway accessGateway;
+    @Mock private EmployeeCryptoService crypto;
+    @Mock private OrganizationEmployeeRelationQueryService relationQueryService;
+
+    private EmployeeQueryServiceImpl service;
+
+    @BeforeEach
+    void setUp() {
+        service = new EmployeeQueryServiceImpl(employeeMapper, personalMapper, workMapper, salaryMapper,
+                changeMapper, workHistoryMapper, accessGateway, crypto, relationQueryService);
+    }
+
+    @Test
+    void returnsWorkAndStatusAsOfRequestedHistoricalTime() {
+        Employee employee = new Employee();
+        employee.setId(1001L);
+        employee.setEmployeeNo("E001");
+        employee.setStatus(2);
+        EmployeePersonalInfo personal = new EmployeePersonalInfo();
+        personal.setEmployeeId(1001L);
+        personal.setName("张三");
+        EmployeeWorkInfo currentWork = new EmployeeWorkInfo();
+        currentWork.setEmployeeId(1001L);
+        currentWork.setDepartmentId(20L);
+        currentWork.setPositionId(200L);
+        currentWork.setJobLevel("P6");
+        EmployeeWorkHistory transfer = new EmployeeWorkHistory();
+        transfer.setEmployeeId(1001L);
+        transfer.setOldDeptId(10L);
+        transfer.setOldPositionId(100L);
+        transfer.setOldJobLevel("P5");
+        transfer.setEffectiveDate(LocalDate.of(2026, 7, 15));
+        EmployeeChangeLog regularization = new EmployeeChangeLog();
+        regularization.setEmployeeId(1001L);
+        regularization.setFieldName("status");
+        regularization.setOldValue("1");
+        regularization.setNewValue("2");
+        regularization.setCreateTime(LocalDateTime.of(2026, 7, 15, 9, 0));
+
+        when(employeeMapper.selectBatchIds(List.of(1001L))).thenReturn(List.of(employee));
+        when(personalMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(personal);
+        when(workMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(currentWork);
+        when(workHistoryMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(transfer));
+        when(changeMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(regularization);
+
+        var summary = service.batchSummaries(List.of(1001L), LocalDateTime.of(2026, 7, 14, 12, 0)).get(1001L);
+
+        assertEquals(10L, summary.departmentId());
+        assertEquals(100L, summary.positionId());
+        assertEquals("P5", summary.jobLevel());
+        assertEquals("PROBATION", summary.employmentStatus());
+    }
+}

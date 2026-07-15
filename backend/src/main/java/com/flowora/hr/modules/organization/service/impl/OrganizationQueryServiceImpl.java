@@ -329,6 +329,10 @@ public class OrganizationQueryServiceImpl implements OrganizationQueryService {
                 OrganizationNode parentNode = relation.getParentNodeId() == null
                         ? null : snapshot.nodes().get(relation.getParentNodeId());
                 Department parentDepartment = parentNode == null ? null : snapshot.departments().get(parentNode.getBusinessId());
+                if (parentDepartment == null || !Objects.equals(parentDepartment.getId(), employee.departmentId())) {
+                    throw new BusinessException(OrganizationErrorCode.ORGANIZATION_DATA_INCONSISTENT,
+                            "员工档案部门归属与当前组织关系不一致");
+                }
                 boolean manager = parentDepartment != null && Objects.equals(parentDepartment.getManagerId(), employee.employeeId());
                 result.put(node.getId(), new OrganizationNodeVO(node.getId(), node.getNodeType(), node.getBusinessId(),
                         relation.getParentNodeId(), employee.name(), null, null, null, employee.employeeNo(), employee.positionName(),
