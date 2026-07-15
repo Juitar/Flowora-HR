@@ -93,7 +93,7 @@ public class AiAssistantServiceImpl implements AiAssistantService {
                 .eq(AiMessage::getSessionId, sessionId).eq(AiMessage::getStatus, "STREAMING")) > 0) {
             throw new BusinessException(ErrorCodes.CONFLICT, "会话仍在生成中");
         }
-        if (title != null && !title.isBlank()) session.setTitle(title);
+        if (title != null && !title.isBlank()) session.setTitle(title.trim());
         if (status != null) {
             if (!Set.of("ACTIVE", "CLOSED").contains(status)) {
                 throw new BusinessException(ErrorCodes.INVALID_REQUEST, "非法会话状态");
