@@ -41,6 +41,10 @@ public class DataScopeApplicationServiceImpl implements DataScopeApplicationServ
     public DataScopeContext resolve(DataScopeResolveRequest request) {
         validate(request);
         PermissionContext permission = permissions.getPermissionContext(request.userId());
+        if (!request.employeeId().equals(permission.employeeId())) {
+            throw new BusinessException(PermissionErrorCode.FORBIDDEN,
+                    "数据范围身份与账号绑定关系不一致", HttpStatus.FORBIDDEN);
+        }
         if (!permission.hasPermission(request.permissionCode())) {
             return denied(permission.permissionVersion(), "PERMISSION_DENIED");
         }

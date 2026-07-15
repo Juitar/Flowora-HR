@@ -15,6 +15,7 @@ import java.util.Set;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
@@ -80,6 +81,20 @@ class DataScopeApplicationServiceImplTests {
 
         assertThat(result.allowed()).isFalse();
         assertThat(result.scopeType()).isEqualTo("SELF");
+    }
+
+    @Test
+    void rejectsEmployeeIdentityThatDoesNotBelongToTheUser() {
+        PermissionApplicationService permissions = mock(PermissionApplicationService.class);
+        when(permissions.getPermissionContext(1L)).thenReturn(new PermissionContext(
+                1L, 100L, List.of("EMPLOYEE"), Set.of("emp:detail:view"),
+                "SELF", 1, List.of()));
+
+        assertThatThrownBy(() -> new DataScopeApplicationServiceImpl(permissions,
+                mock(EmployeeScopeProjectionService.class), mock(OrganizationScopeProjectionService.class),
+                mock(SysRoleMapper.class)).resolve(new DataScopeResolveRequest(
+                1L, 999L, "EMPLOYEE", "emp:detail:view", null, 999L, null, "request-spoofed")))
+                .isInstanceOf(com.flowora.hr.common.exception.BusinessException.class);
     }
 
     private EmployeeScopeProjection summary(Long employeeId, Long departmentId) {
