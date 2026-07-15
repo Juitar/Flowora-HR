@@ -61,6 +61,15 @@ public interface ReportExportTaskMapper extends BaseMapper<ReportExportTask> {
 
     @Update("""
             UPDATE rpt_export_task
+            SET status = 'FAILED', finish_time = #{finishTime}, expire_time = NULL,
+                error_code = 'REPORT_EXPORT_TIMEOUT', error_message = '报表导出执行超时，请重试'
+            WHERE status = 'RUNNING' AND start_time <= #{deadline} AND is_deleted = 0
+            """)
+    int failTimedOutRunning(@Param("deadline") LocalDateTime deadline,
+                            @Param("finishTime") LocalDateTime finishTime);
+
+    @Update("""
+            UPDATE rpt_export_task
             SET status = 'EXPIRED'
             WHERE id = #{id} AND status = 'SUCCESS' AND expire_time <= #{now} AND is_deleted = 0
             """)
