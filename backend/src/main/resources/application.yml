@@ -19,7 +19,16 @@ spring:
     enabled: true
     locations: classpath:db/migration
   ai:
-    openai:
+    # Spring AI's OpenAI SDK starter defaults its model auto-configurations to enabled.
+    # Keep every model disabled until AI is explicitly enabled in the local environment.
+    model:
+      chat: ${AI_CHAT_MODEL:none}
+      embedding: none
+      image: none
+    chat:
+      client:
+        enabled: ${AI_CHAT_CLIENT_ENABLED:false}
+    openai-sdk:
       api-key: ${OPENAI_API_KEY:}
       base-url: ${OPENAI_BASE_URL:https://api.openai.com}
       chat:
