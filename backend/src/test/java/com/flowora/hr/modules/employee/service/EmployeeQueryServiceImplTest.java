@@ -117,4 +117,35 @@ class EmployeeQueryServiceImplTest {
         assertEquals("[REDACTED]", result.getRecords().getFirst().oldValue());
         assertEquals("[REDACTED]", result.getRecords().getFirst().newValue());
     }
+
+    @Test
+    void hidesPersonalFieldsWithoutSensitiveFieldPermission() {
+        Employee employee = new Employee();
+        employee.setId(1001L);
+        EmployeePersonalInfo personal = new EmployeePersonalInfo();
+        personal.setEmployeeId(1001L);
+        personal.setName("张三");
+        personal.setEmail("person@example.test");
+        personal.setBirthday(LocalDate.of(1990, 1, 1));
+        personal.setRegisteredAddress("户籍地址");
+        personal.setCurrentAddress("现住地址");
+        personal.setEmergencyContact("紧急联系人");
+        personal.setEmergencyPhone("13812345678");
+        when(accessGateway.resolve("emp:detail:view", 1001L)).thenReturn(
+                new EmployeeAccessContext(true, false, null, Set.of(), Set.of(), Set.of(), false, false, 1L));
+        when(employeeMapper.selectById(1001L)).thenReturn(employee);
+        when(personalMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(personal);
+        when(workMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(null);
+        when(salaryMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(null);
+        when(crypto.decrypt(null)).thenReturn(null);
+
+        var result = service.detail(1001L);
+
+        assertEquals(null, result.personalInfo().email());
+        assertEquals(null, result.personalInfo().birthday());
+        assertEquals(null, result.personalInfo().registeredAddress());
+        assertEquals(null, result.personalInfo().currentAddress());
+        assertEquals(null, result.personalInfo().emergencyContact());
+        assertEquals(null, result.personalInfo().emergencyPhone());
+    }
 }
