@@ -35,7 +35,7 @@ class SystemManagementControllerMvcTests {
     @MockitoBean private SystemAuditLogMapper auditMapper;
     @MockitoBean private SysJobMapper jobMapper;
     @MockitoBean private SysJobLogMapper jobLogMapper;
-    @MockitoBean private SysLoginLogMapper loginLogMapper;
+    @MockitoBean private SystemLoginLogMapper loginLogMapper;
     @MockitoBean private SysDictTypeMapper dictTypeMapper;
     @MockitoBean private SysDictItemMapper dictItemMapper;
     @MockitoBean private SystemJobService jobs;

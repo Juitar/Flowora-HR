@@ -12,7 +12,7 @@ import com.flowora.hr.modules.system.entity.SysLoginLog;
 import com.flowora.hr.modules.system.entity.SystemAuditLog;
 import com.flowora.hr.modules.system.mapper.SysJobLogMapper;
 import com.flowora.hr.modules.system.mapper.SysJobMapper;
-import com.flowora.hr.modules.system.mapper.SysLoginLogMapper;
+import com.flowora.hr.modules.system.mapper.SystemLoginLogMapper;
 import com.flowora.hr.modules.system.mapper.SysDictTypeMapper;
 import com.flowora.hr.modules.system.mapper.SysDictItemMapper;
 import com.flowora.hr.modules.system.mapper.SystemAuditLogMapper;
@@ -27,7 +27,7 @@ import java.util.List; import static com.flowora.hr.modules.system.controller.Sy
 @RestController @RequiredArgsConstructor
 public class SystemManagementController {
     private final SystemConfigService configs; private final DictionaryQueryService dictionaries; private final SystemAuditLogMapper auditMapper;
-    private final SysJobMapper jobMapper; private final SysJobLogMapper jobLogMapper; private final SysLoginLogMapper loginLogMapper; private final SysDictTypeMapper dictTypeMapper; private final SysDictItemMapper dictItemMapper; private final SystemJobService jobs; private final PermissionGuard permissions;
+    private final SysJobMapper jobMapper; private final SysJobLogMapper jobLogMapper; private final SystemLoginLogMapper loginLogMapper; private final SysDictTypeMapper dictTypeMapper; private final SysDictItemMapper dictItemMapper; private final SystemJobService jobs; private final PermissionGuard permissions;
     @GetMapping("/api/admin/system/configs") public Result<List<ConfigView>> configs() { permissions.require("sys:param:manage"); return Result.success(configs.list().stream().map(SystemApiModels::config).toList()); }
     @PutMapping("/api/admin/system/configs/{id}") public Result<ConfigView> updateConfig(@PathVariable Long id, @RequestBody @NotBlank String value) { permissions.require("sys:param:manage"); return Result.success(config(configs.update(id, value))); }
     @GetMapping("/api/system/dicts/{dictCode}") public Result<List<DictItemView>> dictionary(@PathVariable String dictCode) { return Result.success(dictionaries.enabledItems(dictCode).stream().map(SystemApiModels::dictItem).toList()); }
