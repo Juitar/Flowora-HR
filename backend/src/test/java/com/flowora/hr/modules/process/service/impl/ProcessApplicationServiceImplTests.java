@@ -21,6 +21,7 @@ import com.flowora.hr.modules.process.model.ProcessErrorCode;
 import com.flowora.hr.modules.process.model.ProcessStatus;
 import com.flowora.hr.modules.process.model.TaskStatus;
 import com.flowora.hr.modules.process.event.ProcessTaskUrgedEvent;
+import com.flowora.hr.modules.process.event.ProcessCallbackCompletedEvent;
 import com.flowora.hr.modules.process.port.ApprovalActorResolver.ResolvedApprovalActor;
 import com.flowora.hr.modules.process.port.ProcessEventPublisher;
 import com.flowora.hr.modules.process.routing.ProcessRoutingService;
@@ -121,6 +122,11 @@ class ProcessApplicationServiceImplTests {
         assertThat(result.status()).isEqualTo(ProcessStatus.APPROVED.name());
         assertThat(result.allowedActions()).isEmpty();
         verify(historyMapper).insert(any(ProcessHistory.class));
+        ArgumentCaptor<ProcessCallbackCompletedEvent> completion =
+                ArgumentCaptor.forClass(ProcessCallbackCompletedEvent.class);
+        verify(eventPublisher).publishCompletion(completion.capture());
+        assertThat(completion.getValue().result()).isEqualTo("APPROVED");
+        assertThat(completion.getValue().reason()).isEqualTo("同意");
     }
 
     @Test
@@ -415,7 +421,12 @@ class ProcessApplicationServiceImplTests {
         ProcessInstance instance = new ProcessInstance();
         instance.setId(1000L);
         instance.setProcessType("ATTENDANCE_CORRECTION");
+        instance.setBusinessModule("ATTENDANCE");
+        instance.setBusinessId(1L);
+        instance.setBusinessCode("ATTENDANCE-1");
         instance.setBusinessKey("attendance:1");
+        instance.setCallbackKey("attendanceRepairCallback");
+        instance.setSubmitRound(1);
         instance.setTitle("补卡申请");
         instance.setApplicantUserId(10L);
         instance.setApplicantEmployeeId(100L);

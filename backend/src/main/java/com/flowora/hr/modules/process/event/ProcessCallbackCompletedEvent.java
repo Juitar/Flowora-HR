@@ -14,6 +14,7 @@ public record ProcessCallbackCompletedEvent(
         String businessCode,
         String result,
         String callbackKey,
+        String reason,
         LocalDateTime occurredAt
 ) {
 }

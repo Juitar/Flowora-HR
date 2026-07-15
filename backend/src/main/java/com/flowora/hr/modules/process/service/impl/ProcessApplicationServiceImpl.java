@@ -14,6 +14,7 @@ import com.flowora.hr.modules.process.entity.ProcessHistory;
 import com.flowora.hr.modules.process.entity.ProcessInstance;
 import com.flowora.hr.modules.process.entity.ProcessTask;
 import com.flowora.hr.modules.process.event.ProcessTaskUrgedEvent;
+import com.flowora.hr.modules.process.event.ProcessCallbackCompletedEvent;
 import com.flowora.hr.modules.process.mapper.ProcessHistoryMapper;
 import com.flowora.hr.modules.process.mapper.ProcessInstanceMapper;
 import com.flowora.hr.modules.process.mapper.ProcessTaskMapper;
@@ -42,6 +43,8 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
 
 @Service
 public class ProcessApplicationServiceImpl implements ProcessApplicationService {
@@ -100,7 +103,7 @@ public class ProcessApplicationServiceImpl implements ProcessApplicationService 
                 ? definitionRegistry.require(request.processType())
                 : definitionRegistry.require(request.processType(), request.routingContext());
         routingService.ensureRouteAvailable(definition);
-        callbackRegistry.ensureAvailable(definition);
+        if ("EMP_FLOW".equals(request.businessModule())) callbackRegistry.ensureAvailable(definition);
         if (principal.employeeId() == null) {
             throw new BusinessException(ProcessErrorCode.APPROVER_NOT_FOUND,
                     "当前账号未关联员工档案，不能发起审批", HttpStatus.CONFLICT);
@@ -276,12 +279,17 @@ public class ProcessApplicationServiceImpl implements ProcessApplicationService 
                         request.comment(), request.requestId(), ProcessStatus.RUNNING.name(), ProcessStatus.RUNNING.name()));
                 return detail(instance.getId(), principal);
             }
-            callbackRegistry.onApproved(definition, instance, request.requestId());
         }
+        LocalDateTime completedAt = LocalDateTime.now();
         if (instanceMapper.transition(instance.getId(), ProcessStatus.RUNNING.name(),
                 processStatus.name(), instance.getVersion()) != 1) throw conflict(requireTask(taskId), principal);
         historyMapper.insert(history(instance.getId(), task.getId(), action.name(), principal,
                 request.comment(), request.requestId(), ProcessStatus.RUNNING.name(), processStatus.name()));
+        if ("EMP_FLOW".equals(instance.getBusinessModule()) && action == ProcessAction.APPROVE) {
+            callbackRegistry.onApproved(definition, instance, request.requestId());
+        } else {
+            publishCompletion(instance, processStatus.name(), request.comment(), completedAt);
+        }
         return detail(instance.getId(), principal);
     }
 
@@ -309,7 +317,17 @@ public class ProcessApplicationServiceImpl implements ProcessApplicationService 
         taskMapper.cancelActive(instanceId, request.reason());
         historyMapper.insert(history(instanceId, task == null ? null : task.getId(), ProcessAction.CANCEL.name(),
                 principal, request.reason(), request.requestId(), ProcessStatus.RUNNING.name(), ProcessStatus.CANCELLED.name()));
+        publishCompletion(instance, ProcessStatus.CANCELLED.name(), request.reason(), LocalDateTime.now());
         return detail(instanceId, principal);
+    }
+
+    private void publishCompletion(ProcessInstance instance, String result, String reason, LocalDateTime occurredAt) {
+        if (instance.getBusinessModule() == null
+                || !Set.of("ATTENDANCE", "SALARY").contains(instance.getBusinessModule())) return;
+        eventPublisher.publishCompletion(new ProcessCallbackCompletedEvent(
+                "approval-" + UUID.randomUUID(), 1, "approval-center", instance.getId(),
+                instance.getProcessType(), instance.getBusinessModule(), instance.getBusinessId(),
+                instance.getBusinessCode(), result, instance.getCallbackKey(), filter(reason), occurredAt));
     }
 
     private ProcessDetailVO assemble(ProcessInstance instance, ProcessTask task, AuthPrincipal principal) {

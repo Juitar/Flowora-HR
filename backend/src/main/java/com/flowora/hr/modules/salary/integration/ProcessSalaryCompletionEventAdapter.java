@@ -21,7 +21,7 @@ public class ProcessSalaryCompletionEventAdapter {
                 .eventId(event.eventId()).processInstanceId(event.processInstanceId())
                 .processType(event.processType()).businessModule(event.businessModule())
                 .batchId(event.businessId()).businessCode(event.businessCode()).result(event.result())
-                .callbackKey(event.callbackKey()).occurredAt(event.occurredAt()).build());
+                .reason(event.reason()).callbackKey(event.callbackKey()).occurredAt(event.occurredAt()).build());
     }
 
     private void validate(ProcessCallbackCompletedEvent event) {

@@ -84,6 +84,7 @@ class ProcessOutboxEventPublisherTests {
         publisher.publishCompletion(new ProcessCallbackCompletedEvent(
                 "approval-01", 1, "approval-center", 1000L, "SALARY_BATCH_APPROVAL",
                 "SALARY", 2000L, "SAL2026070001", "APPROVED", "salaryBatchCallback",
+                "财务与老板均已确认",
                 LocalDateTime.of(2026, 7, 16, 1, 0)));
 
         ArgumentCaptor<ProcessCallbackEvent> callback = ArgumentCaptor.forClass(ProcessCallbackEvent.class);

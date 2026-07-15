@@ -21,7 +21,7 @@ class ProcessAttendanceCompletionEventAdapterTests {
 
         adapter.consume(new ProcessCallbackCompletedEvent("event-1", 1, "flowora-process", 8L,
                 "LEAVE_APPROVAL", "ATTENDANCE", 9L, "LEAVE-1", "APPROVED",
-                "attendanceLeaveCallback", occurredAt));
+                "attendanceLeaveCallback", "同意请假", occurredAt));
 
         ArgumentCaptor<AttendanceApprovalCompletedEvent> captured =
                 ArgumentCaptor.forClass(AttendanceApprovalCompletedEvent.class);

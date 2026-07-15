@@ -21,13 +21,13 @@ class ProcessSalaryCompletionEventAdapterTests {
 
         adapter.consume(new ProcessCallbackCompletedEvent("event-1", 1, "flowora-process", 8L,
                 "SALARY_BATCH_APPROVAL", "SALARY", 9L, "SAL-1", "TERMINATED",
-                "salaryBatchCallback", occurredAt));
+                "salaryBatchCallback", "批次终止", occurredAt));
 
         ArgumentCaptor<SalaryApprovalCompletedEvent> captured =
                 ArgumentCaptor.forClass(SalaryApprovalCompletedEvent.class);
         verify(consumer).consume(captured.capture());
         assertThat(captured.getValue().getBatchId()).isEqualTo(9L);
         assertThat(captured.getValue().getResult()).isEqualTo("TERMINATED");
-        assertThat(captured.getValue().getReason()).isNull();
+        assertThat(captured.getValue().getReason()).isEqualTo("批次终止");
     }
 }
