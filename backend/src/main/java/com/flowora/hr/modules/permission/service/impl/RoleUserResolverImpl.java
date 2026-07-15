@@ -2,8 +2,7 @@ package com.flowora.hr.modules.permission.service.impl;
 
 import com.flowora.hr.common.exception.BusinessException;
 import com.flowora.hr.modules.auth.service.UserIdentityQueryService;
-import com.flowora.hr.modules.employee.service.EmployeeQueryService;
-import com.flowora.hr.modules.organization.integration.EmployeeSummary;
+import com.flowora.hr.modules.employee.service.EmployeeScopeProjectionService;
 import com.flowora.hr.modules.permission.mapper.SysRoleMapper;
 import com.flowora.hr.modules.permission.model.BuiltInRole;
 import com.flowora.hr.modules.permission.model.PermissionErrorCode;
@@ -15,17 +14,16 @@ import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 
 @Service
 public class RoleUserResolverImpl implements RoleUserResolver {
     private final SysRoleMapper roleMapper;
     private final UserIdentityQueryService identities;
-    private final EmployeeQueryService employees;
+    private final EmployeeScopeProjectionService employees;
 
     public RoleUserResolverImpl(SysRoleMapper roleMapper,
                                 UserIdentityQueryService identities,
-                                EmployeeQueryService employees) {
+                                EmployeeScopeProjectionService employees) {
         this.roleMapper = roleMapper;
         this.identities = identities;
         this.employees = employees;
@@ -48,13 +46,11 @@ public class RoleUserResolverImpl implements RoleUserResolver {
                 .flatMap(java.util.Optional::stream)
                 .filter(identity -> identity.employeeId() != null)
                 .forEach(identity -> activeAccounts.put(identity.employeeId(), identity));
-        Map<Long, EmployeeSummary> summaries = activeAccounts.isEmpty() ? Map.of()
-                : employees.batchSummaries(Set.copyOf(activeAccounts.keySet()),
-                effectiveTime == null ? LocalDateTime.now() : effectiveTime);
+        LocalDateTime at = effectiveTime == null ? LocalDateTime.now() : effectiveTime;
         var candidates = activeAccounts.entrySet().stream()
                 .filter(entry -> {
-                    EmployeeSummary summary = summaries.get(entry.getKey());
-                    return summary != null && summary.activeForOrganization()
+                    var summary = employees.find(entry.getKey(), at).orElse(null);
+                    return summary != null && summary.active()
                             && (!BuiltInRole.DEPARTMENT_MANAGER.name().equals(roleCode)
                             || Objects.equals(summary.departmentId(), departmentId));
                 })

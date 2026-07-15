@@ -1,0 +1,103 @@
+package com.flowora.hr.modules.permission.service.impl;
+
+import com.flowora.hr.common.exception.BusinessException;
+import com.flowora.hr.modules.employee.service.EmployeeScopeProjectionService;
+import com.flowora.hr.modules.employee.service.EmployeeScopeProjectionService.EmployeeScopeProjection;
+import com.flowora.hr.modules.organization.service.OrganizationScopeProjectionService;
+import com.flowora.hr.modules.permission.dto.DataScopeResolveRequest;
+import com.flowora.hr.modules.permission.model.DataScopeContext;
+import com.flowora.hr.modules.permission.model.PermissionContext;
+import com.flowora.hr.modules.permission.model.PermissionErrorCode;
+import com.flowora.hr.modules.permission.service.DataScopeApplicationService;
+import com.flowora.hr.modules.permission.service.PermissionApplicationService;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+
+import java.time.LocalDateTime;
+import java.util.Set;
+
+@Service
+public class DataScopeApplicationServiceImpl implements DataScopeApplicationService {
+    private final PermissionApplicationService permissions;
+    private final EmployeeScopeProjectionService employees;
+    private final OrganizationScopeProjectionService organizationScopes;
+
+    public DataScopeApplicationServiceImpl(PermissionApplicationService permissions,
+                                           EmployeeScopeProjectionService employees,
+                                           OrganizationScopeProjectionService organizationScopes) {
+        this.permissions = permissions;
+        this.employees = employees;
+        this.organizationScopes = organizationScopes;
+    }
+
+    @Override
+    public DataScopeContext resolve(DataScopeResolveRequest request) {
+        validate(request);
+        PermissionContext permission = permissions.getPermissionContext(request.userId());
+        if (!permission.hasPermission(request.permissionCode())) {
+            return denied(permission.permissionVersion(), "PERMISSION_DENIED");
+        }
+        LocalDateTime at = request.effectiveTime() == null ? LocalDateTime.now() : request.effectiveTime();
+        return switch (permission.dataScope()) {
+            case "ALL_PLATFORM", "ALL_EMPLOYEE", "SALARY_RELATED" ->
+                    new DataScopeContext(true, "ALL", Set.of(), Set.of(),
+                            permission.permissionVersion(), null);
+            case "DEPT_AND_CHILD", "DEPT_ONLY" -> departmentScope(request, permission, at);
+            case "SELF" -> selfScope(request, permission);
+            default -> denied(permission.permissionVersion(), "SCOPE_UNSUPPORTED");
+        };
+    }
+
+    private DataScopeContext departmentScope(DataScopeResolveRequest request,
+                                             PermissionContext permission,
+                                             LocalDateTime at) {
+        EmployeeScopeProjection current = employee(request.employeeId(), at);
+        if (current == null || current.departmentId() == null) {
+            return denied(permission.permissionVersion(), "CURRENT_EMPLOYEE_OR_DEPARTMENT_MISSING");
+        }
+        Set<Long> roots = Set.of(current.departmentId());
+        Set<Long> departments = "DEPT_AND_CHILD".equals(permission.dataScope())
+                ? organizationScopes.descendantDepartmentIds(current.departmentId(), at) : roots;
+        Long targetDepartment = request.targetDepartmentId();
+        if (targetDepartment == null && request.targetEmployeeId() != null) {
+            EmployeeScopeProjection target = employee(request.targetEmployeeId(), at);
+            targetDepartment = target == null ? null : target.departmentId();
+            if (targetDepartment == null) {
+                return denied(permission.permissionVersion(), "TARGET_EMPLOYEE_MISSING");
+            }
+        }
+        boolean allowed = targetDepartment == null || departments.contains(targetDepartment);
+        return new DataScopeContext(allowed,
+                "DEPT_AND_CHILD".equals(permission.dataScope())
+                        ? "DEPARTMENT_AND_DESCENDANTS" : "DEPARTMENT",
+                roots, departments, permission.permissionVersion(), allowed ? null : "OUT_OF_SCOPE");
+    }
+
+    private DataScopeContext selfScope(DataScopeResolveRequest request, PermissionContext permission) {
+        boolean allowed = request.targetEmployeeId() == null
+                || request.targetEmployeeId().equals(request.employeeId());
+        if (request.targetDepartmentId() != null) allowed = false;
+        return new DataScopeContext(allowed, "SELF", Set.of(), Set.of(),
+                permission.permissionVersion(), allowed ? null : "OUT_OF_SCOPE");
+    }
+
+    private EmployeeScopeProjection employee(Long employeeId, LocalDateTime at) {
+        return employees.find(employeeId, at).filter(EmployeeScopeProjection::active).orElse(null);
+    }
+
+    private DataScopeContext denied(int version, String reason) {
+        return new DataScopeContext(false, "NONE", Set.of(), Set.of(), version, reason);
+    }
+
+    private void validate(DataScopeResolveRequest request) {
+        if (request == null || request.userId() == null || request.employeeId() == null
+                || blank(request.moduleCode()) || blank(request.permissionCode()) || blank(request.requestId())) {
+            throw new BusinessException(PermissionErrorCode.FORBIDDEN,
+                    "数据范围解析参数不合法", HttpStatus.BAD_REQUEST);
+        }
+    }
+
+    private boolean blank(String value) {
+        return value == null || value.isBlank();
+    }
+}

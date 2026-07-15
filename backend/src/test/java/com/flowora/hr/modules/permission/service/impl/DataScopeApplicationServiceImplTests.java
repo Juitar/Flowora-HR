@@ -1,0 +1,61 @@
+package com.flowora.hr.modules.permission.service.impl;
+
+import com.flowora.hr.modules.employee.service.EmployeeScopeProjectionService;
+import com.flowora.hr.modules.employee.service.EmployeeScopeProjectionService.EmployeeScopeProjection;
+import com.flowora.hr.modules.organization.service.OrganizationScopeProjectionService;
+import com.flowora.hr.modules.permission.dto.DataScopeResolveRequest;
+import com.flowora.hr.modules.permission.model.PermissionContext;
+import com.flowora.hr.modules.permission.service.PermissionApplicationService;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+import java.util.Set;
+import java.util.Optional;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
+
+class DataScopeApplicationServiceImplTests {
+    @Test
+    void expandsDepartmentScopeAndAllowsDescendantEmployee() {
+        PermissionApplicationService permissions = mock(PermissionApplicationService.class);
+        EmployeeScopeProjectionService employees = mock(EmployeeScopeProjectionService.class);
+        OrganizationScopeProjectionService organizations = mock(OrganizationScopeProjectionService.class);
+        when(permissions.getPermissionContext(1L)).thenReturn(new PermissionContext(
+                1L, 100L, List.of("DEPARTMENT_MANAGER"), Set.of("emp:detail:view"),
+                "DEPT_AND_CHILD", 7, List.of()));
+        when(employees.find(eq(100L), any())).thenReturn(Optional.of(summary(100L, 10L)));
+        when(employees.find(eq(200L), any())).thenReturn(Optional.of(summary(200L, 11L)));
+        when(organizations.descendantDepartmentIds(eq(10L), any())).thenReturn(Set.of(10L, 11L));
+
+        var result = new DataScopeApplicationServiceImpl(permissions, employees, organizations)
+                .resolve(new DataScopeResolveRequest(1L, 100L, "EMPLOYEE", "emp:detail:view",
+                        null, 200L, null, "request-1"));
+
+        assertThat(result.allowed()).isTrue();
+        assertThat(result.scopeType()).isEqualTo("DEPARTMENT_AND_DESCENDANTS");
+        assertThat(result.departmentIds()).containsExactlyInAnyOrder(10L, 11L);
+        assertThat(result.dataVersion()).isEqualTo(7);
+    }
+
+    @Test
+    void selfScopeRejectsAnotherEmployee() {
+        PermissionApplicationService permissions = mock(PermissionApplicationService.class);
+        when(permissions.getPermissionContext(1L)).thenReturn(new PermissionContext(
+                1L, 100L, List.of("EMPLOYEE"), Set.of("emp:detail:view"),
+                "SELF", 2, List.of()));
+
+        var result = new DataScopeApplicationServiceImpl(permissions,
+                mock(EmployeeScopeProjectionService.class), mock(OrganizationScopeProjectionService.class))
+                .resolve(new DataScopeResolveRequest(1L, 100L, "EMPLOYEE", "emp:detail:view",
+                        null, 200L, null, "request-2"));
+
+        assertThat(result.allowed()).isFalse();
+        assertThat(result.reasonCode()).isEqualTo("OUT_OF_SCOPE");
+    }
+
+    private EmployeeScopeProjection summary(Long employeeId, Long departmentId) {
+        return new EmployeeScopeProjection(employeeId, departmentId, "REGULAR");
+    }
+}
