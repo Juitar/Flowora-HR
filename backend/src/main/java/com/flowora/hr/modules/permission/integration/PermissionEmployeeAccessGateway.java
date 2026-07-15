@@ -41,17 +41,20 @@ public class PermissionEmployeeAccessGateway implements EmployeeAccessGateway {
         var scope = dataScopes.resolve(new DataScopeResolveRequest(
                 current.userId(), current.employeeId(), "EMPLOYEE", permissionCode,
                 null, targetEmployeeId, null, "scope-employee-" + UUID.randomUUID()));
+        boolean self = "SELF".equals(scope.scopeType())
+                || (targetEmployeeId != null && targetEmployeeId.equals(current.employeeId()));
         Map<String, FieldDecision> fields = fieldPermissions
-                .decideFields(current.userId(), "employee.detail", FIELDS).decisions();
+                .decideFields(current.userId(), self ? "employee.detail.self" : "employee.detail", FIELDS)
+                .decisions();
         Set<String> viewable = fields.entrySet().stream()
                 .filter(entry -> !"HIDDEN".equals(entry.getValue().action()))
                 .map(Map.Entry::getKey).collect(Collectors.toUnmodifiableSet());
         Set<String> editable = fields.entrySet().stream()
                 .filter(entry -> "EDITABLE".equals(entry.getValue().action()))
                 .map(Map.Entry::getKey).collect(Collectors.toUnmodifiableSet());
-        boolean self = "SELF".equals(scope.scopeType());
         return new EmployeeAccessContext(scope.allowed(), "ALL".equals(scope.scopeType()),
-                self ? current.employeeId() : null, scope.departmentIds(), viewable, editable,
+                "SELF".equals(scope.scopeType()) ? current.employeeId() : null,
+                scope.departmentIds(), viewable, editable,
                 current.hasAuthority("emp:sensitive:view"), current.hasAuthority("emp:sensitive:edit"),
                 current.userId());
     }
