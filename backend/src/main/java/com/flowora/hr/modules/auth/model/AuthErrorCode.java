@@ -9,7 +9,10 @@ public final class AuthErrorCode {
     public static final int REFRESH_TOKEN_INVALID = 2_01_006;
     public static final int CURRENT_PASSWORD_INVALID = 2_01_007;
     public static final int PASSWORD_POLICY_INVALID = 2_01_008;
+    public static final int ACCOUNT_BINDING_CONFLICT = 2_01_011;
     public static final int USER_NOT_FOUND = 2_01_012;
+    public static final int ACCOUNT_EFFECTIVE_TIME_INVALID = 2_01_013;
+    public static final int DEFAULT_ROLE_UNAVAILABLE = 2_01_014;
     public static final int ACCOUNT_OPERATION_FORBIDDEN = 2_01_015;
     public static final int SECOND_FACTOR_TICKET_INVALID = 2_01_020;
     public static final int SECOND_FACTOR_TICKET_MISMATCH = 2_01_021;

@@ -12,6 +12,12 @@ import java.util.List;
 
 @Mapper
 public interface SysUserMapper extends BaseMapper<SysUser> {
+    @Select("SELECT * FROM sys_user WHERE employee_id = #{employeeId} LIMIT 1 FOR UPDATE")
+    SysUser selectByEmployeeIdForUpdate(@Param("employeeId") Long employeeId);
+
+    @Select("SELECT * FROM sys_user WHERE employee_no = #{employeeNo} LIMIT 1 FOR UPDATE")
+    SysUser selectByEmployeeNoForUpdate(@Param("employeeNo") String employeeNo);
+
     @Select("""
             <script>
             SELECT * FROM sys_user WHERE is_deleted=0
