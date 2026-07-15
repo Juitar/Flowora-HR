@@ -1,0 +1,3 @@
+package com.flowora.hr.modules.transfer.entity;
+import com.baomidou.mybatisplus.annotation.*;import lombok.Data;import java.time.*;
+@Data @TableName("transfer_effect_execution") public class TransferEffectExecution {@TableId(type=IdType.ASSIGN_ID)private Long id;private Long processId;private String stepType;private String requestId;private String status;private Integer attemptCount;private String resultJson;private String errorCode;private String errorMessage;private LocalDateTime nextRetryTime;private LocalDateTime completedTime;private LocalDateTime createTime;private LocalDateTime updateTime;}

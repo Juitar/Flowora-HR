@@ -9,12 +9,24 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import jakarta.validation.ConstraintViolationException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
+import org.springframework.http.ResponseEntity;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
     @ExceptionHandler(BusinessException.class)
-    public Result<Void> handleBusiness(BusinessException exception) {
-        return Result.fail(exception.getCode(), exception.getMessage());
+    public ResponseEntity<Result<Void>> handleBusiness(BusinessException exception) {
+        int code = exception.getCode();
+        if (code < 205000 || code > 205999) {
+            return ResponseEntity.ok(Result.fail(code, exception.getMessage()));
+        }
+        HttpStatus status;
+        if (code == 205083) status = HttpStatus.FORBIDDEN;
+        else if (code == 205002 || code == 205090) status = HttpStatus.NOT_FOUND;
+        else if (code == 205001 || code == 205050 || code == 205060 || code == 205062
+                || code == 205071 || code == 205091 || code == 205092) status = HttpStatus.CONFLICT;
+        else if (code == 205003 || code == 205084) status = HttpStatus.INTERNAL_SERVER_ERROR;
+        else status = HttpStatus.BAD_REQUEST;
+        return ResponseEntity.status(status).body(Result.fail(code, exception.getMessage()));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

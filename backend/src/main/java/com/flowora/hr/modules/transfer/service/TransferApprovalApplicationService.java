@@ -1,0 +1,1 @@
+package com.flowora.hr.modules.transfer.service;import com.flowora.hr.modules.transfer.dto.ApprovalResultCommand;import com.flowora.hr.modules.transfer.vo.*;public interface TransferApprovalApplicationService {ApprovalContextVO getApprovalContext(Long processId);TransferActionResult handleApprovalResult(ApprovalResultCommand command);}

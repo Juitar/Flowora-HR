@@ -1,2 +1,2 @@
 package com.flowora.hr.modules.employee.enums;
-public enum LifecycleChangeType { ENTRY, REGULARIZATION, TRANSFER, LEAVE, REHIRE }
+public enum LifecycleChangeType { ENTRY, REGULARIZATION, RESIGNATION_APPROVED, TRANSFER, LEAVE, REHIRE }

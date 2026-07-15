@@ -1,0 +1,2 @@
+package com.flowora.hr.modules.transfer.dto;import jakarta.validation.constraints.*;import java.time.LocalDate;import java.util.List;
+public record CreateResignationRequest(@NotNull Long employeeId,@NotNull LocalDate resignDate,@NotBlank String resignReason,@NotBlank String resignType,String detailReason,@NotNull Long handoverPersonId,String handoverNote,List<Long> attachmentIds,@NotBlank String requestId){}

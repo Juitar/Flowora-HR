@@ -56,3 +56,15 @@ employee:
   outbox:
     publisher-enabled: ${EMPLOYEE_OUTBOX_PUBLISHER_ENABLED:false}
     fixed-delay-ms: ${EMPLOYEE_OUTBOX_FIXED_DELAY_MS:5000}
+
+transfer:
+  integrations:
+    mock-enabled: ${TRANSFER_MOCK_ENABLED:false}
+    mock-approval-result: ${TRANSFER_MOCK_APPROVAL_RESULT:NONE}
+  jobs:
+    enabled: ${TRANSFER_JOBS_ENABLED:true}
+    daily-cron: ${TRANSFER_DAILY_CRON:0 10 0 * * *}
+    retry-delay-ms: ${TRANSFER_RETRY_DELAY_MS:60000}
+  outbox:
+    publisher-enabled: ${TRANSFER_OUTBOX_PUBLISHER_ENABLED:false}
+    fixed-delay-ms: ${TRANSFER_OUTBOX_FIXED_DELAY_MS:5000}

@@ -1,0 +1,1 @@
+package com.flowora.hr.modules.transfer.service;import com.flowora.hr.modules.transfer.dto.EffectiveDepartureCountQuery;import com.flowora.hr.modules.transfer.vo.EffectiveDepartureCountResult;public interface TransferDepartureStatisticsFacade {EffectiveDepartureCountResult countEffectiveDepartures(EffectiveDepartureCountQuery query);}

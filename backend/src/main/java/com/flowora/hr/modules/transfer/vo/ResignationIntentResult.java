@@ -1,0 +1,1 @@
+package com.flowora.hr.modules.transfer.vo;public record ResignationIntentResult(Long intentId,String intentNo,Integer status,String statusDesc,Long relatedProcessId,Integer version,boolean replayed){}

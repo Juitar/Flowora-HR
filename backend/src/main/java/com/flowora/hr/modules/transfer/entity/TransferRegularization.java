@@ -1,0 +1,3 @@
+package com.flowora.hr.modules.transfer.entity;
+import com.baomidou.mybatisplus.annotation.*;import lombok.Data;import java.math.BigDecimal;import java.time.*;
+@Data @TableName("transfer_regularization") public class TransferRegularization {@TableId(type=IdType.ASSIGN_ID)private Long id;private Long processId;private Long employeeId;private LocalDate probationStartDate;private LocalDate probationEndDate;private String performanceEvaluation;private Integer resultType;private LocalDate extendedProbationEnd;private BigDecimal salaryAdjustment;private BigDecimal newBaseSalary;private LocalDate resignationDate;private Long handoverPersonId;private String handoverNote;private LocalDateTime createTime;private LocalDateTime updateTime;}

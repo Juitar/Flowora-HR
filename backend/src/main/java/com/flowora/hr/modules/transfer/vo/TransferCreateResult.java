@@ -1,0 +1,1 @@
+package com.flowora.hr.modules.transfer.vo;public record TransferCreateResult(Long processId,String processNo,Integer status,String statusDesc,Long processInstanceId,Integer version,boolean replayed){}

@@ -1,0 +1,1 @@
+package com.flowora.hr.modules.transfer.vo;public record ConfirmOnboardResult(Long employeeId,String employeeNo,Long userId,String accountStatus,boolean accountProcessed,String organizationVersion,String message,boolean replayed){}

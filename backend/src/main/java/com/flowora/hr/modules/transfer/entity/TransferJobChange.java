@@ -1,0 +1,3 @@
+package com.flowora.hr.modules.transfer.entity;
+import com.baomidou.mybatisplus.annotation.*;import lombok.Data;import java.math.BigDecimal;import java.time.*;
+@Data @TableName("transfer_transfer") public class TransferJobChange {@TableId(type=IdType.ASSIGN_ID)private Long id;private Long processId;private Long employeeId;private Long oldDeptId;private Long newDeptId;private Long oldPositionId;private Long newPositionId;private String oldJobLevel;private String newJobLevel;private Long oldReportId;private Long newReportId;private Integer expectedRelationVersion;private BigDecimal salaryAdjustment;private String transferReason;private LocalDateTime createTime;private LocalDateTime updateTime;}

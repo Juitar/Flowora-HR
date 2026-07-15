@@ -1,0 +1,2 @@
+package com.flowora.hr.modules.transfer.integration;import java.time.LocalDateTime;
+public interface AccountLifecycleGateway {AccountResult create(Long employeeId,String employeeNo,String mobile,String email,LocalDateTime effectiveTime,String requestId);AccountResult disable(Long employeeId,String employeeNo,String reason,LocalDateTime effectiveTime,String requestId);record AccountResult(Long userId,String accountStatus,Integer tokenVersion,boolean processed,boolean idempotentReplay){} }
