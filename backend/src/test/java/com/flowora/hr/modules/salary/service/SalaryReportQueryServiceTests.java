@@ -68,6 +68,12 @@ class SalaryReportQueryServiceTests {
     }
 
     @Test
+    void rejectsDuplicateEmployeesInTheAuthorizedScope() {
+        assertThrows(BusinessException.class,
+                () -> service.queryCostSources(query("ACTUAL", List.of(9L, 9L))));
+    }
+
+    @Test
     void countsFailedBlockedAndWarningBatchesOnceWithinEmployeeScope() {
         SalaryBatchMember firstMember = new SalaryBatchMember();
         firstMember.setBatchId(5L); firstMember.setEmployeeId(9L);

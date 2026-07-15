@@ -1,6 +1,8 @@
 package com.flowora.hr.modules.salary.service;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.flowora.hr.common.exception.BusinessException;
+import com.flowora.hr.modules.salary.entity.Payslip;
 import com.flowora.hr.modules.salary.entity.SalaryItem;
 import com.flowora.hr.modules.salary.mapper.PayslipMapper;
 import com.flowora.hr.modules.salary.mapper.SalaryAccountMapper;
@@ -14,9 +16,11 @@ import com.flowora.hr.modules.salary.service.impl.SalaryQueryServiceImpl;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -50,5 +54,37 @@ class SalaryQueryServiceTests {
         assertEquals(1, page.getTotal());
         assertEquals("BASE_SALARY", page.getRecords().getFirst().itemCode());
         assertEquals(new BigDecimal("8000.00"), page.getRecords().getFirst().defaultAmount());
+    }
+
+    @Test
+    void listsOnlyPublishedPayslipsForTheCurrentEmployeeContract() {
+        PayslipMapper payslipMapper = mock(PayslipMapper.class);
+        Payslip payslip = new Payslip();
+        payslip.setId(20L);
+        payslip.setEmployeeId(7L);
+        payslip.setSalaryMonth("2026-07");
+        payslip.setNetSalary(new BigDecimal("8000.00"));
+        payslip.setPublishStatus("PUBLISHED");
+        payslip.setFirstReadTime(LocalDateTime.of(2026, 7, 16, 10, 0));
+        when(payslipMapper.selectList(any())).thenReturn(List.of(payslip));
+        SalaryQueryService service = service(payslipMapper);
+
+        var result = service.myPayslips(7L);
+
+        assertEquals(1, result.size());
+        assertEquals(20L, result.getFirst().id());
+        assertEquals("PUBLISHED", result.getFirst().publishStatus());
+    }
+
+    @Test
+    void rejectsMissingEmployeeContextForPayslipList() {
+        assertThrows(BusinessException.class, () -> service(mock(PayslipMapper.class)).myPayslips(null));
+    }
+
+    private SalaryQueryService service(PayslipMapper payslipMapper) {
+        return new SalaryQueryServiceImpl(mock(SalaryAccountMapper.class),
+                mock(SalaryBatchMapper.class), mock(SalaryItemMapper.class), mock(SalaryAdjustmentMapper.class),
+                mock(SalaryBatchMemberMapper.class), mock(SalaryDetailMapper.class),
+                mock(SalaryCalculationAttemptMapper.class), payslipMapper);
     }
 }

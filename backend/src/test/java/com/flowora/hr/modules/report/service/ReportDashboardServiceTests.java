@@ -4,6 +4,7 @@ import com.flowora.hr.common.exception.BusinessException;
 import com.flowora.hr.modules.attendance.dto.ConfirmedMonthlySummary;
 import com.flowora.hr.modules.attendance.service.AttendanceMonthlySummaryQueryService;
 import com.flowora.hr.modules.attendance.service.AttendanceQueryService;
+import com.flowora.hr.modules.attendance.vo.LeaveBalanceView;
 import com.flowora.hr.modules.report.integration.ReportDepartureStatisticsGateway;
 import com.flowora.hr.modules.report.integration.ReportDepartureStatisticsResult;
 import com.flowora.hr.modules.report.integration.ReportEmployeeDimensionGateway;
@@ -13,10 +14,12 @@ import com.flowora.hr.modules.report.mapper.ReportDataQualityIssueMapper;
 import com.flowora.hr.modules.report.mapper.ReportDeptMonthlySummaryMapper;
 import com.flowora.hr.modules.report.service.impl.ReportDashboardServiceImpl;
 import com.flowora.hr.modules.report.vo.HrDashboardData;
+import com.flowora.hr.modules.report.vo.PersonalDashboardData;
 import com.flowora.hr.modules.report.vo.ReportQualityResponse;
 import com.flowora.hr.modules.salary.service.SalaryQueryService;
 import com.flowora.hr.modules.salary.dto.SalaryCostSource;
 import com.flowora.hr.modules.salary.service.SalaryReportQueryService;
+import com.flowora.hr.modules.salary.vo.PayslipListView;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
 
@@ -31,6 +34,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class ReportDashboardServiceTests {
@@ -128,6 +132,28 @@ class ReportDashboardServiceTests {
         assertEquals("ACTUAL", result.data().costCaliber());
         assertEquals(new BigDecimal("10000.00"), result.data().totalLaborCost());
         assertEquals(2L, result.data().abnormalSalaryBatchCount());
+    }
+
+    @Test
+    void personalDashboardAggregatesOnlyTheRequestedEmployee() {
+        when(attendanceService.queryConfirmed(any())).thenReturn(List.of(
+                attendance(7L, "CONFIRMED", 1, 0, "0.00")));
+        LeaveBalanceView balance = new LeaveBalanceView(
+                "ANNUAL", 2026, new BigDecimal("80.00"), BigDecimal.ZERO,
+                BigDecimal.ZERO, new BigDecimal("80.00"));
+        when(attendanceQueryService.myBalances(7L, 2026)).thenReturn(List.of(balance));
+        PayslipListView payslip = new PayslipListView(
+                20L, "2026-07", new BigDecimal("8000.00"), "PUBLISHED", null);
+        when(salaryQueryService.myPayslips(7L)).thenReturn(List.of(payslip));
+
+        ReportQualityResponse<PersonalDashboardData> result = service(false).personal("2026-07", 7L);
+
+        assertEquals("VALID", result.dataQualityStatus());
+        assertEquals(7L, result.data().attendance().getEmployeeId());
+        assertEquals("ANNUAL", result.data().leaveBalances().getFirst().leaveType());
+        assertEquals(20L, result.data().payslip().id());
+        verify(attendanceQueryService).myBalances(7L, 2026);
+        verify(salaryQueryService).myPayslips(7L);
     }
 
     @SuppressWarnings("unchecked")

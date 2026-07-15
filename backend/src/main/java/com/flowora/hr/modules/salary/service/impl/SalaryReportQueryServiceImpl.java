@@ -16,6 +16,8 @@ import com.flowora.hr.modules.salary.mapper.SalaryDetailMapper;
 import com.flowora.hr.modules.salary.service.SalaryReportQueryService;
 import org.springframework.stereotype.Service;
 
+import java.time.YearMonth;
+import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.HashSet;
 import java.util.Map;
@@ -138,6 +140,15 @@ public class SalaryReportQueryServiceImpl implements SalaryReportQueryService {
         if (query == null || query.getSalaryMonth() == null || query.getSalaryMonth().isBlank()
                 || query.getEmployeeIds() == null) {
             throw new BusinessException(2_08_001, "薪资报表查询条件不完整");
+        }
+        try {
+            YearMonth.parse(query.getSalaryMonth());
+        } catch (DateTimeParseException exception) {
+            throw new BusinessException(2_08_001, "薪资月份格式不合法");
+        }
+        if (query.getEmployeeIds().stream().anyMatch(id -> id == null || id <= 0)
+                || new HashSet<>(query.getEmployeeIds()).size() != query.getEmployeeIds().size()) {
+            throw new BusinessException(2_08_001, "薪资报表员工范围不合法");
         }
     }
 

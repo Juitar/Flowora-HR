@@ -143,6 +143,9 @@ public class SalaryQueryServiceImpl implements SalaryQueryService {
 
     @Override
     public List<PayslipListView> myPayslips(Long employeeId) {
+        if (employeeId == null || employeeId <= 0) {
+            throw invalid("缺少有效员工上下文");
+        }
         return payslipMapper.selectList(new LambdaQueryWrapper<Payslip>()
                         .eq(Payslip::getEmployeeId, employeeId)
                         .in(Payslip::getPublishStatus, "PUBLISHED", "READ")
