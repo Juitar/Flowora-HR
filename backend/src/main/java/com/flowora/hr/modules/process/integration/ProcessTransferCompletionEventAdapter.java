@@ -43,7 +43,8 @@ public class ProcessTransferCompletionEventAdapter {
         }
         transfers.handleApprovalResult(new ApprovalResultCommand(
                 event.processInstanceId(), event.businessId(), event.result(), event.occurredAt(),
-                terminal.getOperatorUserId(), terminal.getTaskId(), context.dataVersion(), event.eventId()));
+                terminal.getOperatorUserId(), terminal.getTaskId(), context.dataVersion(), event.reason(),
+                event.eventId()));
         callbackEvents.ack(event.eventId(), "flowora-transfer", "CONSUMED",
                 null, null, event.eventId() + "-ack");
     }

@@ -5,14 +5,18 @@ import com.flowora.hr.modules.process.definition.ApprovalNodeDefinition;
 import com.flowora.hr.modules.process.definition.ApproverSource;
 import com.flowora.hr.modules.process.entity.ProcessInstance;
 import com.flowora.hr.modules.process.port.ApprovalActorResolver;
+import com.flowora.hr.modules.transfer.service.TransferApprovalApplicationService;
 import org.springframework.stereotype.Component;
 
 @Component
 public class DirectManagerApprovalActorResolver implements ApprovalActorResolver {
     private final EmployeeDirectoryService employeeDirectoryService;
+    private final TransferApprovalApplicationService transfers;
 
-    public DirectManagerApprovalActorResolver(EmployeeDirectoryService employeeDirectoryService) {
+    public DirectManagerApprovalActorResolver(EmployeeDirectoryService employeeDirectoryService,
+                                              TransferApprovalApplicationService transfers) {
         this.employeeDirectoryService = employeeDirectoryService;
+        this.transfers = transfers;
     }
 
     @Override
@@ -22,8 +26,12 @@ public class DirectManagerApprovalActorResolver implements ApprovalActorResolver
 
     @Override
     public ResolvedApprovalActor resolve(ProcessInstance instance, ApprovalNodeDefinition node) {
+        Long subjectEmployeeId = instance.getApplicantEmployeeId();
+        if ("EMP_FLOW".equals(instance.getBusinessModule()) && instance.getBusinessId() != null) {
+            subjectEmployeeId = transfers.getApprovalContext(instance.getBusinessId()).targetEmployeeId();
+        }
         EmployeeDirectoryService.ApprovalCandidate candidate =
-                employeeDirectoryService.resolveDirectManager(instance.getApplicantEmployeeId());
+                employeeDirectoryService.resolveDirectManager(subjectEmployeeId);
         return candidate == null ? null
                 : new ResolvedApprovalActor(candidate.userId(), candidate.employeeId(), candidate.displayName());
     }

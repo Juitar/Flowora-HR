@@ -43,6 +43,7 @@ class ProcessTransferCompletionEventAdapterTests {
         assertThat(command.getValue().operatorId()).isEqualTo(9L);
         assertThat(command.getValue().taskId()).isEqualTo(30L);
         assertThat(command.getValue().version()).isEqualTo(4);
+        assertThat(command.getValue().reason()).isEqualTo("同意");
         assertThat(command.getValue().requestId()).isEqualTo("event-1");
         verify(callbacks).ack("event-1", "flowora-transfer", "CONSUMED",
                 null, null, "event-1-ack");

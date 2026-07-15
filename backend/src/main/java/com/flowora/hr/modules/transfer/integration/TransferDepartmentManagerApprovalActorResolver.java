@@ -1,0 +1,47 @@
+package com.flowora.hr.modules.transfer.integration;
+
+import com.flowora.hr.modules.auth.service.UserIdentityQueryService;
+import com.flowora.hr.modules.organization.service.OrganizationApprovalQueryService;
+import com.flowora.hr.modules.process.definition.ApprovalNodeDefinition;
+import com.flowora.hr.modules.process.definition.ApproverSource;
+import com.flowora.hr.modules.process.entity.ProcessInstance;
+import com.flowora.hr.modules.process.port.ApprovalActorResolver;
+import com.flowora.hr.modules.transfer.service.TransferApprovalApplicationService;
+import com.flowora.hr.modules.transfer.vo.ApprovalContextVO;
+import org.springframework.stereotype.Component;
+
+@Component
+public class TransferDepartmentManagerApprovalActorResolver implements ApprovalActorResolver {
+    private final TransferApprovalApplicationService transfers;
+    private final OrganizationApprovalQueryService organizations;
+    private final UserIdentityQueryService identities;
+
+    public TransferDepartmentManagerApprovalActorResolver(TransferApprovalApplicationService transfers,
+                                                          OrganizationApprovalQueryService organizations,
+                                                          UserIdentityQueryService identities) {
+        this.transfers = transfers;
+        this.organizations = organizations;
+        this.identities = identities;
+    }
+
+    @Override
+    public boolean supports(ApproverSource source) {
+        return source == ApproverSource.CURRENT_DEPARTMENT_MANAGER
+                || source == ApproverSource.TARGET_DEPARTMENT_MANAGER;
+    }
+
+    @Override
+    public ResolvedApprovalActor resolve(ProcessInstance instance, ApprovalNodeDefinition node) {
+        if (!"EMP_FLOW".equals(instance.getBusinessModule()) || instance.getBusinessId() == null) return null;
+        ApprovalContextVO context = transfers.getApprovalContext(instance.getBusinessId());
+        Long departmentId = node.approverSource() == ApproverSource.CURRENT_DEPARTMENT_MANAGER
+                ? context.oldDepartmentId() : context.targetDepartmentId();
+        if (departmentId == null) return null;
+        Long managerEmployeeId = organizations.departmentManager(departmentId).managerEmployeeId();
+        if (managerEmployeeId == null) return null;
+        return identities.findActiveByEmployeeId(managerEmployeeId)
+                .map(identity -> new ResolvedApprovalActor(
+                        identity.userId(), identity.employeeId(), identity.displayName()))
+                .orElse(null);
+    }
+}
