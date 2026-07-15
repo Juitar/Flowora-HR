@@ -45,7 +45,7 @@ class ProcessNotificationOutboxConsumerTests {
 
     @Test
     void declaresOnlyPublicApprovalNotificationEvents() {
-        assertEquals(Set.of("PROCESS_TASK_URGED", "PROCESS_TASK_ESCALATED"),
+        assertEquals(Set.of("PROCESS_URGE", "PROCESS_ESCALATED"),
                 consumer.supportedEventTypes());
     }
 
@@ -55,7 +55,7 @@ class ProcessNotificationOutboxConsumerTests {
                 "SHORT_LEAVE", "LEAVE-11", "请假审批", 31L, "申请人", 41L,
                 LocalDateTime.of(2026, 7, 15, 10, 30), 2);
         ProcessOutboxMessage message = message(event.eventId(), event.taskId(),
-                "PROCESS_TASK_URGED", objectMapper.writeValueAsString(event));
+                "PROCESS_URGE", objectMapper.writeValueAsString(event));
         when(notifications.send(org.mockito.ArgumentMatchers.any())).thenReturn(
                 new NotificationSendReceipt(event.eventId(), List.of(51L), "ACCEPTED"));
 
@@ -65,7 +65,7 @@ class ProcessNotificationOutboxConsumerTests {
         verify(notifications).send(captor.capture());
         NotificationSendCommand command = captor.getValue();
         assertEquals("event-urge", command.requestId());
-        assertEquals("PROCESS_TASK_URGED", command.templateCode());
+        assertEquals("PROCESS_URGE", command.templateCode());
         assertEquals(List.of(41L), command.receiverUserIds());
         assertEquals("请假审批", command.variables().get("title"));
         assertEquals("申请人", command.variables().get("applicantName"));
@@ -81,7 +81,7 @@ class ProcessNotificationOutboxConsumerTests {
                 "LONG_LEAVE", "LEAVE-12", "长期请假", 32L, 42L,
                 LocalDateTime.of(2026, 7, 15, 9, 0), LocalDateTime.of(2026, 7, 15, 9, 1));
         ProcessOutboxMessage message = message(event.eventId(), event.taskId(),
-                "PROCESS_TASK_ESCALATED", objectMapper.writeValueAsString(event));
+                "PROCESS_ESCALATED", objectMapper.writeValueAsString(event));
         when(notifications.send(org.mockito.ArgumentMatchers.any())).thenReturn(
                 new NotificationSendReceipt(event.eventId(), List.of(52L), "ACCEPTED"));
 
@@ -90,7 +90,7 @@ class ProcessNotificationOutboxConsumerTests {
         ArgumentCaptor<NotificationSendCommand> captor = ArgumentCaptor.forClass(NotificationSendCommand.class);
         verify(notifications).send(captor.capture());
         NotificationSendCommand command = captor.getValue();
-        assertEquals("PROCESS_TASK_ESCALATED", command.templateCode());
+        assertEquals("PROCESS_ESCALATED", command.templateCode());
         assertEquals(List.of(42L), command.receiverUserIds());
         assertEquals("2026-07-15T09:00", command.variables().get("dueTime"));
         assertEquals("2026-07-15T09:01", command.variables().get("escalatedAt"));
@@ -102,7 +102,7 @@ class ProcessNotificationOutboxConsumerTests {
                 "SHORT_LEAVE", "LEAVE-11", "请假审批", 31L, "申请人", 41L,
                 LocalDateTime.of(2026, 7, 15, 10, 30), 1);
         ProcessOutboxMessage message = message("envelope-event", event.taskId(),
-                "PROCESS_TASK_URGED", objectMapper.writeValueAsString(event));
+                "PROCESS_URGE", objectMapper.writeValueAsString(event));
 
         assertThrows(IllegalArgumentException.class, () -> consumer.consume(message));
         verify(notifications, never()).send(org.mockito.ArgumentMatchers.any());
@@ -114,7 +114,7 @@ class ProcessNotificationOutboxConsumerTests {
                 "LONG_LEAVE", "LEAVE-12", "长期请假", 32L, 42L,
                 LocalDateTime.of(2026, 7, 15, 9, 0), LocalDateTime.of(2026, 7, 15, 9, 1));
         ProcessOutboxMessage message = message(event.eventId(), event.taskId(),
-                "PROCESS_TASK_ESCALATED", objectMapper.writeValueAsString(event));
+                "PROCESS_ESCALATED", objectMapper.writeValueAsString(event));
         when(notifications.send(org.mockito.ArgumentMatchers.any())).thenReturn(
                 new NotificationSendReceipt(event.eventId(), List.of(), "REJECTED"));
 

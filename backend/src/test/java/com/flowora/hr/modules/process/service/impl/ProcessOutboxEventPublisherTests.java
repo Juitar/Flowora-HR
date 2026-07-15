@@ -33,7 +33,7 @@ class ProcessOutboxEventPublisherTests {
         assertThat(outbox.getValue().getEventId()).isEqualTo("req-urge-outbox");
         assertThat(outbox.getValue().getAggregateType()).isEqualTo("PROCESS_TASK");
         assertThat(outbox.getValue().getAggregateId()).isEqualTo(2000L);
-        assertThat(outbox.getValue().getEventType()).isEqualTo("PROCESS_TASK_URGED");
+        assertThat(outbox.getValue().getEventType()).isEqualTo("PROCESS_URGE");
         assertThat(outbox.getValue().getStatus()).isEqualTo("PENDING");
         assertThat(outbox.getValue().getRetryCount()).isZero();
         assertThat(outbox.getValue().getPayloadJson())
@@ -58,7 +58,7 @@ class ProcessOutboxEventPublisherTests {
         assertThat(outbox.getValue().getEventId()).isEqualTo("TIMEOUT_ESCALATE:2000");
         assertThat(outbox.getValue().getAggregateType()).isEqualTo("PROCESS_TASK");
         assertThat(outbox.getValue().getAggregateId()).isEqualTo(2000L);
-        assertThat(outbox.getValue().getEventType()).isEqualTo("PROCESS_TASK_ESCALATED");
+        assertThat(outbox.getValue().getEventType()).isEqualTo("PROCESS_ESCALATED");
         assertThat(outbox.getValue().getStatus()).isEqualTo("PENDING");
         assertThat(outbox.getValue().getRetryCount()).isZero();
         assertThat(outbox.getValue().getPayloadJson())

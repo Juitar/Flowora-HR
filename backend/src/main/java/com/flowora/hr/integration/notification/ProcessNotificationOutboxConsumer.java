@@ -21,8 +21,8 @@ import java.util.Set;
 @Component
 @ConditionalOnProperty(prefix = "process.notification", name = "enabled", havingValue = "true")
 public class ProcessNotificationOutboxConsumer implements ProcessOutboxConsumer {
-    static final String TASK_URGED = "PROCESS_TASK_URGED";
-    static final String TASK_ESCALATED = "PROCESS_TASK_ESCALATED";
+    static final String TASK_URGED = "PROCESS_URGE";
+    static final String TASK_ESCALATED = "PROCESS_ESCALATED";
     private static final String PROCESS_TASK = "PROCESS_TASK";
     private static final String PROCESS = "PROCESS";
     private static final String HIGH = "HIGH";

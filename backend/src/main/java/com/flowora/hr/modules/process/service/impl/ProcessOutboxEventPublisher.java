@@ -13,8 +13,8 @@ import org.springframework.stereotype.Service;
 public class ProcessOutboxEventPublisher implements ProcessEventPublisher {
     private static final String PENDING = "PENDING";
     private static final String PROCESS_TASK = "PROCESS_TASK";
-    private static final String TASK_URGED = "PROCESS_TASK_URGED";
-    private static final String TASK_ESCALATED = "PROCESS_TASK_ESCALATED";
+    private static final String TASK_URGED = "PROCESS_URGE";
+    private static final String TASK_ESCALATED = "PROCESS_ESCALATED";
 
     private final ProcessOutboxEventMapper outboxMapper;
     private final ObjectMapper objectMapper;
