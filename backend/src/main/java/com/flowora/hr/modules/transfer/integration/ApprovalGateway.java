@@ -21,7 +21,15 @@ public interface ApprovalGateway {
 
     List<ApprovalTimelineItem> timeline(Long processInstanceId);
 
+    default List<ApprovalTimelineItem> timeline(Long processInstanceId, Long applicantId) {
+        return timeline(processInstanceId);
+    }
+
     ApprovalRuntime runtime(Long processInstanceId);
+
+    default ApprovalRuntime runtime(Long processInstanceId, Long applicantId) {
+        return runtime(processInstanceId);
+    }
 
     record ApprovalStartCommand(
             String processType,

@@ -63,12 +63,9 @@ public class TransferScheduledJobs {
                 .eq(TransferProcess::getStatus,TransferStatus.PENDING_APPROVAL.code())
                 .isNotNull(TransferProcess::getProcessInstanceId)
                 .lt(TransferProcess::getUpdateTime,remindAt))){
-            String request="auto-urge-"+p.getId()+"-"+p.getVersion();
-            approval.urge(p.getProcessInstanceId(),request);
+            String request="auto-reminder-"+p.getId()+"-"+p.getVersion();
             try{notifications.send("TRANSFER_APPROVAL_REMINDER",List.of(p.getApplicantId()),p.getId(),
                     java.util.Map.of("processNo",p.getProcessNo()),request+"-notify");}catch(RuntimeException ignored){}
-            if(p.getUpdateTime()!=null&&p.getUpdateTime().isBefore(escalateAt))
-                approval.escalate(p.getProcessInstanceId(),"auto-escalate-"+p.getId()+"-"+p.getVersion());
         }
     }
 }
