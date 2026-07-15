@@ -38,7 +38,7 @@ public class ProcessController {
     }
 
     @PostMapping("/instances")
-    @PreAuthorize("hasAuthority('process:task:list')")
+    @PreAuthorize("hasAuthority('process:instance:start')")
     public Result<ProcessDetailVO> start(@Valid @RequestBody StartProcessRequest request,
                                          @AuthenticationPrincipal AuthPrincipal principal) {
         return Result.success(processService.start(request, principal));
@@ -66,7 +66,7 @@ public class ProcessController {
     }
 
     @GetMapping("/instances/my")
-    @PreAuthorize("hasAuthority('process:task:list')")
+    @PreAuthorize("hasAuthority('process:instance:view')")
     public Result<PageVO<ProcessInstanceVO>> myInstances(@RequestParam(defaultValue = "1") long page,
                                                          @RequestParam(defaultValue = "20") long pageSize,
                                                          @RequestParam(required = false) String processType,
@@ -77,7 +77,7 @@ public class ProcessController {
     }
 
     @GetMapping("/instances/{id}")
-    @PreAuthorize("hasAuthority('process:task:list')")
+    @PreAuthorize("hasAuthority('process:instance:view')")
     public Result<ProcessDetailVO> detail(@PathVariable Long id,
                                           @AuthenticationPrincipal AuthPrincipal principal) {
         return Result.success(processService.detail(id, principal));
@@ -108,7 +108,7 @@ public class ProcessController {
     }
 
     @PostMapping("/instances/{id}/cancel")
-    @PreAuthorize("hasAuthority('process:task:list')")
+    @PreAuthorize("hasAuthority('process:instance:cancel')")
     public Result<ProcessDetailVO> cancel(@PathVariable Long id,
                                           @Valid @RequestBody CancelProcessRequest request,
                                           @AuthenticationPrincipal AuthPrincipal principal) {
