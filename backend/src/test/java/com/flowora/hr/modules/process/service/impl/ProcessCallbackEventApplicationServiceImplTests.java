@@ -1,8 +1,14 @@
 package com.flowora.hr.modules.process.service.impl;
 
 import com.flowora.hr.modules.process.entity.ProcessCallbackEvent;
+import com.flowora.hr.modules.process.entity.ProcessCallbackRetryAudit;
 import com.flowora.hr.modules.process.mapper.ProcessCallbackEventMapper;
+import com.flowora.hr.modules.process.mapper.ProcessCallbackRetryAuditMapper;
 import org.junit.jupiter.api.Test;
+
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.HexFormat;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -19,7 +25,7 @@ class ProcessCallbackEventApplicationServiceImplTests {
         when(mapper.selectOne(any())).thenReturn(event);
         when(mapper.updateById(event)).thenReturn(1);
 
-        new ProcessCallbackEventApplicationServiceImpl(mapper).ack(
+        service(mapper).ack(
                 "approval-1", "flowora-salary", "CONSUMED", null, null, "ack-1");
 
         assertThat(event.getDeliveryStatus()).isEqualTo("SUCCESS");
@@ -38,7 +44,7 @@ class ProcessCallbackEventApplicationServiceImplTests {
         event.setAckRequestId("ack-1");
         when(mapper.selectOne(any())).thenReturn(event);
 
-        new ProcessCallbackEventApplicationServiceImpl(mapper).ack(
+        service(mapper).ack(
                 "approval-1", "flowora-salary", "CONSUMED", null, null, "ack-1");
 
         verify(mapper, never()).updateById(any(ProcessCallbackEvent.class));
@@ -57,7 +63,7 @@ class ProcessCallbackEventApplicationServiceImplTests {
         when(mapper.selectOne(any())).thenReturn(event);
         when(mapper.updateById(event)).thenReturn(1);
 
-        new ProcessCallbackEventApplicationServiceImpl(mapper).ack(
+        service(mapper).ack(
                 "approval-1", "flowora-salary", "CONSUMED", null, null, "ack-recovered");
 
         assertThat(event.getDeliveryStatus()).isEqualTo("SUCCESS");
@@ -77,10 +83,79 @@ class ProcessCallbackEventApplicationServiceImplTests {
         event.setAckRequestId("ack-failed");
         when(mapper.selectOne(any())).thenReturn(event);
 
-        assertThatThrownBy(() -> new ProcessCallbackEventApplicationServiceImpl(mapper).ack(
+        assertThatThrownBy(() -> service(mapper).ack(
                 "approval-1", "flowora-attendance", "CONSUMED", null, null, "ack-recovered"))
                 .isInstanceOf(com.flowora.hr.common.exception.BusinessException.class);
 
         verify(mapper, never()).updateById(any(ProcessCallbackEvent.class));
+    }
+
+    @Test
+    void manuallyRetriesDeadEventWithoutChangingPayload() throws Exception {
+        ProcessCallbackEventMapper mapper = mock(ProcessCallbackEventMapper.class);
+        ProcessCallbackRetryAuditMapper auditMapper = mock(ProcessCallbackRetryAuditMapper.class);
+        ProcessCallbackEvent event = retryableEvent("DEAD", null);
+        when(mapper.selectOne(any())).thenReturn(event);
+        when(auditMapper.insert(any(ProcessCallbackRetryAudit.class))).thenReturn(1);
+        when(mapper.resetForManualRetry(eq(event.getId()), any())).thenReturn(1);
+
+        new ProcessCallbackEventApplicationServiceImpl(mapper, auditMapper)
+                .retry("approval-1", "manual-retry-1", " 运维确认业务依赖已恢复 ");
+
+        verify(mapper).resetForManualRetry(eq(1L), any());
+        verify(auditMapper).insert(argThat((ProcessCallbackRetryAudit audit) -> "approval-1".equals(audit.getEventId())
+                && "manual-retry-1".equals(audit.getRequestId())
+                && "DEAD".equals(audit.getRetryFromStatus())
+                && "运维确认业务依赖已恢复".equals(audit.getReason())));
+        assertThat(event.getPayloadJson()).isEqualTo("{\"eventId\":\"approval-1\"}");
+    }
+
+    @Test
+    void rejectsManualRetryForConsumedEvent() throws Exception {
+        ProcessCallbackEventMapper mapper = mock(ProcessCallbackEventMapper.class);
+        ProcessCallbackRetryAuditMapper auditMapper = mock(ProcessCallbackRetryAuditMapper.class);
+        ProcessCallbackEvent event = retryableEvent("SUCCESS", "CONSUMED");
+        when(mapper.selectOne(any())).thenReturn(event);
+
+        assertThatThrownBy(() -> new ProcessCallbackEventApplicationServiceImpl(mapper, auditMapper)
+                .retry("approval-1", "manual-retry-1", "不应重投"))
+                .isInstanceOf(com.flowora.hr.common.exception.BusinessException.class);
+
+        verify(auditMapper, never()).insert(any(ProcessCallbackRetryAudit.class));
+        verify(mapper, never()).resetForManualRetry(any(), any());
+    }
+
+    @Test
+    void replaysSameManualRetryRequestWithoutResettingAgain() {
+        ProcessCallbackEventMapper mapper = mock(ProcessCallbackEventMapper.class);
+        ProcessCallbackRetryAuditMapper auditMapper = mock(ProcessCallbackRetryAuditMapper.class);
+        ProcessCallbackRetryAudit replay = new ProcessCallbackRetryAudit();
+        replay.setEventId("approval-1");
+        replay.setRequestId("manual-retry-1");
+        replay.setReason("依赖已恢复");
+        when(auditMapper.selectOne(any())).thenReturn(replay);
+
+        new ProcessCallbackEventApplicationServiceImpl(mapper, auditMapper)
+                .retry("approval-1", "manual-retry-1", "依赖已恢复");
+
+        verify(mapper, never()).selectOne(any());
+        verify(mapper, never()).resetForManualRetry(any(), any());
+    }
+
+    private ProcessCallbackEventApplicationServiceImpl service(ProcessCallbackEventMapper mapper) {
+        return new ProcessCallbackEventApplicationServiceImpl(mapper, mock(ProcessCallbackRetryAuditMapper.class));
+    }
+
+    private ProcessCallbackEvent retryableEvent(String deliveryStatus, String consumerStatus) throws Exception {
+        String payload = "{\"eventId\":\"approval-1\"}";
+        ProcessCallbackEvent event = new ProcessCallbackEvent();
+        event.setId(1L);
+        event.setEventId("approval-1");
+        event.setDeliveryStatus(deliveryStatus);
+        event.setConsumerStatus(consumerStatus);
+        event.setPayloadJson(payload);
+        event.setPayloadHash(HexFormat.of().formatHex(
+                MessageDigest.getInstance("SHA-256").digest(payload.getBytes(StandardCharsets.UTF_8))));
+        return event;
     }
 }

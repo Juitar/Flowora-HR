@@ -54,4 +54,16 @@ public interface ProcessCallbackEventMapper extends BaseMapper<ProcessCallbackEv
                               @Param("errorCode") String errorCode,
                               @Param("errorSummary") String errorSummary,
                               @Param("failedAt") LocalDateTime failedAt);
+
+    @Update("""
+            UPDATE process_callback_event
+            SET delivery_status='PENDING', retry_count=0, next_retry_time=NULL,
+                last_error_code=NULL, last_error=NULL,
+                consumer_name=NULL, consumer_status=NULL, ack_request_id=NULL,
+                acknowledged_at=NULL, update_time=#{retriedAt}
+            WHERE id=#{id}
+              AND (delivery_status='DEAD' OR consumer_status='FAILED')
+            """)
+    int resetForManualRetry(@Param("id") Long id,
+                            @Param("retriedAt") LocalDateTime retriedAt);
 }

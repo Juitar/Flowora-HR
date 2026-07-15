@@ -3,13 +3,19 @@ package com.flowora.hr.modules.process.service.impl;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.flowora.hr.common.exception.BusinessException;
 import com.flowora.hr.modules.process.entity.ProcessCallbackEvent;
+import com.flowora.hr.modules.process.entity.ProcessCallbackRetryAudit;
 import com.flowora.hr.modules.process.mapper.ProcessCallbackEventMapper;
+import com.flowora.hr.modules.process.mapper.ProcessCallbackRetryAuditMapper;
 import com.flowora.hr.modules.process.service.ProcessCallbackEventApplicationService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.LocalDateTime;
+import java.util.HexFormat;
 import java.util.Objects;
 import java.util.Set;
 
@@ -17,9 +23,12 @@ import java.util.Set;
 public class ProcessCallbackEventApplicationServiceImpl implements ProcessCallbackEventApplicationService {
     private static final Set<String> ACK_STATUSES = Set.of("CONSUMED", "RETRYABLE_FAILED", "FAILED");
     private final ProcessCallbackEventMapper mapper;
+    private final ProcessCallbackRetryAuditMapper retryAuditMapper;
 
-    public ProcessCallbackEventApplicationServiceImpl(ProcessCallbackEventMapper mapper) {
+    public ProcessCallbackEventApplicationServiceImpl(ProcessCallbackEventMapper mapper,
+                                                      ProcessCallbackRetryAuditMapper retryAuditMapper) {
         this.mapper = mapper;
+        this.retryAuditMapper = retryAuditMapper;
     }
 
     @Override
@@ -51,6 +60,44 @@ public class ProcessCallbackEventApplicationServiceImpl implements ProcessCallba
         if (mapper.updateById(event) != 1) throw invalid("审批完成事件回执写入失败");
     }
 
+    @Override
+    @Transactional
+    public void retry(String eventId, String requestId, String reason) {
+        if (blank(eventId) || eventId.length() > 64 || blank(requestId) || requestId.length() > 64
+                || blank(reason)) {
+            throw invalid("审批完成事件人工重投参数不合法");
+        }
+        String safeReason = limit(reason.strip(), 500);
+        ProcessCallbackRetryAudit replay = retryAuditMapper.selectOne(
+                new LambdaQueryWrapper<ProcessCallbackRetryAudit>()
+                        .eq(ProcessCallbackRetryAudit::getRequestId, requestId));
+        if (replay != null) {
+            if (Objects.equals(replay.getEventId(), eventId)
+                    && Objects.equals(replay.getReason(), safeReason)) return;
+            throw invalid("审批完成事件人工重投幂等键已用于其他请求");
+        }
+
+        ProcessCallbackEvent event = mapper.selectOne(new LambdaQueryWrapper<ProcessCallbackEvent>()
+                .eq(ProcessCallbackEvent::getEventId, eventId));
+        if (event == null) throw invalid("审批完成事件不存在");
+        if (!("DEAD".equals(event.getDeliveryStatus()) || "FAILED".equals(event.getConsumerStatus()))) {
+            throw invalid("仅允许重投 DEAD 或 FAILED 的审批完成事件");
+        }
+        verifyPayload(event);
+
+        ProcessCallbackRetryAudit audit = new ProcessCallbackRetryAudit();
+        audit.setEventId(eventId);
+        audit.setRequestId(requestId);
+        audit.setRetryFromStatus("DEAD".equals(event.getDeliveryStatus())
+                ? "DEAD" : event.getConsumerStatus());
+        audit.setReason(safeReason);
+        audit.setCreateTime(LocalDateTime.now());
+        if (retryAuditMapper.insert(audit) != 1) throw invalid("审批完成事件人工重投审计写入失败");
+        if (mapper.resetForManualRetry(event.getId(), LocalDateTime.now()) != 1) {
+            throw invalid("审批完成事件状态已变化，人工重投失败");
+        }
+    }
+
     private boolean canRecover(ProcessCallbackEvent event, String consumerName, String status) {
         return "RETRYABLE_FAILED".equals(event.getConsumerStatus())
                 && Objects.equals(event.getConsumerName(), consumerName)
@@ -72,6 +119,23 @@ public class ProcessCallbackEventApplicationServiceImpl implements ProcessCallba
             case "FAILED" -> "FAILED";
             default -> throw invalid("审批完成事件回执状态不合法");
         };
+    }
+
+    private void verifyPayload(ProcessCallbackEvent event) {
+        if (event.getPayloadJson() == null || event.getPayloadHash() == null
+                || !event.getPayloadHash().equals(sha256(event.getPayloadJson()))) {
+            throw invalid("审批完成事件载荷哈希校验失败");
+        }
+    }
+
+    private String sha256(String value) {
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256")
+                    .digest(value.getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(digest);
+        } catch (NoSuchAlgorithmException exception) {
+            throw new IllegalStateException("缺少 SHA-256 算法", exception);
+        }
     }
 
     private String limit(String value, int maxLength) {
