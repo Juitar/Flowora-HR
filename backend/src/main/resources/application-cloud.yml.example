@@ -41,3 +41,13 @@ minio:
 ai:
   gateway:
     enabled: ${AI_GATEWAY_ENABLED:false}
+
+auth:
+  jwt:
+    # 生产环境从部署平台密钥管理注入，不要在文件中填写真实值。
+    secret: ${AUTH_JWT_SECRET}
+    access-token-seconds: 7200
+  refresh-token:
+    seconds: 604800
+    # 生产环境仅通过 HTTPS 下发 Refresh Cookie。
+    cookie-secure: true
