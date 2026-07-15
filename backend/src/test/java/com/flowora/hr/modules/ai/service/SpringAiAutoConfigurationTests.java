@@ -48,8 +48,8 @@ class SpringAiAutoConfigurationTests {
     @Test
     void bindsOpenAiSdkPropertiesWhenTheChatModelIsExplicitlyEnabled() {
         contextRunner
-                .withUserConfiguration(AiGatewayActivationConfiguration.class, SpringAiGatewayConfiguration.class,
-                        FallbackLlmGateway.class)
+                .withUserConfiguration(FallbackLlmGateway.class, AiGatewayActivationConfiguration.class,
+                        SpringAiGatewayConfiguration.class)
                 .withPropertyValues(
                         "ai.gateway.enabled=true",
                         "spring.ai.model.chat=openai-sdk",
