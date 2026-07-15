@@ -9,6 +9,7 @@ import org.springframework.stereotype.Component;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 @Component
 public class ProcessDefinitionRegistry {
@@ -109,6 +110,21 @@ public class ProcessDefinitionRegistry {
         return List.copyOf(publishedDefinitions.values());
     }
 
+    public ProcessDefinition restore(String processType, String routeNodeKeys) {
+        if (routeNodeKeys == null || routeNodeKeys.isBlank()) {
+            throw unavailable("审批路由快照缺失");
+        }
+        ProcessDefinition base = require(processType);
+        String baseKeys = keys(base);
+        if (baseKeys.equals(routeNodeKeys)) return base;
+        ProcessDefinition withCeo = appendCeo(base);
+        if (!base.nodes().stream().anyMatch(node -> "CEO_REVIEW".equals(node.key()))
+                && keys(withCeo).equals(routeNodeKeys)) {
+            return withCeo;
+        }
+        throw unavailable("审批路由快照与流程定义不匹配");
+    }
+
     private void registerPublished(ProcessDefinition definition) {
         register(definition);
         publishedDefinitions.put(definition.processType(), definition);
@@ -131,5 +147,14 @@ public class ProcessDefinitionRegistry {
         List<ApprovalNodeDefinition> nodes = new java.util.ArrayList<>(base.nodes());
         nodes.add(node("CEO_REVIEW", "CEO终审", ApproverSource.CEO));
         return new ProcessDefinition(base.processType(), base.displayName(), nodes, base.businessCallbackRequired());
+    }
+
+    private String keys(ProcessDefinition definition) {
+        return definition.nodes().stream().map(ApprovalNodeDefinition::key)
+                .collect(Collectors.joining(","));
+    }
+
+    private BusinessException unavailable(String message) {
+        return new BusinessException(ProcessErrorCode.PROCESS_TYPE_UNAVAILABLE, message, HttpStatus.CONFLICT);
     }
 }

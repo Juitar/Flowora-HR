@@ -20,6 +20,7 @@ public class ProcessInstance {
     private String businessSummary;
     private String callbackKey;
     private Integer submitRound;
+    private String routeNodeKeys;
     private Long applicantUserId;
     private Long applicantEmployeeId;
     private String status;

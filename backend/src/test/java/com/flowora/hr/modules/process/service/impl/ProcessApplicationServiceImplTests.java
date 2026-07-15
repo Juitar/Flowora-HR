@@ -89,6 +89,9 @@ class ProcessApplicationServiceImplTests {
         assertThat(result.status()).isEqualTo(ProcessStatus.RUNNING.name());
         assertThat(result.currentTask().status()).isEqualTo(TaskStatus.PENDING.name());
         assertThat(result.currentTask().taskId()).isEqualTo("2000");
+        ArgumentCaptor<ProcessInstance> insertedInstance = ArgumentCaptor.forClass(ProcessInstance.class);
+        verify(instanceMapper).insert(insertedInstance.capture());
+        assertThat(insertedInstance.getValue().getRouteNodeKeys()).isEqualTo("DIRECT_MANAGER");
         ArgumentCaptor<ProcessTask> insertedTask = ArgumentCaptor.forClass(ProcessTask.class);
         verify(taskMapper).insert(insertedTask.capture());
         assertThat(insertedTask.getValue().getDueTime())
@@ -106,7 +109,8 @@ class ProcessApplicationServiceImplTests {
         approved.setCompletedAt(LocalDateTime.now());
         ProcessTask pending = task(TaskStatus.PENDING.name(), 0);
         ProcessTask completed = task(TaskStatus.APPROVED.name(), 1);
-        when(definitionRegistry.require("ATTENDANCE_CORRECTION")).thenReturn(attendanceDefinition());
+        when(definitionRegistry.restore("ATTENDANCE_CORRECTION", "DIRECT_MANAGER"))
+                .thenReturn(attendanceDefinition());
 
         when(taskMapper.selectById(2000L)).thenReturn(pending);
         when(instanceMapper.selectById(1000L)).thenReturn(running, approved);
@@ -139,7 +143,8 @@ class ProcessApplicationServiceImplTests {
         approved.setCompletedAt(LocalDateTime.now());
         ProcessTask escalated = task(TaskStatus.ESCALATED.name(), 1);
         ProcessTask completed = task(TaskStatus.APPROVED.name(), 2);
-        when(definitionRegistry.require("ATTENDANCE_CORRECTION")).thenReturn(attendanceDefinition());
+        when(definitionRegistry.restore("ATTENDANCE_CORRECTION", "DIRECT_MANAGER"))
+                .thenReturn(attendanceDefinition());
         when(taskMapper.selectById(2000L)).thenReturn(escalated);
         when(instanceMapper.selectById(1000L)).thenReturn(running, approved);
         when(taskMapper.complete(2000L, TaskStatus.APPROVED.name(), "同意", 1)).thenReturn(1);
@@ -192,6 +197,7 @@ class ProcessApplicationServiceImplTests {
                 new ApprovalNodeDefinition("CEO_REVIEW", "CEO终审", ApproverSource.CEO)), true);
         ProcessInstance running = instance(ProcessStatus.RUNNING.name(), 0);
         running.setProcessType("LONG_LEAVE");
+        running.setRouteNodeKeys("DIRECT_MANAGER,HR_REVIEW,CEO_REVIEW");
         ProcessTask pending = task(TaskStatus.PENDING.name(), 0);
         ProcessTask nextTask = task(TaskStatus.PENDING.name(), 0);
         nextTask.setId(2001L);
@@ -202,7 +208,8 @@ class ProcessApplicationServiceImplTests {
 
         when(taskMapper.selectById(2000L)).thenReturn(pending);
         when(instanceMapper.selectById(1000L)).thenReturn(running);
-        when(definitionRegistry.require("LONG_LEAVE")).thenReturn(definition);
+        when(definitionRegistry.restore("LONG_LEAVE", "DIRECT_MANAGER,HR_REVIEW,CEO_REVIEW"))
+                .thenReturn(definition);
         when(taskMapper.complete(2000L, TaskStatus.APPROVED.name(), "同意", 0)).thenReturn(1);
         when(instanceMapper.advance(1000L, 0)).thenReturn(1);
         when(routingService.resolve(running, definition.nodes().get(1)))
@@ -427,6 +434,7 @@ class ProcessApplicationServiceImplTests {
         instance.setBusinessKey("attendance:1");
         instance.setCallbackKey("attendanceRepairCallback");
         instance.setSubmitRound(1);
+        instance.setRouteNodeKeys("DIRECT_MANAGER");
         instance.setTitle("补卡申请");
         instance.setApplicantUserId(10L);
         instance.setApplicantEmployeeId(100L);

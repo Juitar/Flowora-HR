@@ -45,6 +45,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Service
 public class ProcessApplicationServiceImpl implements ProcessApplicationService {
@@ -127,6 +128,8 @@ public class ProcessApplicationServiceImpl implements ProcessApplicationService 
         instance.setTitle(request.title());
         instance.setCallbackKey(request.callbackKey());
         instance.setSubmitRound(request.submitRound());
+        instance.setRouteNodeKeys(definition.nodes().stream().map(ApprovalNodeDefinition::key)
+                .collect(Collectors.joining(",")));
         instance.setApplicantUserId(principal.userId());
         instance.setApplicantEmployeeId(principal.employeeId());
         instance.setStatus(ProcessStatus.RUNNING.name());
@@ -268,7 +271,8 @@ public class ProcessApplicationServiceImpl implements ProcessApplicationService 
         if (taskMapper.complete(taskId, taskStatus.name(), request.comment(), request.version()) != 1) {
             throw conflict(requireTask(taskId), principal);
         }
-        ProcessDefinition definition = definitionRegistry.require(instance.getProcessType());
+        ProcessDefinition definition = definitionRegistry.restore(
+                instance.getProcessType(), instance.getRouteNodeKeys());
         if (action == ProcessAction.APPROVE) {
             NextApproval next = nextApproval(definition, instance, task);
             if (next != null) {

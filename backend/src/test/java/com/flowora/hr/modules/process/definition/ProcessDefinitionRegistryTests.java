@@ -23,12 +23,22 @@ class ProcessDefinitionRegistryTests {
                 .containsExactly("DIRECT_MANAGER");
         assertThat(longLeave.nodes()).extracting(ApprovalNodeDefinition::key)
                 .containsExactly("DIRECT_MANAGER", "CEO_REVIEW");
+        assertThat(definitions.restore("LEAVE_APPROVAL", "DIRECT_MANAGER,CEO_REVIEW").nodes())
+                .extracting(ApprovalNodeDefinition::key)
+                .containsExactly("DIRECT_MANAGER", "CEO_REVIEW");
     }
 
     @Test
     void rejectsLeaveWithoutDurationInsteadOfGuessingTheRoute() {
         assertThatThrownBy(() -> definitions.require("LEAVE_APPROVAL",
                 new ProcessRoutingContext("ANNUAL", null, null, null)))
+                .isInstanceOf(BusinessException.class);
+    }
+
+    @Test
+    void rejectsRouteSnapshotThatDoesNotMatchThePublishedDefinition() {
+        assertThatThrownBy(() -> definitions.restore(
+                "LEAVE_APPROVAL", "DIRECT_MANAGER,SELF_SELECTED_APPROVER"))
                 .isInstanceOf(BusinessException.class);
     }
 }
