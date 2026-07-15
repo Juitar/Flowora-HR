@@ -244,6 +244,12 @@ public class AttendanceController {
         return Result.success(queryService.monthly(scope, month, status, page, size));
     }
 
+    @GetMapping("/summaries/monthly/me")
+    @PreAuthorize("hasAnyAuthority('att:record:view','report:personal:view')")
+    public Result<?> myMonthlySummary(@RequestParam String month) {
+        return Result.success(queryService.myMonthlySummary(current().currentEmployeeId(), month));
+    }
+
     private AttendanceCurrentUserGateway current() {
         AttendanceCurrentUserGateway gateway = currentUserProvider.getIfAvailable();
         if (gateway == null) throw new BusinessException(2_01_001, "当前用户上下文尚未装配");

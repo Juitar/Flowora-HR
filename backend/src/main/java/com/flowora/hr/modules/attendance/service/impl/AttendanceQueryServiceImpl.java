@@ -60,6 +60,7 @@ public class AttendanceQueryServiceImpl implements AttendanceQueryService {
 
     @Override
     public PageResult<LeaveRequestView> myLeaves(Long employeeId, String month, String status, long page, long size) {
+        employee(employeeId);
         YearMonth value = month(month);
         page(page, size);
         LambdaQueryWrapper<LeaveRequest> query = new LambdaQueryWrapper<LeaveRequest>()
@@ -77,12 +78,23 @@ public class AttendanceQueryServiceImpl implements AttendanceQueryService {
 
     @Override
     public List<LeaveBalanceView> myBalances(Long employeeId, Integer year) {
+        employee(employeeId);
         int value = year == null ? java.time.Year.now().getValue() : year;
         return balanceMapper.selectList(new LambdaQueryWrapper<LeaveBalance>()
                         .eq(LeaveBalance::getEmployeeId, employeeId).eq(LeaveBalance::getYear, value)
                         .orderByAsc(LeaveBalance::getLeaveType))
                 .stream().map(item -> new LeaveBalanceView(item.getLeaveType(), item.getYear(), item.getTotalHours(),
                         item.getUsedHours(), item.getFrozenHours(), item.getRemainingHours())).toList();
+    }
+
+    @Override
+    public MonthlySummaryView myMonthlySummary(Long employeeId, String month) {
+        employee(employeeId);
+        month(month);
+        MonthlySummary summary = monthlyMapper.selectOne(new LambdaQueryWrapper<MonthlySummary>()
+                .eq(MonthlySummary::getEmployeeId, employeeId)
+                .eq(MonthlySummary::getSummaryMonth, month));
+        return summary == null ? null : monthlyView(summary);
     }
 
     @Override
@@ -95,13 +107,8 @@ public class AttendanceQueryServiceImpl implements AttendanceQueryService {
         if (status != null && !status.isBlank()) query.eq(MonthlySummary::getStatus, status);
         query.orderByAsc(MonthlySummary::getEmployeeId);
         Page<MonthlySummary> result = monthlyMapper.selectPage(Page.of(page, size), query);
-        return new PageResult<>(result.getTotal(), page, size, result.getRecords().stream().map(item ->
-                new MonthlySummaryView(item.getId(), item.getEmployeeId(), item.getSummaryMonth(),
-                        item.getWorkDays(), item.getActualWorkDays(), item.getLateCount(), item.getLateMinutes(),
-                        item.getEarlyLeaveCount(), item.getEarlyLeaveMinutes(), item.getAbsenceDays(),
-                        item.getLeaveDays(), item.getPaidLeaveDays(), item.getUnpaidLeaveDays(),
-                        item.getOvertimeHours(), item.getCompTimeHours(), item.getPayableOvertimeHours(),
-                        item.getStatus(), item.getReviewerId(), item.getReviewTime())).toList());
+        return new PageResult<>(result.getTotal(), page, size,
+                result.getRecords().stream().map(this::monthlyView).toList());
     }
 
     @Override
@@ -127,5 +134,20 @@ public class AttendanceQueryServiceImpl implements AttendanceQueryService {
 
     private void page(long page, long size) {
         if (page < 1 || size < 1 || size > 200) throw new BusinessException(2_07_005, "分页参数不合法");
+    }
+
+    private void employee(Long employeeId) {
+        if (employeeId == null || employeeId <= 0) {
+            throw new BusinessException(2_07_001, "缺少有效员工上下文");
+        }
+    }
+
+    private MonthlySummaryView monthlyView(MonthlySummary item) {
+        return new MonthlySummaryView(item.getId(), item.getEmployeeId(), item.getSummaryMonth(),
+                item.getWorkDays(), item.getActualWorkDays(), item.getLateCount(), item.getLateMinutes(),
+                item.getEarlyLeaveCount(), item.getEarlyLeaveMinutes(), item.getAbsenceDays(),
+                item.getLeaveDays(), item.getPaidLeaveDays(), item.getUnpaidLeaveDays(),
+                item.getOvertimeHours(), item.getCompTimeHours(), item.getPayableOvertimeHours(),
+                item.getStatus(), item.getReviewerId(), item.getReviewTime());
     }
 }

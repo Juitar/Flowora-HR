@@ -1,6 +1,7 @@
 package com.flowora.hr.modules.attendance.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.flowora.hr.common.exception.BusinessException;
 import com.flowora.hr.modules.attendance.dto.ConfirmedMonthlySummaryQuery;
 import com.flowora.hr.modules.attendance.entity.MonthlySummary;
 import com.flowora.hr.modules.attendance.mapper.MonthlySummaryMapper;
@@ -10,6 +11,7 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -35,5 +37,16 @@ class AttendanceMonthlySummaryQueryServiceTests {
         assertEquals(7L, result.getFirst().getEmployeeId());
         assertEquals("CONFIRMED", result.getFirst().getStatus());
         verify(mapper).selectList(any(LambdaQueryWrapper.class));
+    }
+
+    @Test
+    void rejectsDuplicateEmployeesBeforeQueryingTheDatabase() {
+        ConfirmedMonthlySummaryQuery query = new ConfirmedMonthlySummaryQuery();
+        query.setEmployeeIds(List.of(7L, 7L));
+        query.setSummaryMonth("2026-07");
+
+        assertThrows(BusinessException.class,
+                () -> new AttendanceMonthlySummaryQueryServiceImpl(mock(MonthlySummaryMapper.class))
+                        .queryConfirmed(query));
     }
 }

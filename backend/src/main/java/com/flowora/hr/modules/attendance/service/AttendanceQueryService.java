@@ -16,6 +16,8 @@ public interface AttendanceQueryService {
 
     List<LeaveBalanceView> myBalances(Long employeeId, Integer year);
 
+    MonthlySummaryView myMonthlySummary(Long employeeId, String month);
+
     PageResult<MonthlySummaryView> monthly(List<Long> employeeIds, String month, String status, long page, long size);
 
     PageResult<EmployeeShiftView> shifts(List<Long> employeeIds, String month, long page, long size);
