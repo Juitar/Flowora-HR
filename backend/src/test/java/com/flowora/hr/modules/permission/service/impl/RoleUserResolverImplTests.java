@@ -54,8 +54,24 @@ class RoleUserResolverImplTests {
         assertThatThrownBy(() -> new RoleUserResolverImpl(roles, identities, employees)
                 .resolveUnique("CEO", "SALARY", null, LocalDateTime.now()))
                 .isInstanceOfSatisfying(BusinessException.class,
-                        exception -> assertThat(exception.getCode())
-                                .isEqualTo(PermissionErrorCode.ROLE_USER_AMBIGUOUS));
+                        exception -> {
+                            assertThat(exception.getCode()).isEqualTo(PermissionErrorCode.ROLE_USER_AMBIGUOUS);
+                            assertThat(exception.getStatus().value()).isEqualTo(422);
+                        });
+    }
+
+    @Test
+    void returnsUnprocessableEntityWhenRoleHasNoActiveUser() {
+        SysRoleMapper roles = mock(SysRoleMapper.class);
+        when(roles.selectUserIdsByEnabledRoleCode("CEO")).thenReturn(List.of());
+
+        assertThatThrownBy(() -> new RoleUserResolverImpl(roles,
+                mock(UserIdentityQueryService.class), mock(EmployeeScopeProjectionService.class))
+                .resolveUnique("CEO", "SALARY", null, LocalDateTime.now()))
+                .isInstanceOfSatisfying(BusinessException.class, exception -> {
+                    assertThat(exception.getCode()).isEqualTo(PermissionErrorCode.ROLE_USER_NOT_FOUND);
+                    assertThat(exception.getStatus().value()).isEqualTo(422);
+                });
     }
 
     private EmployeeScopeProjection summary(Long employeeId, Long departmentId, String status) {

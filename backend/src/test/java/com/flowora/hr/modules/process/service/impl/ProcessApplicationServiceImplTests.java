@@ -3,6 +3,9 @@ package com.flowora.hr.modules.process.service.impl;
 import com.flowora.hr.common.exception.BusinessException;
 import com.flowora.hr.modules.auth.model.AuthPrincipal;
 import com.flowora.hr.modules.auth.service.UserIdentityQueryService;
+import com.flowora.hr.modules.permission.dto.DataScopeResolveRequest;
+import com.flowora.hr.modules.permission.model.DataScopeContext;
+import com.flowora.hr.modules.permission.service.DataScopeApplicationService;
 import com.flowora.hr.modules.process.definition.ApprovalNodeDefinition;
 import com.flowora.hr.modules.process.definition.ApproverSource;
 import com.flowora.hr.modules.process.definition.ProcessDefinition;
@@ -54,6 +57,7 @@ class ProcessApplicationServiceImplTests {
     @Mock private ProcessTaskMapper taskMapper;
     @Mock private ProcessHistoryMapper historyMapper;
     @Mock private UserIdentityQueryService userIdentityQueryService;
+    @Mock private DataScopeApplicationService dataScopes;
     @Mock private ProcessDefinitionRegistry definitionRegistry;
     @Mock private ProcessRoutingService routingService;
     @Mock private ProcessEventPublisher eventPublisher;
@@ -413,15 +417,87 @@ class ProcessApplicationServiceImplTests {
         verify(eventPublisher, never()).publishTaskUrged(any());
     }
 
+    @Test
+    void hrCanViewProcessWithinResolvedDataScope() {
+        ProcessInstance running = instance(ProcessStatus.RUNNING.name(), 0);
+        ProcessTask pending = task(TaskStatus.PENDING.name(), 0);
+        AuthPrincipal hr = principal(30L, 300L, List.of("HR_SPECIALIST"),
+                Set.of("process:instance:view"));
+        when(instanceMapper.selectById(1000L)).thenReturn(running);
+        when(taskMapper.selectCurrentByInstance(1000L)).thenReturn(pending);
+        when(taskMapper.countByInstanceAndAssignee(1000L, 30L)).thenReturn(0L);
+        when(dataScopes.resolve(any(DataScopeResolveRequest.class))).thenReturn(
+                new DataScopeContext(true, "ALL", Set.of(), Set.of(), 1, null));
+        when(historyMapper.selectByInstanceId(1000L)).thenReturn(List.of());
+        identity(10L, "申请人");
+
+        var result = service().detail(1000L, hr);
+
+        assertThat(result.instanceId()).isEqualTo("1000");
+        ArgumentCaptor<DataScopeResolveRequest> scopeRequest =
+                ArgumentCaptor.forClass(DataScopeResolveRequest.class);
+        verify(dataScopes).resolve(scopeRequest.capture());
+        assertThat(scopeRequest.getValue().targetEmployeeId()).isEqualTo(100L);
+        assertThat(scopeRequest.getValue().moduleCode()).isEqualTo("ATTENDANCE");
+    }
+
+    @Test
+    void financeCannotViewNonSalaryProcessOutsideParticipation() {
+        ProcessInstance running = instance(ProcessStatus.RUNNING.name(), 0);
+        ProcessTask pending = task(TaskStatus.PENDING.name(), 0);
+        AuthPrincipal finance = principal(30L, 300L, List.of("FINANCE_SPECIALIST"),
+                Set.of("process:instance:view"));
+        when(instanceMapper.selectById(1000L)).thenReturn(running);
+        when(taskMapper.selectCurrentByInstance(1000L)).thenReturn(pending);
+        when(taskMapper.countByInstanceAndAssignee(1000L, 30L)).thenReturn(0L);
+
+        assertThatThrownBy(() -> service().detail(1000L, finance))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        exception -> assertThat(exception.getStatus()).isEqualTo(HttpStatus.FORBIDDEN));
+        verify(dataScopes, never()).resolve(any());
+    }
+
+    @Test
+    void stripsMarkupAndControlCharactersBeforePersistingApprovalComment() {
+        AuthPrincipal manager = principal(20L, 200L,
+                Set.of("process:task:list", "process:task:approve"));
+        ProcessInstance running = instance(ProcessStatus.RUNNING.name(), 0);
+        ProcessInstance approved = instance(ProcessStatus.APPROVED.name(), 1);
+        ProcessTask pending = task(TaskStatus.PENDING.name(), 0);
+        ProcessTask completed = task(TaskStatus.APPROVED.name(), 1);
+        when(definitionRegistry.restore("ATTENDANCE_CORRECTION", "DIRECT_MANAGER"))
+                .thenReturn(attendanceDefinition());
+        when(taskMapper.selectById(2000L)).thenReturn(pending);
+        when(instanceMapper.selectById(1000L)).thenReturn(running, approved);
+        when(taskMapper.complete(2000L, TaskStatus.APPROVED.name(), "同意 alert(1) 完成", 0)).thenReturn(1);
+        when(instanceMapper.transition(1000L, ProcessStatus.RUNNING.name(), ProcessStatus.APPROVED.name(), 0))
+                .thenReturn(1);
+        when(taskMapper.selectCurrentByInstance(1000L)).thenReturn(completed);
+        when(historyMapper.selectByInstanceId(1000L)).thenReturn(List.of());
+        identity(10L, "申请人");
+
+        service().approve(2000L, new TaskActionRequest(0, "req-clean-comment",
+                "<b>同意</b>\u0000 <script>alert(1)</script> 完成"), manager);
+
+        verify(taskMapper).complete(2000L, TaskStatus.APPROVED.name(), "同意 alert(1) 完成", 0);
+        ArgumentCaptor<ProcessHistory> history = ArgumentCaptor.forClass(ProcessHistory.class);
+        verify(historyMapper).insert(history.capture());
+        assertThat(history.getValue().getComment()).isEqualTo("同意 alert(1) 完成");
+    }
+
     private ProcessApplicationServiceImpl service() {
         return new ProcessApplicationServiceImpl(instanceMapper, taskMapper, historyMapper,
-                userIdentityQueryService, definitionRegistry, routingService,
+                userIdentityQueryService, dataScopes, definitionRegistry, routingService,
                 eventPublisher, 3, 1800, 48);
     }
 
     private AuthPrincipal principal(Long userId, Long employeeId, Set<String> permissions) {
+        return principal(userId, employeeId, List.of("EMPLOYEE"), permissions);
+    }
+
+    private AuthPrincipal principal(Long userId, Long employeeId, List<String> roles, Set<String> permissions) {
         return new AuthPrincipal(userId, employeeId, "E" + employeeId, "用户" + userId,
-                1, List.of("EMPLOYEE"), permissions);
+                1, roles, permissions);
     }
 
     private ProcessInstance instance(String status, int version) {

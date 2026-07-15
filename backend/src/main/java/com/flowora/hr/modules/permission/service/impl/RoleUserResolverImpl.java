@@ -58,11 +58,11 @@ public class RoleUserResolverImpl implements RoleUserResolver {
                 .toList();
         if (candidates.isEmpty()) {
             throw new BusinessException(PermissionErrorCode.ROLE_USER_NOT_FOUND,
-                    "审批角色没有唯一有效用户：" + roleCode, HttpStatus.CONFLICT);
+                    "审批角色没有唯一有效用户：" + roleCode, HttpStatus.UNPROCESSABLE_ENTITY);
         }
         if (candidates.size() > 1) {
             throw new BusinessException(PermissionErrorCode.ROLE_USER_AMBIGUOUS,
-                    "审批角色存在多个有效用户：" + roleCode, HttpStatus.CONFLICT);
+                    "审批角色存在多个有效用户：" + roleCode, HttpStatus.UNPROCESSABLE_ENTITY);
         }
         var candidate = candidates.getFirst();
         return new ResolvedRoleUser(candidate.userId(), candidate.employeeId(), candidate.displayName());

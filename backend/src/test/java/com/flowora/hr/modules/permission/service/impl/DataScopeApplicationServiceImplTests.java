@@ -97,6 +97,29 @@ class DataScopeApplicationServiceImplTests {
                 .isInstanceOf(com.flowora.hr.common.exception.BusinessException.class);
     }
 
+    @Test
+    void salaryRelatedScopeDoesNotEscapeTheSalaryModule() {
+        PermissionApplicationService permissions = mock(PermissionApplicationService.class);
+        when(permissions.getPermissionContext(1L)).thenReturn(new PermissionContext(
+                1L, 100L, List.of("FINANCE_SPECIALIST"), Set.of("process:instance:view"),
+                "SALARY_RELATED", 4, List.of()));
+        SysRoleMapper roles = mock(SysRoleMapper.class);
+        when(roles.selectEnabledByUserIdAndPermissionCode(1L, "process:instance:view"))
+                .thenReturn(List.of(role("SALARY_RELATED")));
+        var service = new DataScopeApplicationServiceImpl(permissions,
+                mock(EmployeeScopeProjectionService.class), mock(OrganizationScopeProjectionService.class), roles);
+
+        var attendance = service.resolve(new DataScopeResolveRequest(1L, 100L, "ATTENDANCE",
+                "process:instance:view", null, 200L, null, "request-attendance"));
+        var salary = service.resolve(new DataScopeResolveRequest(1L, 100L, "SALARY",
+                "process:instance:view", null, 200L, null, "request-salary"));
+
+        assertThat(attendance.allowed()).isFalse();
+        assertThat(attendance.reasonCode()).isEqualTo("OUT_OF_SCOPE");
+        assertThat(salary.allowed()).isTrue();
+        assertThat(salary.scopeType()).isEqualTo("SALARY_RELATED");
+    }
+
     private EmployeeScopeProjection summary(Long employeeId, Long departmentId) {
         return new EmployeeScopeProjection(employeeId, departmentId, "REGULAR");
     }

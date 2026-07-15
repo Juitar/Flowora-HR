@@ -3,6 +3,8 @@ package com.flowora.hr.modules.process.service.impl;
 import com.flowora.hr.common.exception.BusinessException;
 import com.flowora.hr.modules.auth.model.AuthPrincipal;
 import com.flowora.hr.modules.auth.service.UserIdentityQueryService;
+import com.flowora.hr.modules.permission.dto.DataScopeResolveRequest;
+import com.flowora.hr.modules.permission.service.DataScopeApplicationService;
 import com.flowora.hr.modules.process.definition.ApprovalNodeDefinition;
 import com.flowora.hr.modules.process.definition.ProcessDefinition;
 import com.flowora.hr.modules.process.definition.ProcessDefinitionRegistry;
@@ -23,6 +25,7 @@ import com.flowora.hr.modules.process.model.ProcessErrorCode;
 import com.flowora.hr.modules.process.model.ProcessStatus;
 import com.flowora.hr.modules.process.model.TaskStatus;
 import com.flowora.hr.modules.process.service.ProcessApplicationService;
+import com.flowora.hr.modules.process.service.ProcessQueryService;
 import com.flowora.hr.modules.process.routing.ProcessRoutingService;
 import com.flowora.hr.modules.process.port.ApprovalActorResolver.ResolvedApprovalActor;
 import com.flowora.hr.modules.process.port.ProcessEventPublisher;
@@ -47,11 +50,12 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 @Service
-public class ProcessApplicationServiceImpl implements ProcessApplicationService {
+public class ProcessApplicationServiceImpl implements ProcessApplicationService, ProcessQueryService {
     private final ProcessInstanceMapper instanceMapper;
     private final ProcessTaskMapper taskMapper;
     private final ProcessHistoryMapper historyMapper;
     private final UserIdentityQueryService userIdentityQueryService;
+    private final DataScopeApplicationService dataScopes;
     private final ProcessDefinitionRegistry definitionRegistry;
     private final ProcessRoutingService routingService;
     private final ProcessEventPublisher eventPublisher;
@@ -63,6 +67,7 @@ public class ProcessApplicationServiceImpl implements ProcessApplicationService 
                                          ProcessTaskMapper taskMapper,
                                          ProcessHistoryMapper historyMapper,
                                          UserIdentityQueryService userIdentityQueryService,
+                                         DataScopeApplicationService dataScopes,
                                          ProcessDefinitionRegistry definitionRegistry,
                                          ProcessRoutingService routingService,
                                          ProcessEventPublisher eventPublisher,
@@ -73,6 +78,7 @@ public class ProcessApplicationServiceImpl implements ProcessApplicationService 
         this.taskMapper = taskMapper;
         this.historyMapper = historyMapper;
         this.userIdentityQueryService = userIdentityQueryService;
+        this.dataScopes = dataScopes;
         this.definitionRegistry = definitionRegistry;
         this.routingService = routingService;
         this.eventPublisher = eventPublisher;
@@ -203,7 +209,7 @@ public class ProcessApplicationServiceImpl implements ProcessApplicationService 
     @Override
     @Transactional
     public ProcessDetailVO reject(Long taskId, TaskActionRequest request, AuthPrincipal principal) {
-        if (request.comment() == null || request.comment().isBlank()) {
+        if (sanitizeComment(request.comment()) == null) {
             throw new BusinessException(ProcessErrorCode.OPERATION_FORBIDDEN, "驳回原因不能为空",
                     HttpStatus.BAD_REQUEST);
         }
@@ -239,7 +245,7 @@ public class ProcessApplicationServiceImpl implements ProcessApplicationService 
         }
         long urgeCount = policy.usedTimes() + 1;
         historyMapper.insert(history(instance.getId(), taskId, ProcessAction.URGE.name(), principal,
-                filter(request.comment()), request.requestId(), ProcessStatus.RUNNING.name(),
+                sanitizeComment(request.comment()), request.requestId(), ProcessStatus.RUNNING.name(),
                 ProcessStatus.RUNNING.name()));
         eventPublisher.publishTaskUrged(new ProcessTaskUrgedEvent(
                 request.requestId(), instance.getId(), taskId, instance.getProcessType(),
@@ -257,11 +263,12 @@ public class ProcessApplicationServiceImpl implements ProcessApplicationService 
         }
         ProcessTask task = requireTask(taskId);
         ProcessInstance instance = requireInstance(task.getInstanceId());
+        String comment = sanitizeComment(request.comment());
         if (!principal.userId().equals(task.getAssigneeUserId())) forbidden();
         if (!isActive(task) || !request.version().equals(task.getVersion())) {
             throw conflict(task, principal);
         }
-        if (taskMapper.complete(taskId, taskStatus.name(), request.comment(), request.version()) != 1) {
+        if (taskMapper.complete(taskId, taskStatus.name(), comment, request.version()) != 1) {
             throw conflict(requireTask(taskId), principal);
         }
         ProcessDefinition definition = definitionRegistry.restore(
@@ -275,7 +282,7 @@ public class ProcessApplicationServiceImpl implements ProcessApplicationService 
                 ProcessTask nextTask = task(instance.getId(), next.node(), next.actor(), LocalDateTime.now());
                 taskMapper.insert(nextTask);
                 historyMapper.insert(history(instance.getId(), task.getId(), action.name(), principal,
-                        request.comment(), request.requestId(), ProcessStatus.RUNNING.name(), ProcessStatus.RUNNING.name()));
+                        comment, request.requestId(), ProcessStatus.RUNNING.name(), ProcessStatus.RUNNING.name()));
                 return detail(instance.getId(), principal);
             }
         }
@@ -283,8 +290,8 @@ public class ProcessApplicationServiceImpl implements ProcessApplicationService 
         if (instanceMapper.transition(instance.getId(), ProcessStatus.RUNNING.name(),
                 processStatus.name(), instance.getVersion()) != 1) throw conflict(requireTask(taskId), principal);
         historyMapper.insert(history(instance.getId(), task.getId(), action.name(), principal,
-                request.comment(), request.requestId(), ProcessStatus.RUNNING.name(), processStatus.name()));
-        publishCompletion(instance, processStatus.name(), request.comment(), completedAt);
+                comment, request.requestId(), ProcessStatus.RUNNING.name(), processStatus.name()));
+        publishCompletion(instance, processStatus.name(), comment, completedAt);
         return detail(instance.getId(), principal);
     }
 
@@ -297,6 +304,7 @@ public class ProcessApplicationServiceImpl implements ProcessApplicationService 
             return detail(replay.getInstanceId(), principal);
         }
         ProcessInstance instance = requireInstance(instanceId);
+        String reason = sanitizeComment(request.reason());
         if (!principal.userId().equals(instance.getApplicantUserId())) forbidden();
         if (!ProcessStatus.RUNNING.name().equals(instance.getStatus()) || !request.version().equals(instance.getVersion())) {
             throw new BusinessException(ProcessErrorCode.VERSION_CONFLICT, "流程状态已变化",
@@ -309,10 +317,10 @@ public class ProcessApplicationServiceImpl implements ProcessApplicationService 
             throw new BusinessException(ProcessErrorCode.VERSION_CONFLICT, "流程状态已变化",
                     HttpStatus.CONFLICT, conflict(latest.getStatus(), latest.getVersion(), actions(latest, task, principal)));
         }
-        taskMapper.cancelActive(instanceId, request.reason());
+        taskMapper.cancelActive(instanceId, reason);
         historyMapper.insert(history(instanceId, task == null ? null : task.getId(), ProcessAction.CANCEL.name(),
-                principal, request.reason(), request.requestId(), ProcessStatus.RUNNING.name(), ProcessStatus.CANCELLED.name()));
-        publishCompletion(instance, ProcessStatus.CANCELLED.name(), request.reason(), LocalDateTime.now());
+                principal, reason, request.requestId(), ProcessStatus.RUNNING.name(), ProcessStatus.CANCELLED.name()));
+        publishCompletion(instance, ProcessStatus.CANCELLED.name(), reason, LocalDateTime.now());
         return detail(instanceId, principal);
     }
 
@@ -328,7 +336,8 @@ public class ProcessApplicationServiceImpl implements ProcessApplicationService 
     private ProcessDetailVO assemble(ProcessInstance instance, ProcessTask task, AuthPrincipal principal) {
         List<ProcessHistoryVO> history = historyMapper.selectByInstanceId(instance.getId()).stream()
                 .map(item -> new ProcessHistoryVO(item.getId().toString(), id(item.getTaskId()), item.getAction(),
-                        item.getOperatorName(), item.getComment(), item.getFromStatus(), item.getToStatus(), item.getCreateTime()))
+                        item.getOperatorName(), sanitizeComment(item.getComment()), item.getFromStatus(),
+                        item.getToStatus(), item.getCreateTime()))
                 .toList();
         return new ProcessDetailVO(instance.getId().toString(), instance.getProcessType(), instance.getBusinessKey(),
                 instance.getTitle(), instance.getBusinessSummary(), userName(instance.getApplicantUserId()),
@@ -389,9 +398,29 @@ public class ProcessApplicationServiceImpl implements ProcessApplicationService 
     }
 
     private boolean canView(ProcessInstance instance, ProcessTask task, AuthPrincipal principal) {
-        return principal.userId().equals(instance.getApplicantUserId())
+        if (principal.userId().equals(instance.getApplicantUserId())
                 || (task != null && principal.userId().equals(task.getAssigneeUserId()))
-                || taskMapper.countByInstanceAndAssignee(instance.getId(), principal.userId()) > 0;
+                || taskMapper.countByInstanceAndAssignee(instance.getId(), principal.userId()) > 0) {
+            return true;
+        }
+        if (principal.employeeId() == null || instance.getApplicantEmployeeId() == null) return false;
+        boolean roleCanView = principal.roleCodes().contains("HR_SPECIALIST")
+                || principal.roleCodes().contains("DEPARTMENT_MANAGER")
+                || (principal.roleCodes().contains("FINANCE_SPECIALIST")
+                    && "SALARY".equals(instance.getBusinessModule()))
+                || (principal.roleCodes().contains("CEO") && hasCeoNode(instance));
+        if (!roleCanView) return false;
+        return dataScopes.resolve(new DataScopeResolveRequest(
+                principal.userId(), principal.employeeId(), instance.getBusinessModule(),
+                "process:instance:view", null, instance.getApplicantEmployeeId(),
+                LocalDateTime.now(), "process-detail:" + instance.getId() + ":" + principal.userId()
+        )).allowed();
+    }
+
+    private boolean hasCeoNode(ProcessInstance instance) {
+        if (instance.getRouteNodeKeys() == null) return false;
+        return java.util.Arrays.stream(instance.getRouteNodeKeys().split(","))
+                .map(String::trim).anyMatch(key -> key.contains("CEO"));
     }
 
     private ProcessHistory history(Long instanceId, Long taskId, String action, AuthPrincipal principal,
@@ -403,7 +432,7 @@ public class ProcessApplicationServiceImpl implements ProcessApplicationService 
         history.setOperatorUserId(principal.userId());
         history.setOperatorEmployeeId(principal.employeeId());
         history.setOperatorName(principal.realName());
-        history.setComment(comment);
+        history.setComment(sanitizeComment(comment));
         history.setRequestId(requestId);
         history.setFromStatus(from);
         history.setToStatus(to);
@@ -517,5 +546,32 @@ public class ProcessApplicationServiceImpl implements ProcessApplicationService 
 
     private String filter(String value) {
         return value == null || value.isBlank() ? null : value.trim();
+    }
+
+    private String sanitizeComment(String value) {
+        String normalized = filter(value);
+        if (normalized == null) return null;
+        StringBuilder safe = new StringBuilder(normalized.length());
+        boolean insideTag = false;
+        for (int offset = 0; offset < normalized.length();) {
+            int codePoint = normalized.codePointAt(offset);
+            offset += Character.charCount(codePoint);
+            if (codePoint == '<') {
+                insideTag = true;
+                continue;
+            }
+            if (insideTag) {
+                if (codePoint == '>') insideTag = false;
+                continue;
+            }
+            int type = Character.getType(codePoint);
+            if (Character.isISOControl(codePoint) || type == Character.FORMAT) {
+                safe.append(' ');
+            } else {
+                safe.appendCodePoint(codePoint);
+            }
+        }
+        String result = safe.toString().trim().replaceAll("[\\p{Zs}\\t\\r\\n]+", " ");
+        return result.isBlank() ? null : result;
     }
 }

@@ -51,9 +51,10 @@ public class DataScopeApplicationServiceImpl implements DataScopeApplicationServ
         LocalDateTime at = request.effectiveTime() == null ? LocalDateTime.now() : request.effectiveTime();
         String effectiveScope = effectiveScope(request.userId(), request.permissionCode());
         return switch (effectiveScope) {
-            case "ALL_PLATFORM", "ALL_EMPLOYEE", "SALARY_RELATED" ->
+            case "ALL_PLATFORM", "ALL_EMPLOYEE" ->
                     new DataScopeContext(true, "ALL", Set.of(), Set.of(),
                             permission.permissionVersion(), null);
+            case "SALARY_RELATED" -> salaryScope(request, permission);
             case "DEPT_AND_CHILD", "DEPT_ONLY" -> departmentScope(
                     request, permission, effectiveScope, at);
             case "SELF" -> selfScope(request, permission);
@@ -92,6 +93,12 @@ public class DataScopeApplicationServiceImpl implements DataScopeApplicationServ
                 || request.targetEmployeeId().equals(request.employeeId());
         if (request.targetDepartmentId() != null) allowed = false;
         return new DataScopeContext(allowed, "SELF", Set.of(), Set.of(),
+                permission.permissionVersion(), allowed ? null : "OUT_OF_SCOPE");
+    }
+
+    private DataScopeContext salaryScope(DataScopeResolveRequest request, PermissionContext permission) {
+        boolean allowed = "SALARY".equalsIgnoreCase(request.moduleCode());
+        return new DataScopeContext(allowed, allowed ? "SALARY_RELATED" : "NONE", Set.of(), Set.of(),
                 permission.permissionVersion(), allowed ? null : "OUT_OF_SCOPE");
     }
 
