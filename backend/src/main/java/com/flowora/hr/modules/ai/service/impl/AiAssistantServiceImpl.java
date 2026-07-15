@@ -56,16 +56,17 @@ public class AiAssistantServiceImpl implements AiAssistantService {
 
     @Override
     public AiSession createSession(String requestId, String title, String route) {
+        String normalizedTitle = title == null || title.isBlank() ? "新会话" : title.trim();
         AiSession old = sessions.selectOne(new LambdaQueryWrapper<AiSession>()
                 .eq(AiSession::getUserId, users.currentUser().userId())
                 .eq(AiSession::getLastPageRoute, route)
-                .eq(AiSession::getTitle, title)
+                .eq(AiSession::getTitle, normalizedTitle)
                 .eq(AiSession::getStatus, "ACTIVE")
                 .last("LIMIT 1"));
         if (old != null) return old;
         AiSession session = new AiSession();
         session.setUserId(users.currentUser().userId());
-        session.setTitle(title == null || title.isBlank() ? "新会话" : title);
+        session.setTitle(normalizedTitle);
         session.setLastPageRoute(route);
         session.setStatus("ACTIVE");
         session.setLastMessageTime(LocalDateTime.now());

@@ -13,8 +13,12 @@ import com.flowora.hr.modules.ai.mapper.AiSessionMapper;
 import com.flowora.hr.modules.ai.service.LlmGateway;
 import com.flowora.hr.modules.ai.service.impl.AiAssistantServiceImpl;
 import com.flowora.hr.modules.system.service.AuditService;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.apache.ibatis.builder.MapperBuilderAssistant;
 
 import java.time.LocalDateTime;
 import java.util.Map;
@@ -39,6 +43,9 @@ class AiAssistantServiceImplTests {
 
     @BeforeEach
     void setUp() {
+        if (TableInfoHelper.getTableInfo(AiSession.class) == null) {
+            TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""), AiSession.class);
+        }
         when(users.currentUser()).thenReturn(new CurrentUser(10L, 100L, "employee-10", Set.of()));
         service = new AiAssistantServiceImpl(users, sessions, messages, drafts, feedbacks, gateway, audit);
     }
@@ -49,6 +56,22 @@ class AiAssistantServiceImplTests {
         when(sessions.selectById(1L)).thenReturn(foreign);
 
         assertThrows(BusinessException.class, () -> service.messages(1L));
+    }
+
+    @Test
+    void reusesTheDefaultTitledSessionWhenTheClientOmitsTheTitle() {
+        AiSession existing = session(1L, 10L);
+        existing.setTitle("新会话");
+        when(sessions.selectOne(any())).thenAnswer(invocation -> {
+            LambdaQueryWrapper<AiSession> query = invocation.getArgument(0);
+            query.getSqlSegment();
+            return query.getParamNameValuePairs().containsValue("新会话") ? existing : null;
+        });
+
+        AiSession result = service.createSession("request-1", null, "/dashboard");
+
+        assertSame(existing, result);
+        verify(sessions, never()).insert(any(AiSession.class));
     }
 
     @Test
