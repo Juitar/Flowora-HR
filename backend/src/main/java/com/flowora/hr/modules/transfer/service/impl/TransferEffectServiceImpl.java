@@ -77,8 +77,9 @@ public class TransferEffectServiceImpl implements TransferEffectService {
                 f.getBankAccount() == null ? null : crypto.decrypt(f.getBankAccount()), f.getBankName(),
                 String.valueOf(id), p.getProcessNo(), request + "-employee"));
         recordStep(id, "EMPLOYEE_CREATE", request + "-employee", created);
-        var account = accounts.create(created.id(), created.employeeNo(), f.getPhone(), f.getEmail(),
-                actual.atStartOfDay(), request + "-account");
+        var account = accounts.create(new AccountLifecycleGateway.AccountCreateCommand(
+                created.id(), created.employeeNo(), f.getPhone(), f.getEmail(), actual.atStartOfDay(),
+                request + "-account"));
         if (!account.processed()) throw unavailable("账号创建失败");
         employeeService.syncAccount(new EmployeeAccountSyncCommand(created.id(), account.userId(),
                 account.accountStatus(), request + "-account-sync"));
@@ -229,10 +230,11 @@ public class TransferEffectServiceImpl implements TransferEffectService {
                 LifecycleChangeType.LEAVE, null, null, null, null, f.getResignDate().atStartOfDay(),
                 String.valueOf(p.getId()), e.relationVersion(), null, null, request + "-leave"));
         recordStep(p.getId(), "EMPLOYEE_LEAVE", request + "-leave", changed);
-        attendance.removeEmployee(e.employeeId(), request + "-attendance");
+        attendance.removeEmployee(e.employeeId(), f.getResignDate(), request + "-attendance");
         recordStep(p.getId(), "ATTENDANCE_REMOVE", request + "-attendance", Map.of("processed", true));
-        var account = accounts.disable(e.employeeId(), e.employeeNo(), "RESIGNATION",
-                f.getResignDate().atStartOfDay(), request + "-account");
+        var account = accounts.disable(new AccountLifecycleGateway.AccountDisableCommand(
+                e.employeeId(), e.employeeNo(), "RESIGNATION", f.getResignDate().atStartOfDay(),
+                request + "-account"));
         if (!account.processed()) throw unavailable("账号禁用失败");
         employeeService.syncAccount(new EmployeeAccountSyncCommand(e.employeeId(), account.userId(),
                 account.accountStatus(), request + "-account-sync"));

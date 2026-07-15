@@ -44,13 +44,13 @@ public class TransferExportWorker {
                 var result = applicationService.getObject().page(new TransferListQuery(
                         original.type(), original.status(), page, PAGE_SIZE,
                         original.sortField(), original.sortOrder()));
-                records.addAll(result.records());
-                total = result.total();
+                records.addAll(result.getRecords());
+                total = result.getTotal();
                 page++;
             } while (records.size() < total && !records.isEmpty());
 
             byte[] content = exportWriter.write(records);
-            Long attachmentId = attachments.storeExport(task.getFileName(), content, task.getRequestId());
+Long attachmentId = attachments.storeExport(task.getFileName(), content, task.getId(), task.getOperatorId(), task.getRequestId());
             task.setTotalCount(records.size());
             task.setAttachmentId(attachmentId);
             task.setStatus("SUCCESS");

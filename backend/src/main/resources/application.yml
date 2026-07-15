@@ -5,6 +5,8 @@ spring:
     import: "optional:file:.env[.properties]"
   profiles:
     default: dev
+  cache:
+    type: redis
   datasource:
     url: ${DB_URL}
     username: ${DB_USERNAME}
@@ -65,9 +67,6 @@ employee:
     fixed-delay-ms: ${EMPLOYEE_OUTBOX_FIXED_DELAY_MS:5000}
 
 transfer:
-  integrations:
-    mock-enabled: ${TRANSFER_MOCK_ENABLED:false}
-    mock-approval-result: ${TRANSFER_MOCK_APPROVAL_RESULT:NONE}
   jobs:
     enabled: ${TRANSFER_JOBS_ENABLED:true}
     daily-cron: ${TRANSFER_DAILY_CRON:0 10 0 * * *}

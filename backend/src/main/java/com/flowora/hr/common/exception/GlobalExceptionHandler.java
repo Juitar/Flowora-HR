@@ -61,8 +61,8 @@ public class GlobalExceptionHandler {
         return Result.fail(1_00_401, "请先登录");
     }
 
-    @ExceptionHandler({MethodArgumentNotValidException.class, HandlerMethodValidationException.class,
-            BindException.class, ConstraintViolationException.class, HttpMessageNotReadableException.class})
+    @ExceptionHandler({HandlerMethodValidationException.class, BindException.class,
+            HttpMessageNotReadableException.class})
     @ResponseStatus(HttpStatus.BAD_REQUEST)
     public Result<Void> handleInvalidRequest(Exception exception) {
         return Result.fail(2_00_400, "请求参数不合法");

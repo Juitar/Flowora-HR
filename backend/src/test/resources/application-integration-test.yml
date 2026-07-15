@@ -1,17 +1,10 @@
 spring:
   main:
     allow-circular-references: true
-  datasource:
-    url: ${IT_DB_URL}
-    username: ${IT_DB_USERNAME}
-    password: ${IT_DB_PASSWORD}
+  cache:
+    type: none
   flyway:
     enabled: true
-  data:
-    redis:
-      host: ${IT_REDIS_HOST:localhost}
-      port: ${IT_REDIS_PORT:6379}
-      password: ${IT_REDIS_PASSWORD:}
 
 organization:
   outbox:
@@ -26,5 +19,3 @@ transfer:
     enabled: false
   outbox:
     publisher-enabled: false
-  integrations:
-    mock-enabled: true

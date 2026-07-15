@@ -8,10 +8,10 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
  @Bean @ConditionalOnMissingBean(EmployeeExternalGateway.class) EmployeeExternalGateway unavailableExternal() {
   return new EmployeeExternalGateway() {
    public void updateAccountPhone(Long a,String b,String c){throw unavailable();}
-   public Long storeImportSource(String a,byte[] b){throw unavailable();}
-   public Long storeResult(String a,byte[] b){throw unavailable();}
+   public Long storeImportSource(String a,byte[] b,Long c,Long d,String e){throw unavailable();}
+   public Long storeResult(String a,byte[] b,Long c,Long d,String e,String f){throw unavailable();}
    public void audit(String a,Long b,String c){throw unavailable();}
-   public void publishEvent(String a,String b){throw unavailable();}
+   public void publishEvent(String a,String b,String c){throw unavailable();}
   };
  }
  private static BusinessException unavailable(){return new BusinessException(EmployeeErrorCode.INTEGRATION_UNAVAILABLE,"员工档案依赖的外部能力尚未接入");}
