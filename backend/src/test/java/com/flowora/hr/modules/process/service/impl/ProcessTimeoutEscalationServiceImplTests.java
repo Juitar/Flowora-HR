@@ -40,7 +40,7 @@ class ProcessTimeoutEscalationServiceImplTests {
         ProcessInstance instance = instance(ProcessStatus.RUNNING.name());
         when(taskMapper.selectById(2000L)).thenReturn(task);
         when(instanceMapper.selectById(1000L)).thenReturn(instance);
-        when(taskMapper.escalate(2000L, 0, escalatedAt)).thenReturn(1);
+        when(taskMapper.escalateIfInstanceRunning(2000L, 0, escalatedAt)).thenReturn(1);
 
         boolean changed = service().escalateDueTask(2000L, escalatedAt);
 
@@ -72,18 +72,18 @@ class ProcessTimeoutEscalationServiceImplTests {
 
         assertThat(service().escalateDueTask(2000L, scannedAt)).isFalse();
 
-        verify(taskMapper, never()).escalate(any(), any(Integer.class), any());
+        verify(taskMapper, never()).escalateIfInstanceRunning(any(), any(Integer.class), any());
         verify(historyMapper, never()).insert(any(ProcessHistory.class));
         verify(eventPublisher, never()).publishTaskEscalated(any());
     }
 
     @Test
-    void onlyAtomicWinnerWritesHistoryAndOutbox() {
+    void writesNoSideEffectsWhenConcurrentCancellationDefeatsAtomicEscalation() {
         LocalDateTime scannedAt = LocalDateTime.of(2026, 7, 15, 14, 30);
         when(taskMapper.selectById(2000L))
                 .thenReturn(task(TaskStatus.PENDING.name(), scannedAt.minusMinutes(1)));
         when(instanceMapper.selectById(1000L)).thenReturn(instance(ProcessStatus.RUNNING.name()));
-        when(taskMapper.escalate(2000L, 0, scannedAt)).thenReturn(0);
+        when(taskMapper.escalateIfInstanceRunning(2000L, 0, scannedAt)).thenReturn(0);
 
         assertThat(service().escalateDueTask(2000L, scannedAt)).isFalse();
 
@@ -113,7 +113,7 @@ class ProcessTimeoutEscalationServiceImplTests {
 
         assertThat(service().escalateDueTask(2000L, scannedAt)).isFalse();
 
-        verify(taskMapper, never()).escalate(any(), any(Integer.class), any());
+        verify(taskMapper, never()).escalateIfInstanceRunning(any(), any(Integer.class), any());
         verify(historyMapper, never()).insert(any(ProcessHistory.class));
         verify(eventPublisher, never()).publishTaskEscalated(any());
     }

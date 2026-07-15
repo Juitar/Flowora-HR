@@ -93,9 +93,20 @@ public interface ProcessTaskMapper extends BaseMapper<ProcessTask> {
     int complete(@Param("id") Long id, @Param("toStatus") String toStatus,
                  @Param("comment") String comment, @Param("version") int version);
 
-    @Update("UPDATE process_task SET status='ESCALATED', version=version+1, update_time=#{escalatedAt} WHERE id=#{id} AND status='PENDING' AND version=#{version} AND due_time IS NOT NULL AND due_time<=#{escalatedAt}")
-    int escalate(@Param("id") Long id, @Param("version") int version,
-                 @Param("escalatedAt") java.time.LocalDateTime escalatedAt);
+    @Update("""
+            UPDATE process_task t
+            JOIN process_instance i ON i.id=t.instance_id
+                                   AND i.status='RUNNING'
+                                   AND i.is_deleted=0
+            SET t.status='ESCALATED', t.version=t.version+1, t.update_time=#{escalatedAt}
+            WHERE t.id=#{id}
+              AND t.status='PENDING'
+              AND t.version=#{version}
+              AND t.due_time IS NOT NULL
+              AND t.due_time<=#{escalatedAt}
+            """)
+    int escalateIfInstanceRunning(@Param("id") Long id, @Param("version") int version,
+                                  @Param("escalatedAt") java.time.LocalDateTime escalatedAt);
 
     @Update("UPDATE process_task SET status='CANCELLED', version=version+1, handled_at=NOW(), comment=#{comment}, update_time=NOW() WHERE instance_id=#{instanceId} AND status IN ('PENDING','ESCALATED')")
     int cancelActive(@Param("instanceId") Long instanceId, @Param("comment") String comment);
