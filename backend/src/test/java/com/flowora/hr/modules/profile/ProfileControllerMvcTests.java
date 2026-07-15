@@ -1,0 +1,69 @@
+package com.flowora.hr.modules.profile;
+
+import com.flowora.hr.common.config.SecurityConfig;
+import com.flowora.hr.common.exception.BusinessException;
+import com.flowora.hr.common.exception.ErrorCodes;
+import com.flowora.hr.modules.profile.controller.ProfileController;
+import com.flowora.hr.modules.profile.service.ProfileService;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
+import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+
+import java.util.Map;
+
+import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@WebMvcTest(ProfileController.class)
+@Import(SecurityConfig.class)
+class ProfileControllerMvcTests {
+    @Autowired
+    private MockMvc mvc;
+
+    @MockitoBean
+    private ProfileService profiles;
+
+    @Test
+    void rejectsAnonymousProfileRequest() throws Exception {
+        mvc.perform(get("/api/profile/me"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @WithMockUser(username = "employee-10")
+    void returnsCurrentUsersProfileWithoutAcceptingAnEmployeeIdentifier() throws Exception {
+        when(profiles.profile()).thenReturn(Map.of("employeeId", 100L));
+
+        mvc.perform(get("/api/profile/me").param("employeeId", "200"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(0))
+                .andExpect(jsonPath("$.data.employeeId").value(100));
+
+        verify(profiles).profile();
+    }
+
+    @Test
+    @WithMockUser(username = "employee-10")
+    void returnsBusinessErrorForLockedProfileFields() throws Exception {
+        doThrow(new BusinessException(ErrorCodes.FORBIDDEN, "包含不可修改字段"))
+                .when(profiles).updateEditable(anyMap(), isNull());
+
+        mvc.perform(put("/api/profile/me/editable-info")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"departmentId\":2}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(ErrorCodes.FORBIDDEN));
+    }
+}
