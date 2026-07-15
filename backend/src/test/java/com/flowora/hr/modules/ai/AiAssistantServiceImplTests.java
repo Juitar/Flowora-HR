@@ -13,13 +13,19 @@ import com.flowora.hr.modules.ai.mapper.AiSessionMapper;
 import com.flowora.hr.modules.ai.service.LlmGateway;
 import com.flowora.hr.modules.ai.service.impl.AiAssistantServiceImpl;
 import com.flowora.hr.modules.system.service.AuditService;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.apache.ibatis.builder.MapperBuilderAssistant;
 
 import java.time.LocalDateTime;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
@@ -37,6 +43,9 @@ class AiAssistantServiceImplTests {
 
     @BeforeEach
     void setUp() {
+        if (TableInfoHelper.getTableInfo(AiSession.class) == null) {
+            TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""), AiSession.class);
+        }
         when(users.currentUser()).thenReturn(new CurrentUser(10L, 100L, "employee-10", Set.of()));
         service = new AiAssistantServiceImpl(users, sessions, messages, drafts, feedbacks, gateway, audit);
     }
@@ -47,6 +56,22 @@ class AiAssistantServiceImplTests {
         when(sessions.selectById(1L)).thenReturn(foreign);
 
         assertThrows(BusinessException.class, () -> service.messages(1L));
+    }
+
+    @Test
+    void reusesTheDefaultTitledSessionWhenTheClientOmitsTheTitle() {
+        AiSession existing = session(1L, 10L);
+        existing.setTitle("新会话");
+        when(sessions.selectOne(any())).thenAnswer(invocation -> {
+            LambdaQueryWrapper<AiSession> query = invocation.getArgument(0);
+            query.getSqlSegment();
+            return query.getParamNameValuePairs().containsValue("新会话") ? existing : null;
+        });
+
+        AiSession result = service.createSession("request-1", null, "/dashboard");
+
+        assertSame(existing, result);
+        verify(sessions, never()).insert(any(AiSession.class));
     }
 
     @Test
@@ -131,6 +156,59 @@ class AiAssistantServiceImplTests {
 
         verify(messages, timeout(TimeUnit.SECONDS.toMillis(1))).updateById((AiMessage) argThat((AiMessage message) ->
                 "SUCCESS".equals(message.getStatus()) && "已处理".equals(message.getContentSummary())));
+    }
+
+    @Test
+    void waitsForAnAsynchronousGatewayCompletionBeforeFinalizingTheMessage() {
+        AiSession active = session(1L, 10L);
+        when(sessions.selectById(1L)).thenReturn(active);
+        when(messages.selectOne(any())).thenReturn(null);
+        doAnswer(invocation -> {
+            AiMessage value = invocation.getArgument(0);
+            value.setId("USER".equals(value.getRole()) ? 11L : 12L);
+            return 1;
+        }).when(messages).insert(any(AiMessage.class));
+        AtomicReference<Consumer<String>> onDelta = new AtomicReference<>();
+        AtomicReference<Runnable> onComplete = new AtomicReference<>();
+        doAnswer(invocation -> {
+            onDelta.set(invocation.getArgument(2));
+            onComplete.set(invocation.getArgument(4));
+            return null;
+        }).when(gateway).stream(any(), any(), any(), any(), any());
+
+        service.stream(1L, "request-1", "client-async", "请总结待办", "/dashboard");
+
+        verify(gateway, timeout(TimeUnit.SECONDS.toMillis(1))).stream(any(), any(), any(), any(), any());
+        verify(messages, never()).updateById(any(AiMessage.class));
+        onDelta.get().accept("异步内容");
+        verify(messages, never()).updateById(any(AiMessage.class));
+        onComplete.get().run();
+        verify(messages).updateById((AiMessage) argThat((AiMessage message) ->
+                "SUCCESS".equals(message.getStatus()) && "异步内容".equals(message.getContentSummary())));
+    }
+
+    @Test
+    void marksTheMessageFailedWhenTheAsynchronousGatewayFails() {
+        AiSession active = session(1L, 10L);
+        when(sessions.selectById(1L)).thenReturn(active);
+        when(messages.selectOne(any())).thenReturn(null);
+        doAnswer(invocation -> {
+            AiMessage value = invocation.getArgument(0);
+            value.setId("USER".equals(value.getRole()) ? 11L : 12L);
+            return 1;
+        }).when(messages).insert(any(AiMessage.class));
+        AtomicReference<Consumer<Throwable>> onError = new AtomicReference<>();
+        doAnswer(invocation -> {
+            onError.set(invocation.getArgument(3));
+            return null;
+        }).when(gateway).stream(any(), any(), any(), any(), any());
+
+        service.stream(1L, "request-1", "client-error", "请总结待办", "/dashboard");
+
+        verify(gateway, timeout(TimeUnit.SECONDS.toMillis(1))).stream(any(), any(), any(), any(), any());
+        onError.get().accept(new IllegalStateException("模型超时"));
+        verify(messages).updateById((AiMessage) argThat((AiMessage message) ->
+                "FAILED".equals(message.getStatus()) && "AI_GATEWAY_ERROR".equals(message.getErrorCode())));
     }
 
     private AiSession session(Long id, Long userId) {

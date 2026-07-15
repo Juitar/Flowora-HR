@@ -12,9 +12,6 @@ class SpringAiGatewayConfiguration {
     LlmGateway springAiLlmGateway(ChatClient.Builder builder) {
         ChatClient client = builder.build();
         return (requestId, prompt, onDelta, onError, onComplete) -> client.prompt(prompt).stream().content()
-                .doOnNext(onDelta)
-                .doOnError(onError)
-                .doOnComplete(onComplete)
-                .subscribe();
+                .subscribe(onDelta, onError, onComplete);
     }
 }
