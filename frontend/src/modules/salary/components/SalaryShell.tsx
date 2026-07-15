@@ -15,7 +15,8 @@ export function SalaryShell({ title, description, extra, children }: { title: st
   return <main className="salary-page">
     <section className="salary-hero" aria-labelledby="salary-title">
       <div className="salary-hero-copy"><span>PAYROLL WORKSPACE</span><h1 id="salary-title">{title}</h1><p>{description}</p><nav aria-label="薪资管理二级页面">{links.map((item) => <Button key={item.to} type={location.pathname === item.to ? 'primary' : 'text'} icon={item.icon}><Link to={item.to}>{item.label}</Link></Button>)}</nav></div>
-      <div className="salary-hero-actions">{extra}<HeroArtwork aria-hidden="true" /></div>
+      {extra && <div className="salary-hero-extra">{extra}</div>}
+      <div className="salary-hero-art" aria-hidden="true"><HeroArtwork /></div>
     </section>
     {children}
   </main>

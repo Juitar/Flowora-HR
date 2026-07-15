@@ -68,3 +68,23 @@
   .salary-form-grid { grid-template-columns: 1fr; }
 }
 @media (prefers-reduced-motion:reduce) { .salary-page *, .salary-page *::before, .salary-page *::after { transition-duration:.01ms !important; animation-duration:.01ms !important; } }
+
+/* Keep the original landscape artwork, but anchor the actual SVG at the hero's lower-right corner. */
+.salary-hero { display: block; }
+.salary-hero-copy { position: relative; z-index: 2; max-width: min(760px, 64%); }
+.salary-hero-extra { position: absolute; z-index: 3; top: 24px; right: 28px; display: flex; justify-content: flex-end; }
+.salary-hero-art { position: absolute; z-index: 1; right: 22px; bottom: 18px; width: min(38%, 520px); opacity: .76; pointer-events: none; }
+.salary-hero-art > svg { display: block; width: 100%; height: auto; transform: translateY(39%); }
+
+@media (max-width: 1200px) {
+  .salary-hero { display: block; }
+  .salary-hero-copy { max-width: min(720px, 66%); }
+  .salary-hero-art { right: 18px; bottom: 16px; width: min(37%, 410px); }
+}
+
+@media (max-width: 760px) {
+  .salary-hero { display: block; min-height: 306px; }
+  .salary-hero-copy { max-width: none; }
+  .salary-hero-extra { top: 18px; right: 18px; }
+  .salary-hero-art { right: 10px; bottom: 12px; width: 240px; opacity: .48; }
+}

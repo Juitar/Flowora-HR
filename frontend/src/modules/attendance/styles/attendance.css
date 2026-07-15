@@ -106,3 +106,23 @@
 @media (prefers-reduced-motion: reduce) {
   .attendance-page *, .attendance-page *::before, .attendance-page *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; }
 }
+
+/* The landscape SVG has a tight viewBox; anchor the artwork itself to the hero's lower-right corner. */
+.attendance-hero { display: block; }
+.attendance-hero-copy { position: relative; z-index: 2; max-width: min(760px, 64%); }
+.attendance-hero-extra { position: absolute; z-index: 3; top: 24px; right: 28px; display: flex; justify-content: flex-end; }
+.attendance-hero-art { position: absolute; z-index: 1; right: 22px; bottom: 18px; width: min(38%, 520px); opacity: .8; pointer-events: none; }
+.attendance-hero-art > svg { display: block; width: 100%; height: auto; transform: translateY(39%); }
+
+@media (max-width: 1200px) {
+  .attendance-hero { display: block; }
+  .attendance-hero-copy { max-width: min(720px, 66%); }
+  .attendance-hero-art { right: 18px; bottom: 16px; width: min(37%, 410px); }
+}
+
+@media (max-width: 760px) {
+  .attendance-hero { display: block; min-height: 306px; }
+  .attendance-hero-copy { max-width: none; }
+  .attendance-hero-extra { top: 18px; right: 18px; }
+  .attendance-hero-art { right: 10px; bottom: 12px; width: 240px; opacity: .48; }
+}

@@ -34,7 +34,8 @@ export function AttendanceShell({ title, description, extra, children }: {
             })}
           </nav>
         </div>
-        <div className="attendance-hero-actions">{extra}<HeroArtwork aria-hidden="true" /></div>
+        {extra && <div className="attendance-hero-extra">{extra}</div>}
+        <div className="attendance-hero-art" aria-hidden="true"><HeroArtwork /></div>
       </section>
       {children}
     </main>
