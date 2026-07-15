@@ -12,9 +12,14 @@ public class ProcessInstance {
     @TableId(type = IdType.ASSIGN_ID)
     private Long id;
     private String processType;
+    private String businessModule;
+    private Long businessId;
+    private String businessCode;
     private String businessKey;
     private String title;
     private String businessSummary;
+    private String callbackKey;
+    private Integer submitRound;
     private Long applicantUserId;
     private Long applicantEmployeeId;
     private String status;
