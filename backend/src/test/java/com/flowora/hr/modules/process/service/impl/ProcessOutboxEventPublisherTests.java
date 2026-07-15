@@ -3,9 +3,12 @@ package com.flowora.hr.modules.process.service.impl;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.flowora.hr.modules.process.entity.ProcessOutboxEvent;
+import com.flowora.hr.modules.process.entity.ProcessCallbackEvent;
+import com.flowora.hr.modules.process.event.ProcessCallbackCompletedEvent;
 import com.flowora.hr.modules.process.event.ProcessTaskEscalatedEvent;
 import com.flowora.hr.modules.process.event.ProcessTaskUrgedEvent;
 import com.flowora.hr.modules.process.mapper.ProcessOutboxEventMapper;
+import com.flowora.hr.modules.process.mapper.ProcessCallbackEventMapper;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
@@ -19,8 +22,9 @@ class ProcessOutboxEventPublisherTests {
     @Test
     void persistsSelfContainedPendingUrgeEvent() {
         ProcessOutboxEventMapper mapper = mock(ProcessOutboxEventMapper.class);
+        ProcessCallbackEventMapper callbacks = mock(ProcessCallbackEventMapper.class);
         ProcessOutboxEventPublisher publisher = new ProcessOutboxEventPublisher(
-                mapper, new ObjectMapper().findAndRegisterModules()
+                mapper, callbacks, new ObjectMapper().findAndRegisterModules()
                         .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS));
         LocalDateTime urgedAt = LocalDateTime.of(2026, 7, 15, 11, 30);
 
@@ -43,8 +47,9 @@ class ProcessOutboxEventPublisherTests {
     @Test
     void persistsSelfContainedPendingEscalationEvent() {
         ProcessOutboxEventMapper mapper = mock(ProcessOutboxEventMapper.class);
+        ProcessCallbackEventMapper callbacks = mock(ProcessCallbackEventMapper.class);
         ProcessOutboxEventPublisher publisher = new ProcessOutboxEventPublisher(
-                mapper, new ObjectMapper().findAndRegisterModules()
+                mapper, callbacks, new ObjectMapper().findAndRegisterModules()
                         .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS));
         LocalDateTime dueTime = LocalDateTime.of(2026, 7, 15, 14, 0);
         LocalDateTime escalatedAt = LocalDateTime.of(2026, 7, 15, 14, 30);
@@ -65,6 +70,28 @@ class ProcessOutboxEventPublisherTests {
                 .contains("\"instanceId\":1000", "\"assigneeUserId\":20",
                         "\"dueTime\":\"2026-07-15T14:00:00\"",
                         "\"escalatedAt\":\"2026-07-15T14:30:00\"")
+                .doesNotContain("businessSummary");
+    }
+
+    @Test
+    void persistsCompletionEnvelopeWithStablePayloadHash() {
+        ProcessOutboxEventMapper outbox = mock(ProcessOutboxEventMapper.class);
+        ProcessCallbackEventMapper callbacks = mock(ProcessCallbackEventMapper.class);
+        ProcessOutboxEventPublisher publisher = new ProcessOutboxEventPublisher(
+                outbox, callbacks, new ObjectMapper().findAndRegisterModules()
+                        .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS));
+
+        publisher.publishCompletion(new ProcessCallbackCompletedEvent(
+                "approval-01", 1, "approval-center", 1000L, "SALARY_BATCH_APPROVAL",
+                "SALARY", 2000L, "SAL2026070001", "APPROVED", "salaryBatchCallback",
+                LocalDateTime.of(2026, 7, 16, 1, 0)));
+
+        ArgumentCaptor<ProcessCallbackEvent> callback = ArgumentCaptor.forClass(ProcessCallbackEvent.class);
+        verify(callbacks).insert(callback.capture());
+        assertThat(callback.getValue().getDeliveryStatus()).isEqualTo("PENDING");
+        assertThat(callback.getValue().getPayloadHash()).hasSize(64);
+        assertThat(callback.getValue().getPayloadJson())
+                .contains("\"eventId\":\"approval-01\"", "\"businessModule\":\"SALARY\"")
                 .doesNotContain("businessSummary");
     }
 }
