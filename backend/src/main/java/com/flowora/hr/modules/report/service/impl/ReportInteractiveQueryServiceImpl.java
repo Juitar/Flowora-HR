@@ -44,9 +44,20 @@ public class ReportInteractiveQueryServiceImpl implements ReportInteractiveQuery
         int from = Math.toIntExact(Math.min(payload.rows().size(), (page - 1) * size));
         int to = Math.toIntExact(Math.min(payload.rows().size(), from + size));
         List<List<?>> records = new ArrayList<>();
-        for (List<?> row : payload.rows().subList(from, to)) records.add(row);
+        for (List<?> row : payload.rows().subList(from, to)) records.add(safeIdentifiers(payload.headers(), row));
         ReportTableData data = new ReportTableData(payload.headers(),
                 new PageResult<>(payload.rows().size(), page, size, records));
         return new ReportQualityResponse<>(data, "VALID", now, 0, false, null);
+    }
+
+    private List<?> safeIdentifiers(List<String> headers, List<?> row) {
+        List<Object> values = new ArrayList<>(row);
+        for (int index = 0; index < Math.min(headers.size(), values.size()); index++) {
+            Object value = values.get(index);
+            if (headers.get(index).toUpperCase().endsWith("ID") && value instanceof Long identifier) {
+                values.set(index, identifier.toString());
+            }
+        }
+        return values;
     }
 }

@@ -1,6 +1,8 @@
 package com.flowora.hr.modules.attendance.dto;
 
 import jakarta.validation.Valid;
+import com.fasterxml.jackson.databind.annotation.JsonSerialize;
+import com.fasterxml.jackson.databind.ser.std.ToStringSerializer;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -31,7 +33,7 @@ public class AttendanceGroupCommand {
     @Data
     public static class Scope {
         @NotBlank private String scopeType;
-        @NotNull private Long scopeId;
+        @NotNull @JsonSerialize(using = ToStringSerializer.class) private Long scopeId;
         @NotNull private LocalDate effectiveStartDate;
         private LocalDate effectiveEndDate;
     }
