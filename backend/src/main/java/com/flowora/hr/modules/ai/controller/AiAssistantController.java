@@ -1,0 +1,20 @@
+package com.flowora.hr.modules.ai.controller;
+import com.flowora.hr.common.result.Result; import com.flowora.hr.modules.ai.service.AiAssistantService; import com.flowora.hr.modules.ai.tool.ToolRegistry; import lombok.RequiredArgsConstructor; import org.springframework.http.MediaType; import org.springframework.web.bind.annotation.*; import org.springframework.web.servlet.mvc.method.annotation.SseEmitter; import java.util.*; import static com.flowora.hr.modules.ai.controller.AiApiModels.*;
+@RestController @RequestMapping("/api/v1/ai") @RequiredArgsConstructor public class AiAssistantController { private final AiAssistantService ai; private final ToolRegistry tools;
+ @GetMapping("/capabilities") public Result<Map<String,Object>> capabilities(@RequestParam(required=false)String route){return Result.success(Map.of("route",Objects.toString(route,""),"tools",tools.codes(),"availableActions",List.of("ASK","CREATE_DRAFT")));}
+ @PostMapping("/sessions") public Result<SessionView> create(@RequestHeader("X-Request-Id")String requestId,@RequestBody CreateSessionRequest body){return Result.success(session(ai.createSession(requestId,body.title(),body.route())));}
+ @GetMapping("/sessions") public Result<List<SessionView>> sessions(){return Result.success(ai.sessions().stream().map(AiApiModels::session).toList());}
+ @PatchMapping("/sessions/{id}") public Result<SessionView> updateSession(@PathVariable Long id,@RequestBody UpdateSessionRequest body){return Result.success(session(ai.updateSession(id,body.title(),body.status(),body.version())));}
+ @GetMapping("/sessions/{id}/messages") public Result<List<MessageView>> messages(@PathVariable Long id){return Result.success(ai.messages(id).stream().map(AiApiModels::message).toList());}
+ @GetMapping("/messages/{id}") public Result<MessageView> message(@PathVariable Long id){return Result.success(AiApiModels.message(ai.message(id)));}
+ @PostMapping(value="/sessions/{id}/messages/stream",produces=MediaType.TEXT_EVENT_STREAM_VALUE) public SseEmitter stream(@PathVariable Long id,@RequestHeader("X-Request-Id")String requestId,@RequestBody StreamRequest body){return ai.stream(id,requestId,body.clientMessageId(),body.question(),body.route());}
+ @PostMapping(value="/messages/{id}/replay",produces=MediaType.TEXT_EVENT_STREAM_VALUE) public SseEmitter replay(@PathVariable Long id,@RequestHeader("X-Request-Id")String requestId){return ai.replay(id,requestId);}
+ @PostMapping("/messages/{id}/cancel") public Result<Void> cancel(@PathVariable Long id){ai.cancel(id);return Result.success(null);}
+ @PostMapping("/messages/{id}/feedback") public Result<Void> feedback(@PathVariable Long id,@RequestBody FeedbackRequest body){ai.feedback(id,body.type(),body.reason(),body.comment());return Result.success(null);}
+ @PostMapping("/action-drafts") public Result<DraftView> draft(@RequestBody DraftRequest body){return Result.success(AiApiModels.draft(ai.createDraft(body.sessionId(),body.messageId(),body.actionType(),body.targetModule(),body.riskLevel(),body.businessPayload())));}
+ @GetMapping("/action-drafts/{id}") public Result<DraftView> draft(@PathVariable Long id){return Result.success(AiApiModels.draft(ai.draft(id)));}
+ @PostMapping("/action-drafts/{id}/adopt") public Result<Map<String,Object>> adopt(@PathVariable Long id,@RequestBody VersionRequest body){return Result.success(ai.adoptDraft(id,body.version()));}
+ @PostMapping("/action-drafts/{id}/cancel") public Result<Void> cancelDraft(@PathVariable Long id,@RequestBody VersionRequest body){ai.cancelDraft(id,body.version());return Result.success(null);}
+ @PostMapping("/todos") public Result<Map<String,Object>> todos(){return Result.success(ai.todos());}
+ @PostMapping("/page-suggestions") public Result<Map<String,Object>> pageSuggestions(@RequestBody RouteRequest body){return Result.success(ai.pageSuggestions(body.route()));}
+}
