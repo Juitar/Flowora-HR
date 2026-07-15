@@ -1,0 +1,467 @@
+package com.flowora.hr.modules.process.service.impl;
+
+import com.flowora.hr.common.exception.BusinessException;
+import com.flowora.hr.modules.auth.entity.SysUser;
+import com.flowora.hr.modules.auth.mapper.SysUserMapper;
+import com.flowora.hr.modules.auth.model.AuthPrincipal;
+import com.flowora.hr.modules.process.definition.ApprovalNodeDefinition;
+import com.flowora.hr.modules.process.definition.ApproverSource;
+import com.flowora.hr.modules.process.definition.ProcessDefinition;
+import com.flowora.hr.modules.process.definition.ProcessDefinitionRegistry;
+import com.flowora.hr.modules.process.dto.CancelProcessRequest;
+import com.flowora.hr.modules.process.dto.StartProcessRequest;
+import com.flowora.hr.modules.process.dto.TaskActionRequest;
+import com.flowora.hr.modules.process.dto.UrgeTaskRequest;
+import com.flowora.hr.modules.process.entity.ProcessHistory;
+import com.flowora.hr.modules.process.entity.ProcessInstance;
+import com.flowora.hr.modules.process.entity.ProcessTask;
+import com.flowora.hr.modules.process.mapper.ProcessHistoryMapper;
+import com.flowora.hr.modules.process.mapper.ProcessInstanceMapper;
+import com.flowora.hr.modules.process.mapper.ProcessTaskMapper;
+import com.flowora.hr.modules.process.model.ProcessErrorCode;
+import com.flowora.hr.modules.process.model.ProcessStatus;
+import com.flowora.hr.modules.process.model.TaskStatus;
+import com.flowora.hr.modules.process.event.ProcessTaskUrgedEvent;
+import com.flowora.hr.modules.process.port.ApprovalActorResolver.ResolvedApprovalActor;
+import com.flowora.hr.modules.process.port.ProcessEventPublisher;
+import com.flowora.hr.modules.process.routing.ProcessRoutingService;
+import com.flowora.hr.modules.process.service.ProcessBusinessCallbackRegistry;
+import com.flowora.hr.modules.process.vo.ProcessConflictVO;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.ArgumentCaptor;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpStatus;
+
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Set;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class ProcessApplicationServiceImplTests {
+    @Mock private ProcessInstanceMapper instanceMapper;
+    @Mock private ProcessTaskMapper taskMapper;
+    @Mock private ProcessHistoryMapper historyMapper;
+    @Mock private SysUserMapper userMapper;
+    @Mock private ProcessDefinitionRegistry definitionRegistry;
+    @Mock private ProcessRoutingService routingService;
+    @Mock private ProcessBusinessCallbackRegistry callbackRegistry;
+    @Mock private ProcessEventPublisher eventPublisher;
+
+    @Test
+    void startsSingleLevelFlowForDirectManager() {
+        LocalDateTime startedAfter = LocalDateTime.now();
+        AuthPrincipal applicant = principal(10L, 100L, Set.of("process:task:list"));
+        ProcessDefinition definition = attendanceDefinition();
+        when(definitionRegistry.require("ATTENDANCE_CORRECTION")).thenReturn(definition);
+        when(routingService.resolve(any(ProcessInstance.class), any(ApprovalNodeDefinition.class)))
+                .thenReturn(new ResolvedApprovalActor(20L, 200L, "主管"));
+        doAnswer(invocation -> {
+            ((ProcessInstance) invocation.getArgument(0)).setId(1000L);
+            return 1;
+        }).when(instanceMapper).insert(any(ProcessInstance.class));
+        doAnswer(invocation -> {
+            ((ProcessTask) invocation.getArgument(0)).setId(2000L);
+            return 1;
+        }).when(taskMapper).insert(any(ProcessTask.class));
+        doAnswer(invocation -> {
+            ((ProcessHistory) invocation.getArgument(0)).setId(3000L);
+            return 1;
+        }).when(historyMapper).insert(any(ProcessHistory.class));
+        when(historyMapper.selectByInstanceId(1000L)).thenReturn(List.of());
+        when(userMapper.selectById(10L)).thenReturn(user(10L, "申请人"));
+
+        var result = service().start(new StartProcessRequest(
+                "ATTENDANCE_CORRECTION", "attendance:1", "补卡申请", "忘记打卡", "req-start-1"), applicant);
+
+        assertThat(result.status()).isEqualTo(ProcessStatus.RUNNING.name());
+        assertThat(result.currentTask().status()).isEqualTo(TaskStatus.PENDING.name());
+        assertThat(result.currentTask().taskId()).isEqualTo("2000");
+        ArgumentCaptor<ProcessTask> insertedTask = ArgumentCaptor.forClass(ProcessTask.class);
+        verify(taskMapper).insert(insertedTask.capture());
+        assertThat(insertedTask.getValue().getDueTime())
+                .isAfterOrEqualTo(startedAfter.plusHours(48))
+                .isBeforeOrEqualTo(LocalDateTime.now().plusHours(48));
+        verify(historyMapper).insert(any(ProcessHistory.class));
+    }
+
+    @Test
+    void approvesOnlyOnceUsingTaskAndInstanceOptimisticVersions() {
+        AuthPrincipal manager = principal(20L, 200L,
+                Set.of("process:task:list", "process:task:approve"));
+        ProcessInstance running = instance(ProcessStatus.RUNNING.name(), 0);
+        ProcessInstance approved = instance(ProcessStatus.APPROVED.name(), 1);
+        approved.setCompletedAt(LocalDateTime.now());
+        ProcessTask pending = task(TaskStatus.PENDING.name(), 0);
+        ProcessTask completed = task(TaskStatus.APPROVED.name(), 1);
+        when(definitionRegistry.require("ATTENDANCE_CORRECTION")).thenReturn(attendanceDefinition());
+
+        when(taskMapper.selectById(2000L)).thenReturn(pending);
+        when(instanceMapper.selectById(1000L)).thenReturn(running, approved);
+        when(taskMapper.complete(2000L, TaskStatus.APPROVED.name(), "同意", 0)).thenReturn(1);
+        when(instanceMapper.transition(1000L, ProcessStatus.RUNNING.name(), ProcessStatus.APPROVED.name(), 0)).thenReturn(1);
+        when(taskMapper.selectCurrentByInstance(1000L)).thenReturn(completed);
+        when(historyMapper.selectByInstanceId(1000L)).thenReturn(List.of());
+        when(userMapper.selectById(10L)).thenReturn(user(10L, "申请人"));
+
+        var result = service().approve(2000L, new TaskActionRequest(0, "req-approve-1", "同意"), manager);
+
+        assertThat(result.status()).isEqualTo(ProcessStatus.APPROVED.name());
+        assertThat(result.allowedActions()).isEmpty();
+        verify(historyMapper).insert(any(ProcessHistory.class));
+    }
+
+    @Test
+    void originalAssigneeCanApproveEscalatedTask() {
+        AuthPrincipal manager = principal(20L, 200L,
+                Set.of("process:task:list", "process:task:approve"));
+        ProcessInstance running = instance(ProcessStatus.RUNNING.name(), 0);
+        ProcessInstance approved = instance(ProcessStatus.APPROVED.name(), 1);
+        approved.setCompletedAt(LocalDateTime.now());
+        ProcessTask escalated = task(TaskStatus.ESCALATED.name(), 1);
+        ProcessTask completed = task(TaskStatus.APPROVED.name(), 2);
+        when(definitionRegistry.require("ATTENDANCE_CORRECTION")).thenReturn(attendanceDefinition());
+        when(taskMapper.selectById(2000L)).thenReturn(escalated);
+        when(instanceMapper.selectById(1000L)).thenReturn(running, approved);
+        when(taskMapper.complete(2000L, TaskStatus.APPROVED.name(), "同意", 1)).thenReturn(1);
+        when(instanceMapper.transition(1000L, ProcessStatus.RUNNING.name(),
+                ProcessStatus.APPROVED.name(), 0)).thenReturn(1);
+        when(taskMapper.selectCurrentByInstance(1000L)).thenReturn(completed);
+        when(historyMapper.selectByInstanceId(1000L)).thenReturn(List.of());
+        when(userMapper.selectById(10L)).thenReturn(user(10L, "申请人"));
+
+        var result = service().approve(2000L,
+                new TaskActionRequest(1, "req-escalated-approve", "同意"), manager);
+
+        assertThat(result.status()).isEqualTo(ProcessStatus.APPROVED.name());
+        verify(taskMapper).complete(2000L, TaskStatus.APPROVED.name(), "同意", 1);
+        verify(historyMapper).insert(any(ProcessHistory.class));
+    }
+
+    @Test
+    void applicantCanCancelEscalatedTask() {
+        AuthPrincipal applicant = principal(10L, 100L, Set.of("process:task:list"));
+        ProcessInstance running = instance(ProcessStatus.RUNNING.name(), 0);
+        ProcessInstance cancelled = instance(ProcessStatus.CANCELLED.name(), 1);
+        cancelled.setCompletedAt(LocalDateTime.now());
+        ProcessTask escalated = task(TaskStatus.ESCALATED.name(), 1);
+        ProcessTask cancelledTask = task(TaskStatus.CANCELLED.name(), 2);
+        when(instanceMapper.selectById(1000L)).thenReturn(running, cancelled);
+        when(taskMapper.selectCurrentByInstance(1000L)).thenReturn(escalated, cancelledTask);
+        when(instanceMapper.transition(1000L, ProcessStatus.RUNNING.name(),
+                ProcessStatus.CANCELLED.name(), 0)).thenReturn(1);
+        when(taskMapper.cancelActive(1000L, "申请内容有误")).thenReturn(1);
+        when(historyMapper.selectByInstanceId(1000L)).thenReturn(List.of());
+        when(userMapper.selectById(10L)).thenReturn(user(10L, "申请人"));
+
+        var result = service().cancel(1000L,
+                new CancelProcessRequest(0, "req-escalated-cancel", "申请内容有误"), applicant);
+
+        assertThat(result.status()).isEqualTo(ProcessStatus.CANCELLED.name());
+        assertThat(result.allowedActions()).isEmpty();
+        verify(taskMapper).cancelActive(1000L, "申请内容有误");
+        verify(historyMapper).insert(any(ProcessHistory.class));
+    }
+
+    @Test
+    void approvalCreatesNextDistinctNodeWithoutCompletingInstance() {
+        AuthPrincipal manager = principal(20L, 200L,
+                Set.of("process:task:list", "process:task:approve"));
+        ProcessDefinition definition = new ProcessDefinition("LONG_LEAVE", "多级请假审批", List.of(
+                new ApprovalNodeDefinition("DIRECT_MANAGER", "直属上级审批", ApproverSource.DIRECT_MANAGER),
+                new ApprovalNodeDefinition("HR_REVIEW", "HR复核", ApproverSource.HR_SPECIALIST),
+                new ApprovalNodeDefinition("CEO_REVIEW", "CEO终审", ApproverSource.CEO)), true);
+        ProcessInstance running = instance(ProcessStatus.RUNNING.name(), 0);
+        running.setProcessType("LONG_LEAVE");
+        ProcessTask pending = task(TaskStatus.PENDING.name(), 0);
+        ProcessTask nextTask = task(TaskStatus.PENDING.name(), 0);
+        nextTask.setId(2001L);
+        nextTask.setNodeKey("HR_REVIEW");
+        nextTask.setNodeName("HR复核");
+        nextTask.setAssigneeUserId(30L);
+        nextTask.setAssigneeEmployeeId(300L);
+
+        when(taskMapper.selectById(2000L)).thenReturn(pending);
+        when(instanceMapper.selectById(1000L)).thenReturn(running);
+        when(definitionRegistry.require("LONG_LEAVE")).thenReturn(definition);
+        when(taskMapper.complete(2000L, TaskStatus.APPROVED.name(), "同意", 0)).thenReturn(1);
+        when(instanceMapper.advance(1000L, 0)).thenReturn(1);
+        when(routingService.resolve(running, definition.nodes().get(1)))
+                .thenReturn(new ResolvedApprovalActor(30L, 300L, "HR"));
+        doAnswer(invocation -> {
+            ProcessTask inserted = invocation.getArgument(0);
+            inserted.setId(2001L);
+            return 1;
+        }).when(taskMapper).insert(any(ProcessTask.class));
+        when(taskMapper.selectCurrentByInstance(1000L)).thenReturn(nextTask);
+        when(taskMapper.countByInstanceAndAssignee(1000L, 20L)).thenReturn(1L);
+        when(historyMapper.selectByInstanceId(1000L)).thenReturn(List.of());
+        when(userMapper.selectById(10L)).thenReturn(user(10L, "申请人"));
+
+        var result = service().approve(2000L,
+                new TaskActionRequest(0, "req-long-leave-approve-1", "同意"), manager);
+
+        assertThat(result.status()).isEqualTo(ProcessStatus.RUNNING.name());
+        assertThat(result.currentTask().taskId()).isEqualTo("2001");
+        assertThat(result.currentTask().applicantSummary()).isEqualTo("申请人");
+        verify(instanceMapper, never()).transition(any(), any(), any(), anyInt());
+        verify(instanceMapper).advance(1000L, 0);
+        verify(callbackRegistry, never()).onApproved(any(), any(), any());
+    }
+
+    @Test
+    void returnsLatestTaskStateOnVersionConflict() {
+        AuthPrincipal manager = principal(20L, 200L, Set.of("process:task:approve"));
+        ProcessTask alreadyApproved = task(TaskStatus.APPROVED.name(), 1);
+        ProcessInstance approved = instance(ProcessStatus.APPROVED.name(), 1);
+        when(taskMapper.selectById(2000L)).thenReturn(alreadyApproved);
+        when(instanceMapper.selectById(1000L)).thenReturn(approved);
+
+        assertThatThrownBy(() -> service().approve(2000L,
+                new TaskActionRequest(0, "req-stale", null), manager))
+                .isInstanceOfSatisfying(BusinessException.class, exception -> {
+                    assertThat(exception.getCode()).isEqualTo(ProcessErrorCode.VERSION_CONFLICT);
+                    assertThat(exception.getData()).isEqualTo(new ProcessConflictVO("APPROVED", 1, List.of()));
+                });
+    }
+
+    @Test
+    void replaysSameApprovalWithoutExecutingWriteAgain() {
+        AuthPrincipal manager = principal(20L, 200L,
+                Set.of("process:task:list", "process:task:approve"));
+        ProcessHistory replay = history("APPROVE", 1000L, 2000L, 20L, "req-replay");
+        ProcessInstance approved = instance(ProcessStatus.APPROVED.name(), 1);
+        ProcessTask completed = task(TaskStatus.APPROVED.name(), 1);
+        when(historyMapper.selectByRequestId("req-replay")).thenReturn(replay);
+        when(instanceMapper.selectById(1000L)).thenReturn(approved);
+        when(taskMapper.selectCurrentByInstance(1000L)).thenReturn(completed);
+        when(historyMapper.selectByInstanceId(1000L)).thenReturn(List.of(replay));
+        when(userMapper.selectById(10L)).thenReturn(user(10L, "申请人"));
+
+        var result = service().approve(2000L,
+                new TaskActionRequest(0, "req-replay", "同意"), manager);
+
+        assertThat(result.status()).isEqualTo(ProcessStatus.APPROVED.name());
+        verify(taskMapper, never()).complete(any(), any(), any(), anyInt());
+        verify(instanceMapper, never()).transition(any(), any(), any(), anyInt());
+    }
+
+    @Test
+    void rejectsRequestIdReusedForAnotherApprovalTarget() {
+        AuthPrincipal manager = principal(20L, 200L, Set.of("process:task:approve"));
+        ProcessHistory replay = history("APPROVE", 1000L, 9999L, 20L, "req-reused");
+        when(historyMapper.selectByRequestId("req-reused")).thenReturn(replay);
+
+        assertThatThrownBy(() -> service().approve(2000L,
+                new TaskActionRequest(0, "req-reused", "同意"), manager))
+                .isInstanceOfSatisfying(BusinessException.class, exception -> {
+                    assertThat(exception.getCode()).isEqualTo(ProcessErrorCode.IDEMPOTENCY_CONFLICT);
+                    assertThat(exception.getStatus().value()).isEqualTo(409);
+                });
+
+        verify(taskMapper, never()).complete(any(), any(), any(), anyInt());
+    }
+
+    @Test
+    void rejectsStartRequestIdReusedForAnotherBusinessDocument() {
+        AuthPrincipal applicant = principal(10L, 100L, Set.of("process:task:list"));
+        ProcessHistory replay = history("SUBMIT", 1000L, 2000L, 10L, "req-start-reused");
+        ProcessInstance original = instance(ProcessStatus.RUNNING.name(), 0);
+        when(historyMapper.selectByRequestId("req-start-reused")).thenReturn(replay);
+        when(instanceMapper.selectById(1000L)).thenReturn(original);
+
+        assertThatThrownBy(() -> service().start(new StartProcessRequest(
+                "ATTENDANCE_CORRECTION", "attendance:2", "另一张补卡申请", null,
+                "req-start-reused"), applicant))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        exception -> assertThat(exception.getCode())
+                                .isEqualTo(ProcessErrorCode.IDEMPOTENCY_CONFLICT));
+
+        verify(instanceMapper, never()).insert(any(ProcessInstance.class));
+    }
+
+    @Test
+    void applicantUrgesPendingTaskAndPublishesDurableEvent() {
+        AuthPrincipal applicant = principal(10L, 100L,
+                Set.of("process:task:list", "process:task:urge"));
+        ProcessInstance running = instance(ProcessStatus.RUNNING.name(), 0);
+        ProcessTask pending = task(TaskStatus.PENDING.name(), 0);
+        ProcessHistory urged = history("URGE", 1000L, 2000L, 10L, "req-urge-1");
+        urged.setCreateTime(LocalDateTime.now());
+        when(taskMapper.selectByIdForUpdate(2000L)).thenReturn(pending);
+        when(instanceMapper.selectById(1000L)).thenReturn(running);
+        when(historyMapper.countUrgesByTaskId(2000L)).thenReturn(0L, 1L, 1L);
+        when(historyMapper.selectLastUrgeByTaskId(2000L)).thenReturn(null, urged, urged);
+        when(historyMapper.selectByInstanceId(1000L)).thenReturn(List.of(urged));
+        when(userMapper.selectById(10L)).thenReturn(user(10L, "申请人"));
+
+        var result = service().urge(2000L, new UrgeTaskRequest("req-urge-1", "请尽快处理"), applicant);
+
+        assertThat(result.history()).hasSize(1);
+        assertThat(result.currentTask().urgePolicy().usedTimes()).isEqualTo(1);
+        assertThat(result.allowedActions()).contains("CANCEL").doesNotContain("URGE");
+        ArgumentCaptor<ProcessTaskUrgedEvent> event = ArgumentCaptor.forClass(ProcessTaskUrgedEvent.class);
+        verify(eventPublisher).publishTaskUrged(event.capture());
+        assertThat(event.getValue().eventId()).isEqualTo("req-urge-1");
+        assertThat(event.getValue().assigneeUserId()).isEqualTo(20L);
+        assertThat(event.getValue().urgeCount()).isEqualTo(1);
+        verify(historyMapper).insert(any(ProcessHistory.class));
+    }
+
+    @Test
+    void rejectsUrgeDuringCooldown() {
+        AuthPrincipal applicant = principal(10L, 100L, Set.of("process:task:urge"));
+        ProcessTask pending = task(TaskStatus.PENDING.name(), 0);
+        ProcessHistory latest = history("URGE", 1000L, 2000L, 10L, "previous-urge");
+        latest.setCreateTime(LocalDateTime.now());
+        when(taskMapper.selectByIdForUpdate(2000L)).thenReturn(pending);
+        when(instanceMapper.selectById(1000L)).thenReturn(instance(ProcessStatus.RUNNING.name(), 0));
+        when(historyMapper.countUrgesByTaskId(2000L)).thenReturn(1L);
+        when(historyMapper.selectLastUrgeByTaskId(2000L)).thenReturn(latest);
+
+        assertThatThrownBy(() -> service().urge(2000L,
+                new UrgeTaskRequest("req-urge-too-soon", null), applicant))
+                .isInstanceOfSatisfying(BusinessException.class, exception -> {
+                    assertThat(exception.getCode()).isEqualTo(ProcessErrorCode.URGE_TOO_FREQUENT);
+                    assertThat(exception.getStatus()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
+                });
+
+        verify(historyMapper, never()).insert(any(ProcessHistory.class));
+        verify(eventPublisher, never()).publishTaskUrged(any());
+    }
+
+    @Test
+    void rejectsUrgeAfterTaskLimit() {
+        AuthPrincipal applicant = principal(10L, 100L, Set.of("process:task:urge"));
+        ProcessTask pending = task(TaskStatus.PENDING.name(), 0);
+        when(taskMapper.selectByIdForUpdate(2000L)).thenReturn(pending);
+        when(instanceMapper.selectById(1000L)).thenReturn(instance(ProcessStatus.RUNNING.name(), 0));
+        when(historyMapper.countUrgesByTaskId(2000L)).thenReturn(3L);
+
+        assertThatThrownBy(() -> service().urge(2000L,
+                new UrgeTaskRequest("req-urge-limit", null), applicant))
+                .isInstanceOfSatisfying(BusinessException.class, exception -> {
+                    assertThat(exception.getCode()).isEqualTo(ProcessErrorCode.URGE_LIMIT_REACHED);
+                    assertThat(exception.getStatus()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
+                });
+
+        verify(eventPublisher, never()).publishTaskUrged(any());
+    }
+
+    @Test
+    void rejectsUrgeFromNonApplicant() {
+        AuthPrincipal other = principal(20L, 200L, Set.of("process:task:urge"));
+        when(taskMapper.selectByIdForUpdate(2000L)).thenReturn(task(TaskStatus.PENDING.name(), 0));
+        when(instanceMapper.selectById(1000L)).thenReturn(instance(ProcessStatus.RUNNING.name(), 0));
+
+        assertThatThrownBy(() -> service().urge(2000L,
+                new UrgeTaskRequest("req-urge-forbidden", null), other))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        exception -> assertThat(exception.getCode())
+                                .isEqualTo(ProcessErrorCode.OPERATION_FORBIDDEN));
+
+        verify(historyMapper, never()).insert(any(ProcessHistory.class));
+        verify(eventPublisher, never()).publishTaskUrged(any());
+    }
+
+    @Test
+    void replaysSameUrgeWithoutPublishingAgain() {
+        AuthPrincipal applicant = principal(10L, 100L,
+                Set.of("process:task:list", "process:task:urge"));
+        ProcessHistory replay = history("URGE", 1000L, 2000L, 10L, "req-urge-replay");
+        ProcessInstance running = instance(ProcessStatus.RUNNING.name(), 0);
+        ProcessTask pending = task(TaskStatus.PENDING.name(), 0);
+        when(historyMapper.selectByRequestId("req-urge-replay")).thenReturn(replay);
+        when(instanceMapper.selectById(1000L)).thenReturn(running);
+        when(taskMapper.selectCurrentByInstance(1000L)).thenReturn(pending);
+        when(historyMapper.selectByInstanceId(1000L)).thenReturn(List.of(replay));
+        when(historyMapper.countUrgesByTaskId(2000L)).thenReturn(1L);
+        when(historyMapper.selectLastUrgeByTaskId(2000L)).thenReturn(replay);
+        when(userMapper.selectById(10L)).thenReturn(user(10L, "申请人"));
+
+        var result = service().urge(2000L,
+                new UrgeTaskRequest("req-urge-replay", "重复请求"), applicant);
+
+        assertThat(result.instanceId()).isEqualTo("1000");
+        verify(taskMapper, never()).selectByIdForUpdate(any());
+        verify(historyMapper, never()).insert(any(ProcessHistory.class));
+        verify(eventPublisher, never()).publishTaskUrged(any());
+    }
+
+    private ProcessApplicationServiceImpl service() {
+        return new ProcessApplicationServiceImpl(instanceMapper, taskMapper, historyMapper,
+                userMapper, definitionRegistry, routingService, callbackRegistry,
+                eventPublisher, 3, 1800, 48);
+    }
+
+    private AuthPrincipal principal(Long userId, Long employeeId, Set<String> permissions) {
+        return new AuthPrincipal(userId, employeeId, "E" + employeeId, "用户" + userId,
+                1, List.of("EMPLOYEE"), permissions);
+    }
+
+    private ProcessInstance instance(String status, int version) {
+        ProcessInstance instance = new ProcessInstance();
+        instance.setId(1000L);
+        instance.setProcessType("ATTENDANCE_CORRECTION");
+        instance.setBusinessKey("attendance:1");
+        instance.setTitle("补卡申请");
+        instance.setApplicantUserId(10L);
+        instance.setApplicantEmployeeId(100L);
+        instance.setStatus(status);
+        instance.setVersion(version);
+        instance.setSubmittedAt(LocalDateTime.now());
+        instance.setIsDeleted(false);
+        return instance;
+    }
+
+    private ProcessTask task(String status, int version) {
+        ProcessTask task = new ProcessTask();
+        task.setId(2000L);
+        task.setInstanceId(1000L);
+        task.setAssigneeUserId(20L);
+        task.setAssigneeEmployeeId(200L);
+        task.setNodeKey("DIRECT_MANAGER");
+        task.setNodeName("直属上级审批");
+        task.setStatus(status);
+        task.setVersion(version);
+        return task;
+    }
+
+    private ProcessDefinition attendanceDefinition() {
+        return new ProcessDefinition("ATTENDANCE_CORRECTION", "补卡审批", List.of(
+                new ApprovalNodeDefinition("DIRECT_MANAGER", "直属上级审批", ApproverSource.DIRECT_MANAGER)), false);
+    }
+
+    private SysUser user(Long id, String name) {
+        SysUser user = new SysUser();
+        user.setId(id);
+        user.setRealName(name);
+        return user;
+    }
+
+    private ProcessHistory history(String action, Long instanceId, Long taskId, Long operatorUserId,
+                                   String requestId) {
+        ProcessHistory history = new ProcessHistory();
+        history.setId(3000L);
+        history.setInstanceId(instanceId);
+        history.setTaskId(taskId);
+        history.setAction(action);
+        history.setOperatorUserId(operatorUserId);
+        history.setOperatorEmployeeId(200L);
+        history.setOperatorName("审批人");
+        history.setRequestId(requestId);
+        history.setToStatus(ProcessStatus.APPROVED.name());
+        history.setCreateTime(LocalDateTime.now());
+        return history;
+    }
+}
