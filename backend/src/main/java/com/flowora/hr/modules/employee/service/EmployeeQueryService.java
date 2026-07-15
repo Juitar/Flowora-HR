@@ -1,0 +1,25 @@
+package com.flowora.hr.modules.employee.service;
+import com.flowora.hr.common.result.PageResult; import com.flowora.hr.modules.employee.dto.*; import com.flowora.hr.modules.employee.vo.*;
+import com.flowora.hr.modules.organization.integration.EmployeeSummary; import java.time.LocalDateTime; import java.util.*;
+public interface EmployeeQueryService {
+ EmployeePageVO page(EmployeeListQuery query); EmployeeDetailVO detail(Long id); FieldPermissionsVO editableFields(Long id);
+ PageResult<EmployeeChangeLogView> changeLogs(Long id,long page,long pageSize);
+ Map<Long,EmployeeSummary> batchSummaries(Collection<Long> ids,LocalDateTime effectiveTime);
+ default EmployeeSummaryBatchResult batchSummary(EmployeeSummaryBatchQuery query) {
+  if (query.employeeIds() == null || query.employeeIds().isEmpty() || query.employeeIds().size() > 500)
+   throw new IllegalArgumentException("employeeIds must contain 1 to 500 items");
+  Set<String> allowed = Set.of("employeeNo","name","departmentId","positionId","positionName","jobLevel","employmentStatus","entryDate","version");
+  if (query.fields() != null && !allowed.containsAll(query.fields()))
+   throw new IllegalArgumentException("unsupported employee summary field");
+  var ids = new LinkedHashSet<>(query.employeeIds());
+  var records = batchSummaries(ids, query.effectiveTime());
+  var missing = ids.stream().filter(id -> !records.containsKey(id)).toList();
+  var values = records.values().stream().toList();
+  String version = "employee-" + (query.effectiveTime() == null ? "current" : query.effectiveTime().toString());
+  return new EmployeeSummaryBatchResult(values, missing, version);
+ }
+ EmployeeLifecycleSnapshot lifecycleSnapshot(Long employeeId);
+ boolean phoneExists(String phone);
+ List<SalaryProfileVO> batchSalaryProfiles(SalaryProfileBatchQuery query);
+ record EmployeeChangeLogView(Long id,String fieldName,String fieldDesc,String oldValue,String newValue,String changeType,Long operatorId,LocalDateTime createTime) {}
+}

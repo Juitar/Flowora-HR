@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.flowora.hr.modules.employee.mapper.EmployeeMapper">
+ <select id="selectEmployeePage" resultType="com.flowora.hr.modules.employee.vo.EmployeeListItemVO">
+  SELECT e.id,e.employee_no,p.name,w.department_id,d.name department_name,w.position_id,pos.name position_name,
+         w.job_level,e.status,e.hire_date,p.phone
+  FROM employee e JOIN employee_personal_info p ON p.employee_id=e.id AND p.is_deleted=0
+  JOIN employee_work_info w ON w.employee_id=e.id AND w.is_deleted=0
+  LEFT JOIN department d ON d.id=w.department_id AND d.is_deleted=0
+  LEFT JOIN position pos ON pos.id=w.position_id AND pos.is_deleted=0
+  WHERE e.is_deleted=0
+  <if test="selfEmployeeId != null">AND e.id=#{selfEmployeeId}</if>
+  <if test="keyword != null and keyword != ''">AND (p.name LIKE CONCAT('%',#{keyword},'%') OR e.employee_no LIKE CONCAT('%',#{keyword},'%') OR p.phone LIKE CONCAT('%',#{keyword},'%'))</if>
+  <if test="departmentIds != null and !departmentIds.isEmpty()">AND w.department_id IN <foreach collection="departmentIds" item="id" open="(" close=")" separator=",">#{id}</foreach></if>
+  <if test="positionIds != null and !positionIds.isEmpty()">AND w.position_id IN <foreach collection="positionIds" item="id" open="(" close=")" separator=",">#{id}</foreach></if>
+  <if test="statuses != null and !statuses.isEmpty()">AND e.status IN <foreach collection="statuses" item="id" open="(" close=")" separator=",">#{id}</foreach></if>
+  <if test="jobLevels != null and !jobLevels.isEmpty()">AND w.job_level IN <foreach collection="jobLevels" item="v" open="(" close=")" separator=",">#{v}</foreach></if>
+  <if test="hireDateStart != null">AND e.hire_date &gt;= #{hireDateStart}</if><if test="hireDateEnd != null">AND e.hire_date &lt;= #{hireDateEnd}</if>
+  ORDER BY <choose><when test="sortField == 'employeeNo'">e.employee_no</when><when test="sortField == 'name'">p.name</when><otherwise>e.hire_date</otherwise></choose>
+  <choose><when test="sortOrder == 'ASC'">ASC</when><otherwise>DESC</otherwise></choose>
+ </select>
+</mapper>

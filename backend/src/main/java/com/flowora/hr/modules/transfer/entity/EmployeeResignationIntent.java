@@ -1,0 +1,3 @@
+package com.flowora.hr.modules.transfer.entity;
+import com.baomidou.mybatisplus.annotation.*;import lombok.Data;import java.time.*;
+@Data @TableName("employee_resignation_intent") public class EmployeeResignationIntent {@TableId(type=IdType.ASSIGN_ID)private Long id;private String intentNo;private Long employeeId;private LocalDate expectedResignDate;private String reasonType;private String reasonDetail;private String contactPhone;private Integer status;private Long hrHandlerId;private Long relatedProcessId;private String hrRemark;@Version private Integer version;private LocalDateTime createTime;private LocalDateTime updateTime;}

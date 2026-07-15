@@ -1,0 +1,1 @@
+package com.flowora.hr.modules.transfer.integration;import java.util.Collection;import java.util.Map;public interface TransferNotificationGateway {void send(String templateCode,Collection<Long> receiverUserIds,Long processId,Map<String,Object> variables,String requestId);}

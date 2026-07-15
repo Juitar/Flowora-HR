@@ -1,0 +1,2 @@
+package com.flowora.hr.modules.transfer.mapper;import com.baomidou.mybatisplus.core.mapper.BaseMapper;import com.flowora.hr.modules.transfer.entity.TransferNoSequence;import org.apache.ibatis.annotations.*;import java.time.LocalDate;
+@Mapper public interface TransferNoSequenceMapper extends BaseMapper<TransferNoSequence>{@Select("SELECT * FROM transfer_no_sequence WHERE sequence_type=#{type} AND business_date=#{date} FOR UPDATE")TransferNoSequence selectForUpdate(@Param("type")String type,@Param("date")LocalDate date);}

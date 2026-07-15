@@ -1,0 +1,1 @@
+package com.flowora.hr.modules.transfer.vo;public record ApprovalContextVO(Long processId,String processNo,String transferType,Long targetEmployeeId,Long targetDepartmentId,Long targetDirectReportId,Long oldDepartmentId,Long newDepartmentId,Long applicantId,Integer dataVersion){}

@@ -1,0 +1,2 @@
+package com.flowora.hr.modules.transfer.vo;import java.time.LocalDateTime;
+public record TransferListItemVO(Long processId,String processNo,String transferType,Long targetEmployeeId,String targetEmployeeName,String employeeNo,String departmentName,String positionName,Long applicantId,String applicantName,Long processInstanceId,String currentNodeName,String currentApproverName,Integer status,String statusDesc,String effectStatus,String effectErrorCode,String effectErrorMessage,Integer version,LocalDateTime createTime,LocalDateTime updateTime){}

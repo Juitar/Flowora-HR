@@ -5,6 +5,8 @@ spring:
     import: "optional:file:.env[.properties]"
   profiles:
     default: dev
+  cache:
+    type: redis
   datasource:
     url: ${DB_URL}
     username: ${DB_USERNAME}
@@ -49,6 +51,9 @@ mybatis-plus:
   global-config:
     db-config:
       id-type: assign_id
+      logic-delete-field: isDeleted
+      logic-delete-value: 1
+      logic-not-delete-value: 0
   configuration:
     map-underscore-to-camel-case: true
 
@@ -98,6 +103,27 @@ management:
     web:
       exposure:
         include: health,info
+
+organization:
+  outbox:
+    publisher-enabled: ${ORGANIZATION_OUTBOX_PUBLISHER_ENABLED:false}
+    fixed-delay-ms: ${ORGANIZATION_OUTBOX_FIXED_DELAY_MS:5000}
+
+employee:
+  crypto:
+    secret-key: ${EMPLOYEE_AES_SECRET_KEY}
+  outbox:
+    publisher-enabled: ${EMPLOYEE_OUTBOX_PUBLISHER_ENABLED:false}
+    fixed-delay-ms: ${EMPLOYEE_OUTBOX_FIXED_DELAY_MS:5000}
+
+transfer:
+  jobs:
+    enabled: ${TRANSFER_JOBS_ENABLED:true}
+    daily-cron: ${TRANSFER_DAILY_CRON:0 10 0 * * *}
+    retry-delay-ms: ${TRANSFER_RETRY_DELAY_MS:60000}
+  outbox:
+    publisher-enabled: ${TRANSFER_OUTBOX_PUBLISHER_ENABLED:false}
+    fixed-delay-ms: ${TRANSFER_OUTBOX_FIXED_DELAY_MS:5000}
 
 ai:
   gateway:

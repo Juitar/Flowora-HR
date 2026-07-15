@@ -1,0 +1,1 @@
+package com.flowora.hr.modules.transfer.integration;import java.time.LocalDate;public interface AttendanceLifecycleGateway {void removeEmployee(Long employeeId,LocalDate effectiveEndDate,String requestId);}
