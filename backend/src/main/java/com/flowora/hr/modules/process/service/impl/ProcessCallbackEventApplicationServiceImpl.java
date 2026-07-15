@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.Objects;
 import java.util.Set;
 
 @Service
@@ -32,8 +33,13 @@ public class ProcessCallbackEventApplicationServiceImpl implements ProcessCallba
         ProcessCallbackEvent event = mapper.selectOne(new LambdaQueryWrapper<ProcessCallbackEvent>()
                 .eq(ProcessCallbackEvent::getEventId, eventId));
         if (event == null) throw invalid("审批完成事件不存在");
-        if (requestId.equals(event.getAckRequestId())) return;
-        if (event.getAckRequestId() != null) throw invalid("审批完成事件已由其他请求确认");
+        if (requestId.equals(event.getAckRequestId())) {
+            if (sameAck(event, consumerName, status, errorCode, errorSummary)) return;
+            throw invalid("审批完成事件回执幂等键已用于其他结果");
+        }
+        if (event.getAckRequestId() != null && !canRecover(event, consumerName, status)) {
+            throw invalid("审批完成事件已由其他请求确认");
+        }
 
         event.setConsumerName(consumerName);
         event.setConsumerStatus(status);
@@ -43,6 +49,20 @@ public class ProcessCallbackEventApplicationServiceImpl implements ProcessCallba
         event.setAcknowledgedAt(LocalDateTime.now());
         event.setDeliveryStatus(deliveryStatus(status));
         if (mapper.updateById(event) != 1) throw invalid("审批完成事件回执写入失败");
+    }
+
+    private boolean canRecover(ProcessCallbackEvent event, String consumerName, String status) {
+        return "RETRYABLE_FAILED".equals(event.getConsumerStatus())
+                && Objects.equals(event.getConsumerName(), consumerName)
+                && "CONSUMED".equals(status);
+    }
+
+    private boolean sameAck(ProcessCallbackEvent event, String consumerName, String status,
+                            String errorCode, String errorSummary) {
+        return Objects.equals(event.getConsumerName(), consumerName)
+                && Objects.equals(event.getConsumerStatus(), status)
+                && Objects.equals(event.getLastErrorCode(), limit(errorCode, 64))
+                && Objects.equals(event.getLastError(), limit(errorSummary, 500));
     }
 
     private String deliveryStatus(String status) {
