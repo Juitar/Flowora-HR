@@ -1,0 +1,42 @@
+import { CalendarOutlined, ClockCircleOutlined, FileSearchOutlined, ScheduleOutlined, TeamOutlined } from '@ant-design/icons'
+import { Button } from 'antd'
+import type { ReactNode } from 'react'
+import { Link, useLocation } from 'react-router-dom'
+import HeroArtwork from '../../../assets/illustrations/heroes/hero_main2.svg?react'
+
+const links = [
+  { to: '/attendance', label: '考勤总览', icon: <ClockCircleOutlined /> },
+  { to: '/attendance/groups', label: '考勤组', icon: <TeamOutlined /> },
+  { to: '/attendance/calendar', label: '工作日历', icon: <CalendarOutlined /> },
+  { to: '/attendance/shifts', label: '员工排班', icon: <ScheduleOutlined /> },
+  { to: '/attendance/records', label: '打卡记录', icon: <FileSearchOutlined /> },
+  { to: '/attendance/monthly-summaries', label: '考勤月报', icon: <CalendarOutlined /> },
+]
+
+export function AttendanceShell({ title, description, extra, children }: {
+  title: string
+  description: string
+  extra?: ReactNode
+  children: ReactNode
+}) {
+  const location = useLocation()
+  return (
+    <main className="attendance-page">
+      <section className="attendance-hero" aria-labelledby="attendance-page-title">
+        <div className="attendance-hero-copy">
+          <span className="attendance-eyebrow">TIME &amp; ATTENDANCE</span>
+          <h1 id="attendance-page-title">{title}</h1>
+          <p>{description}</p>
+          <nav className="attendance-nav" aria-label="考勤管理二级页面">
+            {links.map((item) => {
+              const active = location.pathname === item.to
+              return <Button key={item.to} type={active ? 'primary' : 'text'} icon={item.icon}><Link to={item.to}>{item.label}</Link></Button>
+            })}
+          </nav>
+        </div>
+        <div className="attendance-hero-actions">{extra}<HeroArtwork aria-hidden="true" /></div>
+      </section>
+      {children}
+    </main>
+  )
+}

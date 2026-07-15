@@ -1,0 +1,141 @@
+import type { Dayjs } from 'dayjs'
+
+export type Identifier = string | number
+
+export interface PageResult<T> {
+  total: number
+  page: number
+  pageSize: number
+  records: T[]
+}
+
+export interface AttendanceGroupScope {
+  scopeType: string
+  scopeId: Identifier
+  effectiveStartDate: string
+  effectiveEndDate?: string | null
+}
+
+export interface AttendancePoint {
+  pointName: string
+  longitude: number
+  latitude: number
+  radiusMeters: number
+  status: string
+}
+
+export interface AttendanceGroup {
+  id: Identifier
+  groupName: string
+  workType: string
+  workStartTime?: string | null
+  workEndTime?: string | null
+  checkinStartTime?: string | null
+  checkoutEndTime?: string | null
+  flexibleMinutes?: number | null
+  lateThresholdMinutes?: number | null
+  earlyLeaveThresholdMinutes?: number | null
+  needGps: boolean
+  status: string
+  createTime: string
+  updateTime: string
+  scopes: AttendanceGroupScope[]
+  points: AttendancePoint[]
+}
+
+export interface AttendanceGroupPayload {
+  groupName: string
+  workType: string
+  workStartTime?: string | null
+  workEndTime?: string | null
+  checkinStartTime?: string | null
+  checkoutEndTime?: string | null
+  flexibleMinutes: number
+  lateThresholdMinutes: number
+  earlyLeaveThresholdMinutes: number
+  needGps: boolean
+  status: string
+  scopes: AttendanceGroupScope[]
+  points: AttendancePoint[]
+}
+
+export interface WorkCalendarDay {
+  id: Identifier
+  calendarDate: string
+  dayType: string
+  holidayName?: string | null
+  remark?: string | null
+}
+
+export interface WorkCalendarPayload {
+  calendarDate: string
+  dayType: string
+  holidayName?: string | null
+  remark?: string | null
+}
+
+export interface EmployeeShift {
+  id: Identifier
+  employeeId: Identifier
+  shiftDate: string
+  attendanceGroupId: Identifier
+  shiftType: string
+  onDutyTime?: string | null
+  offDutyTime?: string | null
+  status: string
+  remark?: string | null
+}
+
+export interface AttendanceRecord {
+  id: Identifier
+  employeeId: Identifier
+  workDate: string
+  checkType: string
+  checkTime: string
+  status: string
+  abnormalReason?: string | null
+}
+
+export interface MonthlySummary {
+  id: Identifier
+  employeeId: Identifier
+  summaryMonth: string
+  workDays: number
+  actualWorkDays: number
+  lateCount: number
+  lateMinutes: number
+  earlyLeaveCount: number
+  earlyLeaveMinutes: number
+  absenceDays: number
+  leaveDays: number
+  paidLeaveDays: number
+  unpaidLeaveDays: number
+  overtimeHours: number
+  compTimeHours: number
+  payableOvertimeHours: number
+  status: string
+  reviewerId?: Identifier | null
+  reviewTime?: string | null
+}
+
+export interface GroupFormValues {
+  groupName: string
+  workType: string
+  workStartTime?: Dayjs
+  workEndTime?: Dayjs
+  checkinStartTime?: Dayjs
+  checkoutEndTime?: Dayjs
+  flexibleMinutes: number
+  lateThresholdMinutes: number
+  earlyLeaveThresholdMinutes: number
+  needGps: boolean
+  status: string
+}
+
+export type RemoteStatus = 'idle' | 'loading' | 'success' | 'empty' | 'forbidden' | 'unavailable' | 'error'
+
+export interface RemoteState<T> {
+  status: RemoteStatus
+  data?: T
+  message?: string
+}

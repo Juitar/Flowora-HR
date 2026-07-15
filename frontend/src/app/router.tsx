@@ -7,6 +7,7 @@ import { ScaffoldPage } from '../shared/components/ScaffoldPage'
 
 const LoginPage = lazy(() => import('../modules/auth/pages/LoginPage'))
 const DashboardPage = lazy(() => import('../modules/dashboard/pages/DashboardPage'))
+const AttendancePage = lazy(() => import('../modules/attendance/pages/AttendancePage'))
 
 function PageRoute({ path }: { path: string }) {
   return <ScaffoldPage page={pages[path]} />
@@ -35,7 +36,8 @@ export function AppRouter() {
         <Route path="/login" element={<LoginPage />} />
         <Route element={<AppLayout />}>
           <Route path="/dashboard" element={<DashboardPage />} />
-          {Object.keys(pages).filter((path) => path !== '/dashboard').map((path) => <Route key={path} path={path} element={<PageRoute path={path} />} />)}
+          <Route path="/attendance/*" element={<AttendancePage />} />
+          {Object.keys(pages).filter((path) => path !== '/dashboard' && !path.startsWith('/attendance')).map((path) => <Route key={path} path={path} element={<PageRoute path={path} />} />)}
           <Route path="/hr/flows/:processId" element={<DynamicPageRoute type="flowDetail" />} />
           <Route path="/salary/accounts/:accountId/items" element={<DynamicPageRoute type="salaryItems" />} />
           <Route path="/salary/batches/:batchId" element={<DynamicPageRoute type="salaryBatchDetail" />} />
