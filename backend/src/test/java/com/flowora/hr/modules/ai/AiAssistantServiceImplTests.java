@@ -11,6 +11,7 @@ import com.flowora.hr.modules.ai.mapper.AiFeedbackMapper;
 import com.flowora.hr.modules.ai.mapper.AiMessageMapper;
 import com.flowora.hr.modules.ai.mapper.AiSessionMapper;
 import com.flowora.hr.modules.ai.service.LlmGateway;
+import com.flowora.hr.modules.ai.service.AiTodoFacade;
 import com.flowora.hr.modules.ai.service.impl.AiAssistantServiceImpl;
 import com.flowora.hr.modules.system.service.AuditService;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
@@ -39,6 +40,7 @@ class AiAssistantServiceImplTests {
     private final AiFeedbackMapper feedbacks = mock(AiFeedbackMapper.class);
     private final LlmGateway gateway = mock(LlmGateway.class);
     private final AuditService audit = mock(AuditService.class);
+    private final AiTodoFacade todoFacade = mock(AiTodoFacade.class);
     private AiAssistantServiceImpl service;
 
     @BeforeEach
@@ -47,7 +49,7 @@ class AiAssistantServiceImplTests {
             TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""), AiSession.class);
         }
         when(users.currentUser()).thenReturn(new CurrentUser(10L, 100L, "employee-10", Set.of()));
-        service = new AiAssistantServiceImpl(users, sessions, messages, drafts, feedbacks, gateway, audit);
+        service = new AiAssistantServiceImpl(users, sessions, messages, drafts, feedbacks, gateway, audit, todoFacade);
     }
 
     @Test

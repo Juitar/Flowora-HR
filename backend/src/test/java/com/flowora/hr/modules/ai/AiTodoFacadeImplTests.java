@@ -1,0 +1,53 @@
+package com.flowora.hr.modules.ai;
+
+import com.flowora.hr.common.result.PageResult;
+import com.flowora.hr.common.security.CurrentUser;
+import com.flowora.hr.common.security.CurrentUserProvider;
+import com.flowora.hr.modules.ai.service.impl.AiTodoFacadeImpl;
+import com.flowora.hr.modules.attendance.service.AttendanceQueryService;
+import com.flowora.hr.modules.auth.service.UserIdentityQueryService;
+import com.flowora.hr.modules.permission.model.PermissionContext;
+import com.flowora.hr.modules.permission.service.PermissionApplicationService;
+import com.flowora.hr.modules.process.service.ProcessQueryService;
+import com.flowora.hr.modules.process.vo.PageVO;
+import com.flowora.hr.modules.salary.service.SalaryQueryService;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+import java.util.Set;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+class AiTodoFacadeImplTests {
+    @Test
+    void aggregatesOnlyCurrentEmployeeDataAndDegradesIndividualSources() {
+        CurrentUserProvider users = mock(CurrentUserProvider.class);
+        UserIdentityQueryService identities = mock(UserIdentityQueryService.class);
+        PermissionApplicationService permissions = mock(PermissionApplicationService.class);
+        ProcessQueryService processes = mock(ProcessQueryService.class);
+        AttendanceQueryService attendance = mock(AttendanceQueryService.class);
+        SalaryQueryService salary = mock(SalaryQueryService.class);
+        when(users.currentUser()).thenReturn(new CurrentUser(10L, 20L, "E20", Set.of()));
+        when(permissions.getPermissionContext(10L)).thenReturn(new PermissionContext(
+                10L, 20L, List.of("EMPLOYEE"), Set.of("process:instance:view"), "SELF", 1, List.of()));
+        when(processes.myPending(anyLong(), anyLong(), any(), any(), any()))
+                .thenReturn(new PageVO<>(0, 1, 20, List.of()));
+        when(attendance.myLeaves(20L, java.time.YearMonth.now().toString(), null, 1, 20))
+                .thenReturn(new PageResult<>(0, 1, 20, List.of()));
+        when(attendance.myBalances(20L, java.time.Year.now().getValue())).thenReturn(List.of());
+        when(salary.myPayslips(20L)).thenThrow(new IllegalStateException("salary unavailable"));
+        AiTodoFacadeImpl facade = new AiTodoFacadeImpl(
+                users, identities, permissions, processes, attendance, salary);
+
+        var result = facade.currentUserTodos();
+
+        assertThat(result.get("warnings")).isEqualTo(List.of("PAYSLIP_TODOS_UNAVAILABLE"));
+        assertThat(result.get("payslips")).isEqualTo(List.of());
+        assertThat(result.get("evidence")).isEqualTo(List.of(
+                "process.myPending", "attendance.myLeaves/myBalances", "salary.myPayslips"));
+    }
+}

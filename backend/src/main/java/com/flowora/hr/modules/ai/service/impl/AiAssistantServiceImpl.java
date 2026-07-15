@@ -13,6 +13,7 @@ import com.flowora.hr.modules.ai.mapper.AiFeedbackMapper;
 import com.flowora.hr.modules.ai.mapper.AiMessageMapper;
 import com.flowora.hr.modules.ai.mapper.AiSessionMapper;
 import com.flowora.hr.modules.ai.service.AiAssistantService;
+import com.flowora.hr.modules.ai.service.AiTodoFacade;
 import com.flowora.hr.modules.ai.service.LlmGateway;
 import com.flowora.hr.modules.system.service.AuditEvent;
 import com.flowora.hr.modules.system.service.AuditService;
@@ -23,7 +24,6 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.LocalDateTime;
-import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -43,6 +43,7 @@ public class AiAssistantServiceImpl implements AiAssistantService {
     private final AiFeedbackMapper feedbacks;
     private final LlmGateway gateway;
     private final AuditService audit;
+    private final AiTodoFacade todoFacade;
     private final Map<Long, Boolean> cancelled = new ConcurrentHashMap<>();
 
     private AiSession ownSession(Long id) {
@@ -304,7 +305,7 @@ public class AiAssistantServiceImpl implements AiAssistantService {
 
     @Override
     public Map<String, Object> todos() {
-        return Map.of("items", List.of(), "source", "approval/attendance facades pending integration", "generatedAt", OffsetDateTime.now().toString());
+        return todoFacade.currentUserTodos();
     }
 
     @Override
