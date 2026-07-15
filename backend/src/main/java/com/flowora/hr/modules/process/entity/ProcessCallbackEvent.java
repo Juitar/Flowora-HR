@@ -27,6 +27,7 @@ public class ProcessCallbackEvent {
     private String lastError;
     private String consumerName;
     private String consumerStatus;
+    private String ackRequestId;
     private LocalDateTime acknowledgedAt;
     private LocalDateTime createTime;
     private LocalDateTime updateTime;
