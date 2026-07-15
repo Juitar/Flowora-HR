@@ -6,5 +6,7 @@ public interface EmployeeApplicationService {
  EmployeeNoResult confirmEmployeeNo(EmployeeNoCommand command);
  EmployeeNoResult releaseEmployeeNo(EmployeeNoCommand command);
  void syncAccount(EmployeeAccountSyncCommand command);
- UpdateEmployeeResult update(Long id,UpdateEmployeeRequest request); UpdateEmployeeResult updatePhone(Long id,UpdatePhoneRequest request);
+ UpdateEmployeeResult update(Long id,UpdateEmployeeRequest request);
+ UpdateEmployeeResult updateSelf(Long id,UpdateEmployeeRequest request);
+ UpdateEmployeeResult updatePhone(Long id,UpdatePhoneRequest request);
 }

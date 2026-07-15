@@ -3,15 +3,21 @@ package com.flowora.hr.modules.employee.service;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.flowora.hr.common.exception.BusinessException;
+import com.flowora.hr.common.security.CurrentUser;
+import com.flowora.hr.common.security.CurrentUserProvider;
+import com.flowora.hr.modules.employee.constant.EmployeeErrorCode;
 import com.flowora.hr.modules.employee.crypto.EmployeeCryptoService;
 import com.flowora.hr.modules.employee.dto.EmployeeLifecycleChangeCommand;
+import com.flowora.hr.modules.employee.dto.EmployeeAccountSyncCommand;
 import com.flowora.hr.modules.employee.entity.Employee;
 import com.flowora.hr.modules.employee.entity.EmployeeCommandRecord;
+import com.flowora.hr.modules.employee.entity.EmployeePersonalInfo;
 import com.flowora.hr.modules.employee.entity.EmployeeSalaryInfo;
 import com.flowora.hr.modules.employee.entity.EmployeeWorkHistory;
 import com.flowora.hr.modules.employee.entity.EmployeeWorkInfo;
 import com.flowora.hr.modules.employee.enums.LifecycleChangeType;
 import com.flowora.hr.modules.employee.integration.EmployeeAccessGateway;
+import com.flowora.hr.modules.employee.integration.EmployeeAccessContext;
 import com.flowora.hr.modules.employee.integration.EmployeeExternalGateway;
 import com.flowora.hr.modules.employee.mapper.*;
 import com.flowora.hr.modules.employee.service.impl.EmployeeApplicationServiceImpl;
@@ -27,6 +33,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.Map;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -51,6 +58,7 @@ class EmployeeApplicationServiceImplTest {
     @Mock private EmployeeExternalGateway externalGateway;
     @Mock private OrganizationQueryService organizationQueryService;
     @Mock private OrganizationEmployeeRelationApplicationService relationService;
+    @Mock private CurrentUserProvider currentUsers;
 
     private EmployeeApplicationServiceImpl service;
 
@@ -58,7 +66,8 @@ class EmployeeApplicationServiceImplTest {
     void setUp() {
         service = new EmployeeApplicationServiceImpl(employeeMapper, personalMapper, workMapper, salaryMapper,
                 salaryHistoryMapper, reusePoolMapper, changeMapper, commandMapper, workHistoryMapper, numberService,
-                crypto, accessGateway, externalGateway, organizationQueryService, relationService, new ObjectMapper());
+                crypto, accessGateway, externalGateway, organizationQueryService, currentUsers, relationService,
+                new ObjectMapper());
     }
 
     @Test
@@ -107,6 +116,109 @@ class EmployeeApplicationServiceImplTest {
         assertEquals(204030, exception.getCode());
         verifyNoInteractions(changeMapper, salaryHistoryMapper);
         verify(commandMapper, never()).insert(any(EmployeeCommandRecord.class));
+    }
+
+    @Test
+    void rejectsSelfUpdateForAnotherEmployeeBeforeDataAccess() {
+        when(currentUsers.currentUser()).thenReturn(new CurrentUser(9001L, 1001L, "E001", Set.of()));
+
+        BusinessException exception = assertThrows(BusinessException.class,
+                () -> service.updateSelf(2002L,
+                        new com.flowora.hr.modules.employee.dto.UpdateEmployeeRequest(
+                                1, Map.of("email", "x@y.com"))));
+
+        assertEquals(EmployeeErrorCode.ACCESS_FORBIDDEN, exception.getCode());
+        verifyNoInteractions(accessGateway, employeeMapper, personalMapper);
+    }
+
+    @Test
+    void synchronizesAccountAndRecordsIdempotencyResult() {
+        Employee employee = new Employee();
+        employee.setId(1001L);
+        employee.setVersion(2);
+        when(employeeMapper.selectById(1001L)).thenReturn(employee);
+        when(employeeMapper.updateById(employee)).thenReturn(1);
+
+        service.syncAccount(new EmployeeAccountSyncCommand(
+                1001L, 9001L, "PASSWORD_EXPIRED", "account-sync-1"));
+
+        assertEquals(9001L, employee.getUserId());
+        assertEquals("PASSWORD_EXPIRED", employee.getAccountStatus());
+        verify(commandMapper).insert(argThat((EmployeeCommandRecord record) -> "ACCOUNT_SYNC".equals(record.getCommandType())
+                && Long.valueOf(1001L).equals(record.getEmployeeId())
+                && "account-sync-1".equals(record.getRequestId())));
+    }
+
+    @Test
+    void rejectsAccountSyncReplayWithDifferentPayload() {
+        Employee employee = new Employee();
+        employee.setId(1001L);
+        employee.setUserId(9001L);
+        employee.setAccountStatus("PASSWORD_EXPIRED");
+        EmployeeCommandRecord previous = new EmployeeCommandRecord();
+        previous.setRequestId("account-sync-1");
+        previous.setCommandType("ACCOUNT_SYNC");
+        previous.setEmployeeId(1001L);
+        when(commandMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(previous);
+        when(employeeMapper.selectById(1001L)).thenReturn(employee);
+
+        BusinessException exception = assertThrows(BusinessException.class,
+                () -> service.syncAccount(new EmployeeAccountSyncCommand(
+                        1001L, 9002L, "PASSWORD_EXPIRED", "account-sync-1")));
+
+        assertEquals(EmployeeErrorCode.VERSION_CONFLICT, exception.getCode());
+        verify(employeeMapper, never()).updateById(any(Employee.class));
+    }
+
+    @Test
+    void rejectsEditableUpdateWhenPersonalRowWasNotUpdated() {
+        when(currentUsers.currentUser()).thenReturn(new CurrentUser(9001L, 1001L, "E001", Set.of()));
+        when(accessGateway.resolve("emp:detail:view", 1001L)).thenReturn(new EmployeeAccessContext(
+                true, false, 1001L, Set.of(), Set.of("email"), Set.of("email"),
+                false, false, 9001L));
+        Employee employee = new Employee();
+        employee.setId(1001L);
+        employee.setVersion(3);
+        EmployeePersonalInfo personal = new EmployeePersonalInfo();
+        personal.setEmployeeId(1001L);
+        personal.setEmail("old@example.com");
+        when(employeeMapper.selectById(1001L)).thenReturn(employee);
+        when(personalMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(personal);
+        when(personalMapper.updateById(personal)).thenReturn(0);
+
+        BusinessException exception = assertThrows(BusinessException.class,
+                () -> service.updateSelf(1001L,
+                        new com.flowora.hr.modules.employee.dto.UpdateEmployeeRequest(
+                                3, Map.of("email", "new@example.com"))));
+
+        assertEquals(EmployeeErrorCode.VERSION_CONFLICT, exception.getCode());
+        verify(employeeMapper, never()).updateById(any(Employee.class));
+    }
+
+    @Test
+    void updatesSelfEditableFieldThroughSelfFieldPolicy() {
+        when(currentUsers.currentUser()).thenReturn(new CurrentUser(9001L, 1001L, "E001", Set.of()));
+        when(accessGateway.resolve("emp:detail:view", 1001L)).thenReturn(new EmployeeAccessContext(
+                true, false, 1001L, Set.of(), Set.of("email"), Set.of("email"),
+                false, false, 9001L));
+        Employee employee = new Employee();
+        employee.setId(1001L);
+        employee.setVersion(3);
+        EmployeePersonalInfo personal = new EmployeePersonalInfo();
+        personal.setEmployeeId(1001L);
+        personal.setEmail("old@example.com");
+        when(employeeMapper.selectById(1001L)).thenReturn(employee);
+        when(personalMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(personal);
+        when(personalMapper.updateById(personal)).thenReturn(1);
+        when(employeeMapper.updateById(employee)).thenReturn(1);
+
+        var result = service.updateSelf(1001L,
+                new com.flowora.hr.modules.employee.dto.UpdateEmployeeRequest(
+                        3, Map.of("email", "new@example.com")));
+
+        assertEquals(Set.of("email"), result.updatedFields());
+        assertEquals("new@example.com", personal.getEmail());
+        verify(accessGateway).resolve("emp:detail:view", 1001L);
     }
 
     private void prepare(LifecycleChangeType type) {
