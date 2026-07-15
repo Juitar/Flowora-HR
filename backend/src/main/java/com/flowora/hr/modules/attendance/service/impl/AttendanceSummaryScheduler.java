@@ -7,6 +7,7 @@ import com.flowora.hr.modules.attendance.service.AttendanceDailySummaryService;
 import com.flowora.hr.modules.attendance.service.AttendanceMonthlySummaryService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -15,6 +16,7 @@ import java.time.YearMonth;
 import java.util.List;
 
 @Component
+@ConditionalOnProperty(name = "flowora.scheduling.enabled", havingValue = "true", matchIfMissing = true)
 public class AttendanceSummaryScheduler {
     private static final Logger LOG = LoggerFactory.getLogger(AttendanceSummaryScheduler.class);
     private final AttendanceGroupMemberMapper memberMapper;
@@ -37,7 +39,8 @@ public class AttendanceSummaryScheduler {
             try {
                 dailyService.recalculate(employeeId, date);
             } catch (RuntimeException exception) {
-                LOG.warn("考勤日报定时重算失败，employeeId={}, date={}", employeeId, date, exception);
+                LOG.warn("考勤日报定时重算失败，employeeId={}, date={}, failureType={}",
+                        employeeId, date, exception.getClass().getSimpleName());
             }
         }
     }
@@ -50,7 +53,8 @@ public class AttendanceSummaryScheduler {
             try {
                 monthlyService.generate(employeeId, month.toString());
             } catch (RuntimeException exception) {
-                LOG.warn("考勤月报定时生成失败，employeeId={}, month={}", employeeId, month, exception);
+                LOG.warn("考勤月报定时生成失败，employeeId={}, month={}, failureType={}",
+                        employeeId, month, exception.getClass().getSimpleName());
             }
         }
     }

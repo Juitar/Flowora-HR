@@ -16,9 +16,11 @@ import java.time.LocalDateTime;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.when;
 
 class AttendanceApplicationServiceTests {
@@ -49,5 +51,35 @@ class AttendanceApplicationServiceTests {
         assertEquals(99L, result.getProcessInstanceId());
         verify(balanceService).freeze(7L, "ANNUAL", 2026, new BigDecimal("8.00"));
         verify(gateway).start(any());
+    }
+
+    @Test
+    void repeatedRequestIdReturnsTheOriginalLeaveWithoutRefreezingOrRestartingApproval() {
+        LeaveRequestMapper leaveMapper = mock(LeaveRequestMapper.class);
+        LeaveRequest existing = new LeaveRequest();
+        existing.setId(9L); existing.setEmployeeId(7L); existing.setLeaveType("ANNUAL");
+        existing.setStartTime(LocalDateTime.of(2026, 7, 20, 9, 0));
+        existing.setEndTime(LocalDateTime.of(2026, 7, 20, 18, 0));
+        existing.setDurationHours(new BigDecimal("8.00")); existing.setReason("年假");
+        existing.setRequestId("req-1"); existing.setApprovalStatus("APPROVING");
+        when(leaveMapper.selectOne(any())).thenReturn(existing);
+        LeaveBalanceService balanceService = mock(LeaveBalanceService.class);
+        WorkCalendarQueryService calendar = mock(WorkCalendarQueryService.class);
+        when(calendar.isWorkday(any())).thenReturn(true);
+        AttendanceApprovalGateway gateway = mock(AttendanceApprovalGateway.class);
+        @SuppressWarnings("unchecked") ObjectProvider<AttendanceApprovalGateway> provider = mock(ObjectProvider.class);
+        when(provider.getIfAvailable()).thenReturn(gateway);
+        AttendanceApplicationService service = new AttendanceApplicationServiceImpl(leaveMapper,
+                mock(OvertimeRequestMapper.class), mock(RepairRequestMapper.class), balanceService,
+                mock(RepairRequestPolicy.class), new AttendanceDurationAllocator(), calendar, provider);
+
+        LeaveRequest result = service.submitLeave(7L, 3L, new LeaveApplicationCommand("ANNUAL",
+                existing.getStartTime(), existing.getEndTime(), new BigDecimal("8.0"),
+                "年假", null, "req-1"));
+
+        assertEquals(9L, result.getId());
+        verify(leaveMapper, never()).insert(any(LeaveRequest.class));
+        verify(balanceService, never()).freeze(any(), any(), anyInt(), any());
+        verify(gateway, never()).start(any());
     }
 }

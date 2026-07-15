@@ -1,9 +1,17 @@
 package com.flowora.hr.modules.attendance.dto;
 
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
-public record OvertimeApplicationCommand(LocalDateTime startTime, LocalDateTime endTime,
-                                         BigDecimal durationHours, String convertType,
-                                         String reason, String requestId) {
+public record OvertimeApplicationCommand(@NotNull LocalDateTime startTime,
+                                         @NotNull LocalDateTime endTime,
+                                         @NotNull @DecimalMin(value = "0", inclusive = false) BigDecimal durationHours,
+                                         @NotBlank String convertType,
+                                         @NotBlank @Size(max = 500) String reason,
+                                         @NotBlank @Size(max = 64) String requestId) {
 }

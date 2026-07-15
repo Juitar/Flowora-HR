@@ -12,7 +12,7 @@ import java.time.LocalDateTime;
 @Data
 @TableName("att_leave_request")
 public class LeaveRequest {
-    @TableId(type = IdType.AUTO) private Long id;
+    @TableId(type = IdType.ASSIGN_ID) private Long id;
     private Long employeeId;
     private String leaveType;
     private LocalDateTime startTime;
@@ -20,6 +20,7 @@ public class LeaveRequest {
     private BigDecimal durationHours;
     private String reason;
     private Long attachmentId;
+    private String requestId;
     private String businessCode;
     private Long processInstanceId;
     private String approvalStatus;

@@ -10,7 +10,7 @@ import java.time.LocalDateTime;
 @Data
 @TableName("att_callback_event_consumption")
 public class AttendanceCallbackEventConsumption {
-    @TableId(type = IdType.AUTO) private Long id;
+    @TableId(type = IdType.ASSIGN_ID) private Long id;
     private String eventId;
     private Long processInstanceId;
     private String businessType;

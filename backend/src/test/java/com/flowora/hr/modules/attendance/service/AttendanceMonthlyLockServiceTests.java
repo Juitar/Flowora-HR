@@ -77,6 +77,33 @@ class AttendanceMonthlyLockServiceTests {
         verify(recalculationService).processPending(7L, "2026-07");
     }
 
+    @Test
+    void cancellationUnlocksOnlyWhenTheBatchOwnsTheSummary() {
+        when(operationMapper.selectOne(any())).thenReturn(null);
+        when(operationMapper.insertIgnore(any())).thenReturn(1);
+        when(summaryMapper.selectOne(any())).thenReturn(summary("LOCKED", 99L));
+        when(summaryMapper.unlockOwned(1L, 99L)).thenReturn(1);
+
+        service.unlockIfOwned(7L, "2026-07", 99L, "req-cancel-unlock");
+
+        verify(summaryMapper).unlockOwned(1L, 99L);
+        verify(recalculationService).processPending(7L, "2026-07");
+    }
+
+    @Test
+    void cancellationDoesNotUnlockAnotherBatchOrRequireAnExistingSummary() {
+        when(operationMapper.selectOne(any())).thenReturn(null);
+        when(operationMapper.insertIgnore(any())).thenReturn(1);
+        when(summaryMapper.selectOne(any())).thenReturn(summary("LOCKED", 100L))
+                .thenReturn(null);
+
+        service.unlockIfOwned(7L, "2026-07", 99L, "req-other-owner");
+        service.unlockIfOwned(8L, "2026-07", 99L, "req-no-summary");
+
+        verify(summaryMapper, never()).unlockOwned(anyLong(), anyLong());
+        verify(recalculationService, never()).processPending(anyLong(), any());
+    }
+
     private MonthlySummary summary(String status, Long owner) {
         MonthlySummary summary = new MonthlySummary();
         summary.setId(1L);

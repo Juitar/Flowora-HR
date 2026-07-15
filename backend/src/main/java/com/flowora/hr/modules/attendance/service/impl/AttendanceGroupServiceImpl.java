@@ -92,6 +92,22 @@ public class AttendanceGroupServiceImpl implements AttendanceGroupService {
     }
 
     @Override
+    @Transactional
+    public void refreshMembers(Long id, Long operatorId) {
+        requireOperator(operatorId);
+        AttendanceGroup group = groupMapper.selectById(id);
+        if (group == null || !"ENABLED".equals(group.getStatus())) throw notFound();
+        replaceMembers(id, scopes(id).stream().map(source -> {
+            AttendanceGroupCommand.Scope target = new AttendanceGroupCommand.Scope();
+            target.setScopeType(source.getScopeType());
+            target.setScopeId(source.getScopeId());
+            target.setEffectiveStartDate(source.getEffectiveStartDate());
+            target.setEffectiveEndDate(source.getEffectiveEndDate());
+            return target;
+        }).toList(), operatorId);
+    }
+
+    @Override
     public PageResult<AttendanceGroupView> page(long page, long size, String status, String keyword,
                                                 String sortBy, boolean ascending) {
         if (page < 1 || size < 1 || size > 200 || sortBy == null || !SORT_FIELDS.contains(sortBy)) {

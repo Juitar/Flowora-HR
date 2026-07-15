@@ -9,9 +9,9 @@ import org.apache.ibatis.annotations.Insert;
 public interface MonthlyLockOperationMapper extends BaseMapper<MonthlyLockOperation> {
     @Insert("""
             INSERT IGNORE INTO att_monthly_lock_operation
-                (request_id, employee_id, summary_month, salary_batch_id, operation_type, processed_time)
+                (id, request_id, employee_id, summary_month, salary_batch_id, operation_type, processed_time)
             VALUES
-                (#{requestId}, #{employeeId}, #{summaryMonth}, #{salaryBatchId}, #{operationType}, #{processedTime})
+                (#{id}, #{requestId}, #{employeeId}, #{summaryMonth}, #{salaryBatchId}, #{operationType}, #{processedTime})
             """)
     int insertIgnore(MonthlyLockOperation operation);
 }

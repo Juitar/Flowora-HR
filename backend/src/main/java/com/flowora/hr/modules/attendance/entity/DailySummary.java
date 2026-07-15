@@ -12,7 +12,7 @@ import java.time.LocalDateTime;
 @Data
 @TableName("att_daily_summary")
 public class DailySummary {
-    @TableId(type = IdType.AUTO) private Long id;
+    @TableId(type = IdType.ASSIGN_ID) private Long id;
     private Long employeeId;
     private LocalDate workDate;
     private LocalDateTime onDutyTime;

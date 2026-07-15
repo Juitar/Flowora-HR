@@ -12,7 +12,7 @@ import java.time.LocalTime;
 @Data
 @TableName("att_employee_shift_calendar")
 public class EmployeeShiftCalendar {
-    @TableId(type = IdType.AUTO) private Long id;
+    @TableId(type = IdType.ASSIGN_ID) private Long id;
     private Long employeeId;
     private LocalDate shiftDate;
     private Long attendanceGroupId;

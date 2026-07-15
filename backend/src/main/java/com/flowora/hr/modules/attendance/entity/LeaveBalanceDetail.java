@@ -11,7 +11,7 @@ import java.time.LocalDateTime;
 @Data
 @TableName("att_leave_balance_detail")
 public class LeaveBalanceDetail {
-    @TableId(type = IdType.AUTO) private Long id;
+    @TableId(type = IdType.ASSIGN_ID) private Long id;
     private Long employeeId;
     private String leaveType;
     private Integer balanceYear;
@@ -19,6 +19,7 @@ public class LeaveBalanceDetail {
     private Long sourceId;
     private BigDecimal grantHours;
     private BigDecimal usedHours;
+    private BigDecimal frozenHours;
     private BigDecimal remainingHours;
     private LocalDateTime expireTime;
     private String status;

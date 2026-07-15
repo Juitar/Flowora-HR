@@ -11,6 +11,8 @@ public interface AttendanceGroupService {
 
     AttendanceGroupView get(Long id);
 
+    void refreshMembers(Long id, Long operatorId);
+
     PageResult<AttendanceGroupView> page(long page, long size, String status, String keyword,
                                          String sortBy, boolean ascending);
 }

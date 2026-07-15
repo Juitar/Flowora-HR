@@ -12,7 +12,7 @@ import java.time.LocalDateTime;
 @Data
 @TableName("att_group_scope")
 public class AttendanceGroupScope {
-    @TableId(type = IdType.AUTO) private Long id;
+    @TableId(type = IdType.ASSIGN_ID) private Long id;
     private Long groupId;
     private String scopeType;
     private Long scopeId;

@@ -11,7 +11,7 @@ import java.math.BigDecimal;
 @Data
 @TableName("att_group_point")
 public class AttendanceGroupPoint {
-    @TableId(type = IdType.AUTO) private Long id;
+    @TableId(type = IdType.ASSIGN_ID) private Long id;
     private Long groupId;
     private String pointName;
     private BigDecimal longitude;

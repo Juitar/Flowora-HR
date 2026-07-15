@@ -15,6 +15,8 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.time.Duration;
 import java.time.LocalDate;
@@ -26,6 +28,7 @@ import java.util.UUID;
 
 @Service
 public class AttendanceCheckinServiceImpl implements AttendanceCheckinService {
+    private static final Logger LOG = LoggerFactory.getLogger(AttendanceCheckinServiceImpl.class);
     private static final Set<String> CHECK_TYPES = Set.of("ON_DUTY", "OFF_DUTY");
     private static final DefaultRedisScript<Long> UNLOCK_SCRIPT = new DefaultRedisScript<>(
             "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) else return 0 end", Long.class);
@@ -98,7 +101,12 @@ public class AttendanceCheckinServiceImpl implements AttendanceCheckinService {
             return CheckinResult.builder().checkRequired(true).recordId(record.getId())
                     .status(record.getStatus()).reason(record.getAbnormalReason()).checkTime(now).build();
         } finally {
-            redisTemplate.execute(UNLOCK_SCRIPT, List.of(lockKey), lockToken);
+            try {
+                redisTemplate.execute(UNLOCK_SCRIPT, List.of(lockKey), lockToken);
+            } catch (RuntimeException exception) {
+                LOG.warn("考勤打卡防重锁释放失败，等待 TTL 自动释放，employeeId={}, workDate={}, checkType={}, failureType={}",
+                        employeeId, workDate, command.getCheckType(), exception.getClass().getSimpleName());
+            }
         }
     }
 

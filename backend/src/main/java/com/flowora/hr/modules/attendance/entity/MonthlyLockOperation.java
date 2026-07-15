@@ -10,7 +10,7 @@ import java.time.LocalDateTime;
 @Data
 @TableName("att_monthly_lock_operation")
 public class MonthlyLockOperation {
-    @TableId(type = IdType.AUTO)
+    @TableId(type = IdType.ASSIGN_ID)
     private Long id;
     private String requestId;
     private Long employeeId;

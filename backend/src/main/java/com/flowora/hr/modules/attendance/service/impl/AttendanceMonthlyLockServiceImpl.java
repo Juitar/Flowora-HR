@@ -1,6 +1,7 @@
 package com.flowora.hr.modules.attendance.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.flowora.hr.common.exception.BusinessException;
 import com.flowora.hr.modules.attendance.entity.MonthlyLockOperation;
 import com.flowora.hr.modules.attendance.entity.MonthlySummary;
@@ -133,6 +134,7 @@ public class AttendanceMonthlyLockServiceImpl implements AttendanceMonthlyLockSe
     private void recordOperation(Long employeeId, String summaryMonth, Long salaryBatchId,
                                  String requestId, String operationType) {
         MonthlyLockOperation operation = new MonthlyLockOperation();
+        operation.setId(IdWorker.getId());
         operation.setRequestId(requestId);
         operation.setEmployeeId(employeeId);
         operation.setSummaryMonth(summaryMonth);
