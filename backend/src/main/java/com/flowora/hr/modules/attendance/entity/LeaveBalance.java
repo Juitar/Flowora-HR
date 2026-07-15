@@ -12,7 +12,7 @@ import java.time.LocalDateTime;
 @Data
 @TableName("att_leave_balance")
 public class LeaveBalance {
-    @TableId(type = IdType.AUTO) private Long id;
+    @TableId(type = IdType.ASSIGN_ID) private Long id;
     private Long employeeId;
     private String leaveType;
     private Integer year;

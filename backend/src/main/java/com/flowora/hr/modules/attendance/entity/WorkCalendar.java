@@ -11,7 +11,7 @@ import java.time.LocalDateTime;
 @Data
 @TableName("att_work_calendar")
 public class WorkCalendar {
-    @TableId(type = IdType.AUTO) private Long id;
+    @TableId(type = IdType.ASSIGN_ID) private Long id;
     private LocalDate calendarDate;
     private String dayType;
     private String holidayName;

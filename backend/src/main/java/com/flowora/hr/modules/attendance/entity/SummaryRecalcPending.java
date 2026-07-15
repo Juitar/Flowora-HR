@@ -11,7 +11,7 @@ import java.time.LocalDate;
 @Data
 @TableName("att_summary_recalc_pending")
 public class SummaryRecalcPending {
-    @TableId(type = IdType.AUTO) private Long id;
+    @TableId(type = IdType.ASSIGN_ID) private Long id;
     private String eventId;
     private String businessType;
     private Long businessId;

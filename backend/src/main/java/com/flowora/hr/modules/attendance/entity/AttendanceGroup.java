@@ -12,7 +12,7 @@ import java.time.LocalTime;
 @Data
 @TableName("att_attendance_group")
 public class AttendanceGroup {
-    @TableId(type = IdType.AUTO) private Long id;
+    @TableId(type = IdType.ASSIGN_ID) private Long id;
     private String groupName;
     private String workType;
     private LocalTime workStartTime;

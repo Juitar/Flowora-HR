@@ -11,7 +11,7 @@ import java.time.LocalDateTime;
 @Data
 @TableName("att_monthly_summary")
 public class MonthlySummary {
-    @TableId(type = IdType.AUTO) private Long id;
+    @TableId(type = IdType.ASSIGN_ID) private Long id;
     private Long employeeId;
     private String summaryMonth;
     private BigDecimal workDays;

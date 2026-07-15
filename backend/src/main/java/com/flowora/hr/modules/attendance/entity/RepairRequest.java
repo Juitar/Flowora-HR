@@ -12,13 +12,14 @@ import java.time.LocalDateTime;
 @Data
 @TableName("att_repair_request")
 public class RepairRequest {
-    @TableId(type = IdType.AUTO) private Long id;
+    @TableId(type = IdType.ASSIGN_ID) private Long id;
     private Long employeeId;
     private LocalDate workDate;
     private String checkType;
     private LocalDateTime repairTime;
     private String repairMonth;
     private String reason;
+    private String requestId;
     private String businessCode;
     private Long processInstanceId;
     private String approvalStatus;

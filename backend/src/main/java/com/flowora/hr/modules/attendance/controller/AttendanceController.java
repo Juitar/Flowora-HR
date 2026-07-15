@@ -32,8 +32,14 @@ import com.flowora.hr.modules.attendance.service.AttendanceQueryService;
 import com.flowora.hr.modules.attendance.service.EmployeeShiftCalendarService;
 import com.flowora.hr.modules.attendance.service.WorkCalendarService;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Size;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -111,20 +117,20 @@ public class AttendanceController {
 
     @PostMapping("/work-calendar")
     @PreAuthorize("hasAuthority('att:group:manage')")
-    public Result<?> saveCalendar(@RequestBody List<WorkCalendarCommand> commands) {
+    public Result<?> saveCalendar(@Valid @RequestBody List<@Valid WorkCalendarCommand> commands) {
         return Result.success(calendarService.saveAll(commands, current().currentUserId()).stream()
                 .map(this::toView).toList());
     }
 
     @PutMapping("/work-calendar/{id}")
     @PreAuthorize("hasAuthority('att:group:manage')")
-    public Result<?> updateCalendar(@PathVariable Long id, @RequestBody WorkCalendarCommand command) {
+    public Result<?> updateCalendar(@PathVariable Long id, @Valid @RequestBody WorkCalendarCommand command) {
         return Result.success(toView(calendarService.update(id, command, current().currentUserId())));
     }
 
     @PostMapping("/employee-shifts")
     @PreAuthorize("hasAuthority('att:group:manage')")
-    public Result<?> saveShift(@RequestBody EmployeeShiftRequest command) {
+    public Result<?> saveShift(@Valid @RequestBody EmployeeShiftRequest command) {
         Long employeeId = allowedEmployee(command.employeeId(), "att:group:manage");
         EmployeeShiftCommand secured = new EmployeeShiftCommand(employeeId, command.shiftDate(),
                 command.attendanceGroupId(), command.shiftType(), command.onDutyTime(), command.offDutyTime(),
@@ -134,7 +140,7 @@ public class AttendanceController {
 
     @PutMapping("/employee-shifts/{id}")
     @PreAuthorize("hasAuthority('att:group:manage')")
-    public Result<?> updateShift(@PathVariable Long id, @RequestBody EmployeeShiftRequest command) {
+    public Result<?> updateShift(@PathVariable Long id, @Valid @RequestBody EmployeeShiftRequest command) {
         Long employeeId = allowedEmployee(command.employeeId(), "att:group:manage");
         EmployeeShiftCommand secured = new EmployeeShiftCommand(employeeId, command.shiftDate(),
                 command.attendanceGroupId(), command.shiftType(), command.onDutyTime(), command.offDutyTime(),
@@ -148,7 +154,8 @@ public class AttendanceController {
                             @RequestParam(required = false) List<Long> employeeIds,
                             @RequestParam(defaultValue = "1") long page,
                             @RequestParam(defaultValue = "20") long size) {
-        List<Long> scope = current().resolveEmployeeScope("att:record:view",
+        String permission = grantedPermission("att:record:view", "att:group:manage");
+        List<Long> scope = current().resolveEmployeeScope(permission,
                 employeeIds == null ? List.of() : employeeIds);
         return Result.success(queryService.shifts(scope, month, page, size));
     }
@@ -172,7 +179,7 @@ public class AttendanceController {
 
     @PostMapping("/leaves")
     @PreAuthorize("hasAuthority('att:leave:apply')")
-    public Result<?> leave(@RequestBody LeaveApplicationCommand command) {
+    public Result<?> leave(@Valid @RequestBody LeaveApplicationCommand command) {
         AttendanceCurrentUserGateway user = current();
         return Result.success(toView(applicationService.submitLeave(user.currentEmployeeId(), user.currentUserId(), command)));
     }
@@ -187,14 +194,14 @@ public class AttendanceController {
 
     @PostMapping("/overtimes")
     @PreAuthorize("hasAuthority('att:overtime:apply')")
-    public Result<?> overtime(@RequestBody OvertimeApplicationCommand command) {
+    public Result<?> overtime(@Valid @RequestBody OvertimeApplicationCommand command) {
         AttendanceCurrentUserGateway user = current();
         return Result.success(toView(applicationService.submitOvertime(user.currentEmployeeId(), user.currentUserId(), command)));
     }
 
     @PostMapping("/repairs")
     @PreAuthorize("hasAuthority('att:repair:apply')")
-    public Result<?> repair(@RequestBody RepairApplicationCommand command) {
+    public Result<?> repair(@Valid @RequestBody RepairApplicationCommand command) {
         AttendanceCurrentUserGateway user = current();
         return Result.success(toView(applicationService.submitRepair(user.currentEmployeeId(), user.currentUserId(), command)));
     }
@@ -207,21 +214,21 @@ public class AttendanceController {
 
     @PostMapping("/summaries/daily/recalculate")
     @PreAuthorize("hasAuthority('att:summary:review')")
-    public Result<?> recalculateDaily(@RequestBody DailySummaryCommand command) {
+    public Result<?> recalculateDaily(@Valid @RequestBody DailySummaryCommand command) {
         Long employeeId = allowedEmployee(command.employeeId(), "att:summary:review");
         return Result.success(toView(dailySummaryService.recalculate(employeeId, command.workDate())));
     }
 
     @PostMapping("/summaries/monthly/generate")
     @PreAuthorize("hasAuthority('att:summary:review')")
-    public Result<?> generateMonthly(@RequestBody MonthlySummaryCommand command) {
+    public Result<?> generateMonthly(@Valid @RequestBody MonthlySummaryCommand command) {
         Long employeeId = allowedEmployee(command.employeeId(), "att:summary:review");
         return Result.success(toView(monthlySummaryService.generate(employeeId, command.summaryMonth())));
     }
 
     @PostMapping("/summaries/monthly/{id}/review")
     @PreAuthorize("hasAuthority('att:summary:review')")
-    public Result<?> reviewMonthly(@PathVariable Long id, @RequestBody MonthlyReviewCommand command) {
+    public Result<?> reviewMonthly(@PathVariable Long id, @Valid @RequestBody MonthlyReviewCommand command) {
         return Result.success(toView(monthlyReviewService.review(id, command.action(), current().currentUserId())));
     }
 
@@ -231,7 +238,8 @@ public class AttendanceController {
                              @RequestParam(required = false) List<Long> employeeIds,
                              @RequestParam(defaultValue = "1") long page,
                              @RequestParam(defaultValue = "20") long size) {
-        List<Long> scope = current().resolveEmployeeScope("att:record:view",
+        String permission = grantedPermission("att:record:view", "att:summary:review");
+        List<Long> scope = current().resolveEmployeeScope(permission,
                 employeeIds == null ? List.of() : employeeIds);
         return Result.success(queryService.monthly(scope, month, status, page, size));
     }
@@ -246,6 +254,18 @@ public class AttendanceController {
         List<Long> allowed = current().resolveEmployeeScope(permission, List.of(employeeId));
         if (!allowed.contains(employeeId)) throw new BusinessException(2_07_001, "无权操作该员工考勤数据");
         return employeeId;
+    }
+
+    private String grantedPermission(String... candidates) {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication != null) {
+            for (String candidate : candidates) {
+                boolean granted = authentication.getAuthorities().stream()
+                        .anyMatch(authority -> candidate.equals(authority.getAuthority()));
+                if (granted) return candidate;
+            }
+        }
+        throw new BusinessException(2_07_001, "无权访问考勤数据");
     }
 
     private MonthlySummaryView toView(MonthlySummary item) {
@@ -291,10 +311,16 @@ public class AttendanceController {
                 item.getReason(), item.getApprovalStatus(), item.getProcessInstanceId(), item.getSubmitTime());
     }
 
-    public record DailySummaryCommand(Long employeeId, LocalDate workDate) { }
-    public record MonthlySummaryCommand(Long employeeId, String summaryMonth) { }
-    public record MonthlyReviewCommand(String action) { }
-    public record EmployeeShiftRequest(Long employeeId, LocalDate shiftDate, Long attendanceGroupId,
-                                       String shiftType, java.time.LocalTime onDutyTime,
-                                       java.time.LocalTime offDutyTime, String status, String remark) { }
+    public record DailySummaryCommand(@NotNull @Positive Long employeeId, @NotNull LocalDate workDate) { }
+    public record MonthlySummaryCommand(@NotNull @Positive Long employeeId,
+                                        @NotBlank @Size(max = 7) String summaryMonth) { }
+    public record MonthlyReviewCommand(@NotBlank String action) { }
+    public record EmployeeShiftRequest(@NotNull @Positive Long employeeId,
+                                       @NotNull LocalDate shiftDate,
+                                       @NotNull @Positive Long attendanceGroupId,
+                                       @NotBlank String shiftType,
+                                       java.time.LocalTime onDutyTime,
+                                       java.time.LocalTime offDutyTime,
+                                       @NotBlank String status,
+                                       @Size(max = 500) String remark) { }
 }

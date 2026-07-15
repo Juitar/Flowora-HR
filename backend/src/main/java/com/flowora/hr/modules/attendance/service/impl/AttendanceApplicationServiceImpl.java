@@ -31,6 +31,7 @@ import java.time.LocalDateTime;
 import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
@@ -84,6 +85,9 @@ public class AttendanceApplicationServiceImpl implements AttendanceApplicationSe
         }
         durationAllocator.allocateLeave(command.startTime(), command.endTime(), command.durationHours(),
                 calendarService::isWorkday);
+        LeaveRequest duplicate = leaveMapper.selectOne(new LambdaQueryWrapper<LeaveRequest>()
+                .eq(LeaveRequest::getRequestId, command.requestId()));
+        if (duplicate != null) return duplicateLeave(duplicate, employeeId, command);
         if (leaveMapper.selectCount(new LambdaQueryWrapper<LeaveRequest>()
                 .eq(LeaveRequest::getEmployeeId, employeeId)
                 .in(LeaveRequest::getApprovalStatus, "APPROVING", "APPROVED")
@@ -99,6 +103,7 @@ public class AttendanceApplicationServiceImpl implements AttendanceApplicationSe
         request.setDurationHours(money(command.durationHours()));
         request.setReason(command.reason().trim());
         request.setAttachmentId(command.attachmentId());
+        request.setRequestId(command.requestId().trim());
         request.setBusinessCode(code("LEAVE"));
         request.setApprovalStatus("DRAFT");
         request.setIsDeleted(0);
@@ -134,6 +139,9 @@ public class AttendanceApplicationServiceImpl implements AttendanceApplicationSe
         if (command.durationHours().compareTo(elapsedHours) > 0) {
             throw invalid("加班小时数不能超过申请起止时间跨度");
         }
+        OvertimeRequest duplicate = overtimeMapper.selectOne(new LambdaQueryWrapper<OvertimeRequest>()
+                .eq(OvertimeRequest::getRequestId, command.requestId()));
+        if (duplicate != null) return duplicateOvertime(duplicate, employeeId, command);
         if (overtimeMapper.selectCount(new LambdaQueryWrapper<OvertimeRequest>()
                 .eq(OvertimeRequest::getEmployeeId, employeeId)
                 .in(OvertimeRequest::getApprovalStatus, "APPROVING", "APPROVED")
@@ -148,6 +156,7 @@ public class AttendanceApplicationServiceImpl implements AttendanceApplicationSe
         request.setDurationHours(money(command.durationHours()));
         request.setConvertType(command.convertType());
         request.setReason(command.reason().trim());
+        request.setRequestId(command.requestId().trim());
         request.setBusinessCode(code("OT"));
         request.setApprovalStatus("DRAFT");
         request.setIsDeleted(0);
@@ -173,6 +182,9 @@ public class AttendanceApplicationServiceImpl implements AttendanceApplicationSe
             throw invalid("补卡申请参数不合法");
         }
         String repairMonth = YearMonth.from(command.workDate()).toString();
+        RepairRequest duplicate = repairMapper.selectOne(new LambdaQueryWrapper<RepairRequest>()
+                .eq(RepairRequest::getRequestId, command.requestId()));
+        if (duplicate != null) return duplicateRepair(duplicate, employeeId, command);
         repairPolicy.validateCanSubmit(employeeId, repairMonth);
         RepairRequest request = new RepairRequest();
         request.setEmployeeId(employeeId);
@@ -181,6 +193,7 @@ public class AttendanceApplicationServiceImpl implements AttendanceApplicationSe
         request.setRepairTime(command.repairTime());
         request.setRepairMonth(repairMonth);
         request.setReason(command.reason().trim());
+        request.setRequestId(command.requestId().trim());
         request.setBusinessCode(code("REPAIR"));
         request.setApprovalStatus("DRAFT");
         request.setIsDeleted(0);
@@ -205,6 +218,49 @@ public class AttendanceApplicationServiceImpl implements AttendanceApplicationSe
         return result;
     }
 
+    private LeaveRequest duplicateLeave(LeaveRequest existing, Long employeeId,
+                                        LeaveApplicationCommand command) {
+        if (!Objects.equals(existing.getEmployeeId(), employeeId)
+                || !Objects.equals(existing.getLeaveType(), command.leaveType())
+                || !Objects.equals(existing.getStartTime(), command.startTime())
+                || !Objects.equals(existing.getEndTime(), command.endTime())
+                || !same(existing.getDurationHours(), command.durationHours())
+                || !Objects.equals(existing.getReason(), command.reason().trim())
+                || !Objects.equals(existing.getAttachmentId(), command.attachmentId())) {
+            throw invalid("请假申请 requestId 已被其他请求使用");
+        }
+        return existing;
+    }
+
+    private OvertimeRequest duplicateOvertime(OvertimeRequest existing, Long employeeId,
+                                               OvertimeApplicationCommand command) {
+        if (!Objects.equals(existing.getEmployeeId(), employeeId)
+                || !Objects.equals(existing.getStartTime(), command.startTime())
+                || !Objects.equals(existing.getEndTime(), command.endTime())
+                || !same(existing.getDurationHours(), command.durationHours())
+                || !Objects.equals(existing.getConvertType(), command.convertType())
+                || !Objects.equals(existing.getReason(), command.reason().trim())) {
+            throw invalid("加班申请 requestId 已被其他请求使用");
+        }
+        return existing;
+    }
+
+    private RepairRequest duplicateRepair(RepairRequest existing, Long employeeId,
+                                           RepairApplicationCommand command) {
+        if (!Objects.equals(existing.getEmployeeId(), employeeId)
+                || !Objects.equals(existing.getWorkDate(), command.workDate())
+                || !Objects.equals(existing.getCheckType(), command.checkType())
+                || !Objects.equals(existing.getRepairTime(), command.repairTime())
+                || !Objects.equals(existing.getReason(), command.reason().trim())) {
+            throw invalid("补卡申请 requestId 已被其他请求使用");
+        }
+        return existing;
+    }
+
+    private boolean same(BigDecimal left, BigDecimal right) {
+        return left != null && right != null && left.compareTo(right) == 0;
+    }
+
     private boolean validPeriod(LocalDateTime start, LocalDateTime end, BigDecimal hours) {
         return start != null && end != null && end.isAfter(start) && hours != null && hours.signum() > 0;
     }
@@ -214,7 +270,7 @@ public class AttendanceApplicationServiceImpl implements AttendanceApplicationSe
     }
 
     private boolean invalidRequestId(String value) {
-        return value == null || value.isBlank() || value.length() > 64;
+        return value == null || value.isBlank() || value.length() > 64 || !value.equals(value.trim());
     }
 
     private void validateIdentity(Long employeeId, Long userId) {

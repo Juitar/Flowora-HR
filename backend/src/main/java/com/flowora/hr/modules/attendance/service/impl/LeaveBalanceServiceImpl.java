@@ -2,6 +2,7 @@ package com.flowora.hr.modules.attendance.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.flowora.hr.common.exception.BusinessException;
+import com.flowora.hr.modules.attendance.dto.AnnualLeaveGrantResult;
 import com.flowora.hr.modules.attendance.entity.LeaveBalance;
 import com.flowora.hr.modules.attendance.entity.LeaveBalanceDetail;
 import com.flowora.hr.modules.attendance.mapper.LeaveBalanceDetailMapper;
@@ -37,6 +38,9 @@ public class LeaveBalanceServiceImpl implements LeaveBalanceService {
         if (balance.getRemainingHours().compareTo(hours) < 0) {
             throw new BusinessException(2_07_006, "假期余额不足");
         }
+        if ("COMP_TIME".equals(leaveType)) {
+            freezeCompTimeDetails(employeeId, year, hours);
+        }
         balance.setFrozenHours(balance.getFrozenHours().add(hours));
         balance.setRemainingHours(balance.getRemainingHours().subtract(hours));
         updateBalance(balance);
@@ -53,7 +57,7 @@ public class LeaveBalanceServiceImpl implements LeaveBalanceService {
         balance.setFrozenHours(balance.getFrozenHours().subtract(hours));
         balance.setUsedHours(balance.getUsedHours().add(hours));
         if ("COMP_TIME".equals(leaveType)) {
-            consumeCompTimeDetails(employeeId, year, hours);
+            approveFrozenCompTimeDetails(employeeId, year, hours);
         }
         updateBalance(balance);
     }
@@ -67,7 +71,9 @@ public class LeaveBalanceServiceImpl implements LeaveBalanceService {
             throw new BusinessException(2_07_006, "冻结假期余额不足");
         }
         balance.setFrozenHours(balance.getFrozenHours().subtract(hours));
-        balance.setRemainingHours(balance.getRemainingHours().add(hours));
+        BigDecimal released = "COMP_TIME".equals(leaveType)
+                ? releaseFrozenCompTimeDetails(employeeId, year, hours, LocalDateTime.now()) : hours;
+        balance.setRemainingHours(balance.getRemainingHours().add(released));
         updateBalance(balance);
     }
 
@@ -76,6 +82,9 @@ public class LeaveBalanceServiceImpl implements LeaveBalanceService {
     public void grantCompTime(Long employeeId, Long overtimeRequestId, BigDecimal hours, YearMonth overtimeMonth) {
         policy.validateBalanceDeduction(hours);
         if (detailMapper.selectCount(new LambdaQueryWrapper<LeaveBalanceDetail>()
+                .eq(LeaveBalanceDetail::getEmployeeId, employeeId)
+                .eq(LeaveBalanceDetail::getLeaveType, "COMP_TIME")
+                .eq(LeaveBalanceDetail::getBalanceYear, overtimeMonth.getYear())
                 .eq(LeaveBalanceDetail::getSourceType, "OVERTIME")
                 .eq(LeaveBalanceDetail::getSourceId, overtimeRequestId)) > 0) {
             return;
@@ -88,6 +97,7 @@ public class LeaveBalanceServiceImpl implements LeaveBalanceService {
         detail.setSourceId(overtimeRequestId);
         detail.setGrantHours(hours);
         detail.setUsedHours(BigDecimal.ZERO);
+        detail.setFrozenHours(BigDecimal.ZERO);
         detail.setRemainingHours(hours);
         detail.setExpireTime(policy.compTimeExpireTime(overtimeMonth));
         detail.setStatus("VALID");
@@ -115,16 +125,32 @@ public class LeaveBalanceServiceImpl implements LeaveBalanceService {
 
     @Override
     @Transactional
-    public BigDecimal grantAnnual(Long employeeId, Long sourceId, int year, int tenureYears,
-                                  int activeMonthsInYear) {
+    public AnnualLeaveGrantResult grantAnnual(Long employeeId, Long sourceId, int year, int tenureYears,
+                                              int activeMonthsInYear) {
         if (employeeId == null || sourceId == null) {
             throw new BusinessException(2_07_006, "年假初始化来源不完整");
         }
         BigDecimal hours = policy.calculateAnnualHours(tenureYears, activeMonthsInYear);
         LeaveBalanceDetail existing = detailMapper.selectOne(new LambdaQueryWrapper<LeaveBalanceDetail>()
+                .eq(LeaveBalanceDetail::getEmployeeId, employeeId)
+                .eq(LeaveBalanceDetail::getLeaveType, "ANNUAL")
+                .eq(LeaveBalanceDetail::getBalanceYear, year)
                 .eq(LeaveBalanceDetail::getSourceType, "ANNUAL_INIT")
                 .eq(LeaveBalanceDetail::getSourceId, sourceId));
-        if (existing != null) return existing.getGrantHours();
+        if (existing != null) {
+            LeaveBalance balance = requireBalance(employeeId, "ANNUAL", year);
+            BigDecimal delta = hours.subtract(existing.getGrantHours());
+            balance.setTotalHours(balance.getTotalHours().add(delta));
+            balance.setRemainingHours(balance.getRemainingHours().add(delta));
+            updateBalance(balance);
+            existing.setGrantHours(hours);
+            existing.setUsedHours(balance.getUsedHours());
+            existing.setFrozenHours(balance.getFrozenHours());
+            existing.setRemainingHours(balance.getRemainingHours());
+            existing.setStatus(balance.getRemainingHours().signum() > 0 ? "VALID" : "USED_UP");
+            detailMapper.updateById(existing);
+            return annualGrantResult(hours, balance.getRemainingHours());
+        }
         LeaveBalanceDetail detail = new LeaveBalanceDetail();
         detail.setEmployeeId(employeeId);
         detail.setLeaveType("ANNUAL");
@@ -133,6 +159,7 @@ public class LeaveBalanceServiceImpl implements LeaveBalanceService {
         detail.setSourceId(sourceId);
         detail.setGrantHours(hours);
         detail.setUsedHours(BigDecimal.ZERO.setScale(2));
+        detail.setFrozenHours(BigDecimal.ZERO.setScale(2));
         detail.setRemainingHours(hours);
         detail.setStatus(hours.signum() == 0 ? "USED_UP" : "VALID");
         detail.setCreateTime(LocalDateTime.now());
@@ -155,10 +182,17 @@ public class LeaveBalanceServiceImpl implements LeaveBalanceService {
             balance.setRemainingHours(balance.getRemainingHours().add(hours));
             updateBalance(balance);
         }
-        return hours;
+        return annualGrantResult(hours, balance.getRemainingHours());
     }
 
-    private void consumeCompTimeDetails(Long employeeId, int year, BigDecimal hours) {
+    private AnnualLeaveGrantResult annualGrantResult(BigDecimal entitlementHours, BigDecimal remainingHours) {
+        BigDecimal normalizedRemaining = value(remainingHours).setScale(2, java.math.RoundingMode.HALF_UP);
+        BigDecimal overdrawHours = normalizedRemaining.signum() < 0
+                ? normalizedRemaining.negate() : BigDecimal.ZERO.setScale(2);
+        return new AnnualLeaveGrantResult(entitlementHours, normalizedRemaining, overdrawHours);
+    }
+
+    private void freezeCompTimeDetails(Long employeeId, int year, BigDecimal hours) {
         List<LeaveBalanceDetail> details = detailMapper.selectList(new LambdaQueryWrapper<LeaveBalanceDetail>()
                 .eq(LeaveBalanceDetail::getEmployeeId, employeeId)
                 .eq(LeaveBalanceDetail::getLeaveType, "COMP_TIME")
@@ -169,16 +203,75 @@ public class LeaveBalanceServiceImpl implements LeaveBalanceService {
         BigDecimal pending = hours;
         for (LeaveBalanceDetail detail : details) {
             if (pending.signum() == 0) break;
-            BigDecimal used = detail.getRemainingHours().min(pending);
-            detail.setUsedHours(detail.getUsedHours().add(used));
-            detail.setRemainingHours(detail.getRemainingHours().subtract(used));
-            if (detail.getRemainingHours().signum() == 0) detail.setStatus("USED_UP");
+            BigDecimal frozen = detail.getRemainingHours().min(pending);
+            detail.setFrozenHours(value(detail.getFrozenHours()).add(frozen));
+            detail.setRemainingHours(detail.getRemainingHours().subtract(frozen));
             detailMapper.updateById(detail);
-            pending = pending.subtract(used);
+            pending = pending.subtract(frozen);
         }
         if (pending.signum() > 0) {
             throw new BusinessException(2_07_006, "调休余额明细不足");
         }
+    }
+
+    private void approveFrozenCompTimeDetails(Long employeeId, int year, BigDecimal hours) {
+        List<LeaveBalanceDetail> details = frozenCompTimeDetails(employeeId, year);
+        BigDecimal pending = hours;
+        for (LeaveBalanceDetail detail : details) {
+            if (pending.signum() == 0) break;
+            BigDecimal approved = value(detail.getFrozenHours()).min(pending);
+            detail.setFrozenHours(value(detail.getFrozenHours()).subtract(approved));
+            detail.setUsedHours(value(detail.getUsedHours()).add(approved));
+            if (detail.getRemainingHours().signum() == 0 && detail.getFrozenHours().signum() == 0) {
+                detail.setStatus("USED_UP");
+            }
+            detailMapper.updateById(detail);
+            pending = pending.subtract(approved);
+        }
+        if (pending.signum() > 0) {
+            throw new BusinessException(2_07_006, "冻结调休余额明细不足");
+        }
+    }
+
+    private BigDecimal releaseFrozenCompTimeDetails(Long employeeId, int year, BigDecimal hours,
+                                                     LocalDateTime now) {
+        List<LeaveBalanceDetail> details = frozenCompTimeDetails(employeeId, year);
+        BigDecimal pending = hours;
+        BigDecimal released = BigDecimal.ZERO.setScale(2);
+        for (LeaveBalanceDetail detail : details) {
+            if (pending.signum() == 0) break;
+            BigDecimal amount = value(detail.getFrozenHours()).min(pending);
+            detail.setFrozenHours(value(detail.getFrozenHours()).subtract(amount));
+            boolean expired = detail.getExpireTime() != null && !detail.getExpireTime().isAfter(now);
+            if (expired) {
+                if (detail.getRemainingHours().signum() == 0 && detail.getFrozenHours().signum() == 0) {
+                    detail.setStatus("EXPIRED");
+                }
+            } else {
+                detail.setRemainingHours(detail.getRemainingHours().add(amount));
+                released = released.add(amount);
+            }
+            detailMapper.updateById(detail);
+            pending = pending.subtract(amount);
+        }
+        if (pending.signum() > 0) {
+            throw new BusinessException(2_07_006, "冻结调休余额明细不足");
+        }
+        return released;
+    }
+
+    private List<LeaveBalanceDetail> frozenCompTimeDetails(Long employeeId, int year) {
+        return detailMapper.selectList(new LambdaQueryWrapper<LeaveBalanceDetail>()
+                .eq(LeaveBalanceDetail::getEmployeeId, employeeId)
+                .eq(LeaveBalanceDetail::getLeaveType, "COMP_TIME")
+                .eq(LeaveBalanceDetail::getBalanceYear, year)
+                .eq(LeaveBalanceDetail::getStatus, "VALID")
+                .gt(LeaveBalanceDetail::getFrozenHours, BigDecimal.ZERO)
+                .orderByAsc(LeaveBalanceDetail::getExpireTime, LeaveBalanceDetail::getId));
+    }
+
+    private BigDecimal value(BigDecimal amount) {
+        return amount == null ? BigDecimal.ZERO.setScale(2) : amount;
     }
 
     private LeaveBalance requireBalance(Long employeeId, String leaveType, int year) {

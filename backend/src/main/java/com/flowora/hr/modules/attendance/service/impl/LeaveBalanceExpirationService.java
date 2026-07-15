@@ -6,6 +6,7 @@ import com.flowora.hr.modules.attendance.entity.LeaveBalance;
 import com.flowora.hr.modules.attendance.entity.LeaveBalanceDetail;
 import com.flowora.hr.modules.attendance.mapper.LeaveBalanceDetailMapper;
 import com.flowora.hr.modules.attendance.mapper.LeaveBalanceMapper;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -14,6 +15,7 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 @Service
+@ConditionalOnProperty(name = "flowora.scheduling.enabled", havingValue = "true", matchIfMissing = true)
 public class LeaveBalanceExpirationService {
     private final LeaveBalanceDetailMapper detailMapper;
     private final LeaveBalanceMapper balanceMapper;
@@ -48,7 +50,7 @@ public class LeaveBalanceExpirationService {
                 throw new BusinessException(2_07_006, "调休汇总余额与明细不一致，不能执行过期");
             }
             detail.setRemainingHours(BigDecimal.ZERO.setScale(2));
-            detail.setStatus("EXPIRED");
+            detail.setStatus(value(detail.getFrozenHours()).signum() > 0 ? "VALID" : "EXPIRED");
             detailMapper.updateById(detail);
             balance.setRemainingHours(balance.getRemainingHours().subtract(expiredHours));
             balance.setUpdateTime(now);
@@ -58,5 +60,9 @@ public class LeaveBalanceExpirationService {
             count++;
         }
         return count;
+    }
+
+    private BigDecimal value(BigDecimal amount) {
+        return amount == null ? BigDecimal.ZERO.setScale(2) : amount;
     }
 }
