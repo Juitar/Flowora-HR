@@ -8,6 +8,7 @@ import { ScaffoldPage } from '../shared/components/ScaffoldPage'
 const LoginPage = lazy(() => import('../modules/auth/pages/LoginPage'))
 const DashboardPage = lazy(() => import('../modules/dashboard/pages/DashboardPage'))
 const AttendancePage = lazy(() => import('../modules/attendance/pages/AttendancePage'))
+const SalaryPage = lazy(() => import('../modules/salary/pages/SalaryPage'))
 
 function PageRoute({ path }: { path: string }) {
   return <ScaffoldPage page={pages[path]} />
@@ -37,10 +38,9 @@ export function AppRouter() {
         <Route element={<AppLayout />}>
           <Route path="/dashboard" element={<DashboardPage />} />
           <Route path="/attendance/*" element={<AttendancePage />} />
-          {Object.keys(pages).filter((path) => path !== '/dashboard' && !path.startsWith('/attendance')).map((path) => <Route key={path} path={path} element={<PageRoute path={path} />} />)}
+          <Route path="/salary/*" element={<SalaryPage />} />
+          {Object.keys(pages).filter((path) => path !== '/dashboard' && !path.startsWith('/attendance') && !path.startsWith('/salary')).map((path) => <Route key={path} path={path} element={<PageRoute path={path} />} />)}
           <Route path="/hr/flows/:processId" element={<DynamicPageRoute type="flowDetail" />} />
-          <Route path="/salary/accounts/:accountId/items" element={<DynamicPageRoute type="salaryItems" />} />
-          <Route path="/salary/batches/:batchId" element={<DynamicPageRoute type="salaryBatchDetail" />} />
           <Route path="/system/roles/:roleId" element={<DynamicPageRoute type="roleDetail" />} />
           <Route path="/approval" element={<Navigate to="/approvals" replace />} />
           <Route path="/organization-employees" element={<Navigate to="/organization" replace />} />
