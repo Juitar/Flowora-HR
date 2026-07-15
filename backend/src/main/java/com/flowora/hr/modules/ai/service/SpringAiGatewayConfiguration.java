@@ -7,6 +7,7 @@ import org.springframework.context.annotation.Configuration;
 
 @Configuration
 @ConditionalOnProperty(name = "ai.gateway.enabled", havingValue = "true")
+@ConditionalOnProperty(name = "spring.ai.model.chat", havingValue = "openai-sdk")
 class SpringAiGatewayConfiguration {
     @Bean
     LlmGateway springAiLlmGateway(ChatClient.Builder builder) {
