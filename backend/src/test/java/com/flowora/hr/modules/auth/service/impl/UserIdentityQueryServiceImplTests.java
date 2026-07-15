@@ -38,8 +38,17 @@ class UserIdentityQueryServiceImplTests {
     }
 
     @Test
+    void excludesDisabledAccountForActiveUserRouting() {
+        SysUser user = user(7001L, 8001L, "审批人", "DISABLED", false);
+        when(userMapper.selectById(user.getId())).thenReturn(user);
+
+        assertThat(service.findActiveByUserId(user.getId())).isEmpty();
+    }
+
+    @Test
     void ignoresNullLookupWithoutQueryingAuthStorage() {
         assertThat(service.findByUserId(null)).isEmpty();
+        assertThat(service.findActiveByUserId(null)).isEmpty();
         assertThat(service.findActiveByEmployeeId(null)).isEmpty();
         verifyNoInteractions(userMapper);
     }

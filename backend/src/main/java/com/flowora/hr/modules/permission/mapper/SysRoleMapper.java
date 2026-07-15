@@ -18,4 +18,16 @@ public interface SysRoleMapper extends BaseMapper<SysRole> {
             ORDER BY r.sort_order, r.id
             """)
     List<SysRole> selectEnabledByUserId(@Param("userId") Long userId);
+
+    @Select("""
+            SELECT ur.user_id
+            FROM sys_user_role ur
+            JOIN sys_role r ON r.id = ur.role_id
+            WHERE r.role_code = #{roleCode}
+              AND r.status = 1
+              AND r.is_deleted = 0
+              AND ur.is_deleted = 0
+            ORDER BY ur.user_id
+            """)
+    List<Long> selectUserIdsByEnabledRoleCode(@Param("roleCode") String roleCode);
 }

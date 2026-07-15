@@ -82,7 +82,7 @@ class ProcessApplicationServiceImplTests {
         identity(10L, "申请人");
 
         var result = service().start(new StartProcessRequest(
-                "ATTENDANCE_CORRECTION", "attendance:1", "补卡申请", "忘记打卡", "req-start-1"), applicant);
+                "ATTENDANCE_CORRECTION", "attendance:1", "补卡申请", "忘记打卡", "req-start-1", null), applicant);
 
         assertThat(result.status()).isEqualTo(ProcessStatus.RUNNING.name());
         assertThat(result.currentTask().status()).isEqualTo(TaskStatus.PENDING.name());
@@ -282,7 +282,7 @@ class ProcessApplicationServiceImplTests {
 
         assertThatThrownBy(() -> service().start(new StartProcessRequest(
                 "ATTENDANCE_CORRECTION", "attendance:2", "另一张补卡申请", null,
-                "req-start-reused"), applicant))
+                "req-start-reused", null), applicant))
                 .isInstanceOfSatisfying(BusinessException.class,
                         exception -> assertThat(exception.getCode())
                                 .isEqualTo(ProcessErrorCode.IDEMPOTENCY_CONFLICT));

@@ -94,7 +94,9 @@ public class ProcessApplicationServiceImpl implements ProcessApplicationService 
             }
             return detail(replay.getInstanceId(), principal);
         }
-        ProcessDefinition definition = definitionRegistry.require(request.processType());
+        ProcessDefinition definition = request.routingContext() == null
+                ? definitionRegistry.require(request.processType())
+                : definitionRegistry.require(request.processType(), request.routingContext());
         routingService.ensureRouteAvailable(definition);
         callbackRegistry.ensureAvailable(definition);
         if (principal.employeeId() == null) {

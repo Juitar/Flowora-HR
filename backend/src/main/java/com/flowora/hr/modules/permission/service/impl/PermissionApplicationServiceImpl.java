@@ -60,6 +60,14 @@ public class PermissionApplicationServiceImpl implements PermissionApplicationSe
     }
 
     @Override
+    public List<Long> findUserIdsByRoleCode(String roleCode) {
+        if (roleCode == null || roleCode.isBlank()) {
+            return List.of();
+        }
+        return List.copyOf(roleMapper.selectUserIdsByEnabledRoleCode(roleCode));
+    }
+
+    @Override
     public void evictUser(Long userId) {
         // P0 reads from the database on every request. This hook is the stable
         // boundary for adding Redis permission-context caching in a later stage.

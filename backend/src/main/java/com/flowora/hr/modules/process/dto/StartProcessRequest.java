@@ -8,6 +8,7 @@ public record StartProcessRequest(
         @NotBlank @Size(max = 128) String businessKey,
         @NotBlank @Size(max = 128) String title,
         @Size(max = 2000) String businessSummary,
-        @NotBlank @Size(max = 64) String requestId
+        @NotBlank @Size(max = 64) String requestId,
+        ProcessRoutingContext routingContext
 ) {
 }

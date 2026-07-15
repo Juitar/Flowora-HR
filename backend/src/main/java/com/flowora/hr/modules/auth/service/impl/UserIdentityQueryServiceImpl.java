@@ -26,6 +26,14 @@ public class UserIdentityQueryServiceImpl implements UserIdentityQueryService {
     }
 
     @Override
+    public Optional<UserIdentity> findActiveByUserId(Long userId) {
+        if (userId == null) return Optional.empty();
+        SysUser user = userMapper.selectById(userId);
+        return available(user) && ACTIVE.equals(user.getStatus())
+                ? Optional.of(identity(user)) : Optional.empty();
+    }
+
+    @Override
     public Optional<UserIdentity> findActiveByEmployeeId(Long employeeId) {
         if (employeeId == null) return Optional.empty();
         SysUser user = userMapper.selectOne(new LambdaQueryWrapper<SysUser>()
