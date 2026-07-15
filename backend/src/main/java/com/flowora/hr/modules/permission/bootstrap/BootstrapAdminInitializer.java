@@ -1,9 +1,9 @@
 package com.flowora.hr.modules.permission.bootstrap;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.flowora.hr.modules.auth.entity.SysUser;
-import com.flowora.hr.modules.auth.mapper.SysUserMapper;
-import com.flowora.hr.modules.auth.model.AccountStatus;
+import com.flowora.hr.modules.auth.dto.BootstrapAccount;
+import com.flowora.hr.modules.auth.service.AccountAuthorizationService;
+import com.flowora.hr.modules.auth.service.BootstrapAccountService;
 import com.flowora.hr.modules.permission.entity.SysRole;
 import com.flowora.hr.modules.permission.entity.SysUserRole;
 import com.flowora.hr.modules.permission.mapper.SysRoleMapper;
@@ -12,11 +12,9 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.LocalDateTime;
 import java.util.regex.Pattern;
 
 @Component
@@ -25,25 +23,25 @@ public class BootstrapAdminInitializer implements ApplicationRunner {
     private static final Pattern STRONG_PASSWORD =
             Pattern.compile("^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d).{8,128}$");
 
-    private final SysUserMapper userMapper;
+    private final BootstrapAccountService bootstrapAccounts;
+    private final AccountAuthorizationService accountAuthorizations;
     private final SysRoleMapper roleMapper;
     private final SysUserRoleMapper userRoleMapper;
-    private final PasswordEncoder passwordEncoder;
     private final String employeeNo;
     private final String realName;
     private final String password;
 
-    public BootstrapAdminInitializer(SysUserMapper userMapper,
+    public BootstrapAdminInitializer(BootstrapAccountService bootstrapAccounts,
+                                     AccountAuthorizationService accountAuthorizations,
                                      SysRoleMapper roleMapper,
                                      SysUserRoleMapper userRoleMapper,
-                                     PasswordEncoder passwordEncoder,
                                      @Value("${auth.bootstrap-admin.employee-no:admin}") String employeeNo,
                                      @Value("${auth.bootstrap-admin.real-name:系统管理员}") String realName,
                                      @Value("${auth.bootstrap-admin.password:}") String password) {
-        this.userMapper = userMapper;
+        this.bootstrapAccounts = bootstrapAccounts;
+        this.accountAuthorizations = accountAuthorizations;
         this.roleMapper = roleMapper;
         this.userRoleMapper = userRoleMapper;
-        this.passwordEncoder = passwordEncoder;
         this.employeeNo = employeeNo.trim();
         this.realName = realName.trim();
         this.password = password;
@@ -60,39 +58,19 @@ public class BootstrapAdminInitializer implements ApplicationRunner {
         if (adminRole == null) {
             throw new IllegalStateException("SYSTEM_ADMIN role is not initialized; verify Flyway migration status");
         }
-        SysUser user = userMapper.selectOne(new LambdaQueryWrapper<SysUser>()
-                .eq(SysUser::getEmployeeNo, employeeNo)
-                .eq(SysUser::getIsDeleted, false));
-        if (user == null) {
-            user = createUser();
-        }
+        BootstrapAccount account = bootstrapAccounts.ensureAccount(employeeNo, realName, password);
         long exists = userRoleMapper.selectCount(new LambdaQueryWrapper<SysUserRole>()
-                .eq(SysUserRole::getUserId, user.getId())
+                .eq(SysUserRole::getUserId, account.userId())
                 .eq(SysUserRole::getRoleId, adminRole.getId())
                 .eq(SysUserRole::getIsDeleted, false));
         if (exists == 0) {
             SysUserRole binding = new SysUserRole();
-            binding.setUserId(user.getId());
+            binding.setUserId(account.userId());
             binding.setRoleId(adminRole.getId());
             binding.setIsDeleted(false);
             userRoleMapper.insert(binding);
-            userMapper.incrementTokenVersion(user.getId());
+            accountAuthorizations.invalidateUserSession(account.userId());
         }
-    }
-
-    private SysUser createUser() {
-        SysUser user = new SysUser();
-        user.setEmployeeNo(employeeNo);
-        user.setRealName(realName);
-        user.setPasswordHash(passwordEncoder.encode(password));
-        user.setStatus(AccountStatus.ACTIVE.name());
-        user.setFirstLogin(false);
-        user.setFailedLoginCount(0);
-        user.setTokenVersion(1);
-        user.setPasswordUpdateTime(LocalDateTime.now());
-        user.setIsDeleted(false);
-        userMapper.insert(user);
-        return user;
     }
 
     private void validateConfiguration() {

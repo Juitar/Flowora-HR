@@ -1,8 +1,7 @@
 package com.flowora.hr.modules.permission.service.impl;
 
 import com.flowora.hr.common.exception.BusinessException;
-import com.flowora.hr.modules.auth.entity.SysUser;
-import com.flowora.hr.modules.auth.mapper.SysUserMapper;
+import com.flowora.hr.modules.auth.service.UserIdentityQueryService;
 import com.flowora.hr.modules.permission.entity.SysPermission;
 import com.flowora.hr.modules.permission.entity.SysRole;
 import com.flowora.hr.modules.permission.mapper.SysPermissionMapper;
@@ -26,27 +25,27 @@ import java.util.stream.Collectors;
 
 @Service
 public class PermissionApplicationServiceImpl implements PermissionApplicationService {
-    private final SysUserMapper userMapper;
+    private final UserIdentityQueryService identities;
     private final SysRoleMapper roleMapper;
     private final SysPermissionMapper permissionMapper;
 
-    public PermissionApplicationServiceImpl(SysUserMapper userMapper,
+    public PermissionApplicationServiceImpl(UserIdentityQueryService identities,
                                             SysRoleMapper roleMapper,
                                             SysPermissionMapper permissionMapper) {
-        this.userMapper = userMapper;
+        this.identities = identities;
         this.roleMapper = roleMapper;
         this.permissionMapper = permissionMapper;
     }
 
     @Override
     public PermissionContext getPermissionContext(Long userId) {
-        SysUser user = userMapper.selectById(userId);
-        if (user == null || Boolean.TRUE.equals(user.getIsDeleted())) {
+        UserIdentityQueryService.UserIdentity identity = identities.findByUserId(userId).orElse(null);
+        if (identity == null) {
             throw new BusinessException(PermissionErrorCode.FORBIDDEN, "用户权限上下文不存在", HttpStatus.FORBIDDEN);
         }
         List<SysRole> roles = roleMapper.selectEnabledByUserId(userId);
         if (roles.isEmpty()) {
-            return new PermissionContext(userId, user.getEmployeeId(), List.of(), Set.of(),
+            return new PermissionContext(userId, identity.employeeId(), List.of(), Set.of(),
                     "NONE", 0, List.of());
         }
         List<SysPermission> permissions = permissionMapper.selectEnabledByUserId(userId);
@@ -55,7 +54,7 @@ public class PermissionApplicationServiceImpl implements PermissionApplicationSe
                 .collect(Collectors.toCollection(LinkedHashSet::new));
         int version = roles.stream().map(SysRole::getPermissionVersion).filter(Objects::nonNull)
                 .max(Integer::compareTo).orElse(1);
-        return new PermissionContext(userId, user.getEmployeeId(), roleCodes, permissionCodes,
+        return new PermissionContext(userId, identity.employeeId(), roleCodes, permissionCodes,
                 mostRestrictiveSafeScope(roles), version, buildMenus(permissions));
     }
 

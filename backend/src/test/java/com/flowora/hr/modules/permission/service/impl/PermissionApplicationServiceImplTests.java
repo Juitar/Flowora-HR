@@ -1,7 +1,6 @@
 package com.flowora.hr.modules.permission.service.impl;
 
-import com.flowora.hr.modules.auth.entity.SysUser;
-import com.flowora.hr.modules.auth.mapper.SysUserMapper;
+import com.flowora.hr.modules.auth.service.UserIdentityQueryService;
 import com.flowora.hr.modules.permission.entity.SysPermission;
 import com.flowora.hr.modules.permission.entity.SysRole;
 import com.flowora.hr.modules.permission.mapper.SysPermissionMapper;
@@ -13,24 +12,20 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class PermissionApplicationServiceImplTests {
-    @Mock private SysUserMapper userMapper;
+    @Mock private UserIdentityQueryService identities;
     @Mock private SysRoleMapper roleMapper;
     @Mock private SysPermissionMapper permissionMapper;
 
     @Test
     void buildsRolesPermissionsAndNestedMenusFromDatabaseAssignments() {
         long userId = 1001L;
-        SysUser user = new SysUser();
-        user.setId(userId);
-        user.setEmployeeId(2001L);
-        user.setIsDeleted(false);
-
         SysRole role = new SysRole();
         role.setId(1L);
         role.setRoleCode("HR_SPECIALIST");
@@ -42,11 +37,12 @@ class PermissionApplicationServiceImplTests {
         SysPermission api = permission(12L, null, "process:task:approve", "审批通过", null, 30);
         api.setPermissionType("BUTTON");
 
-        when(userMapper.selectById(userId)).thenReturn(user);
+        when(identities.findByUserId(userId)).thenReturn(Optional.of(
+                new UserIdentityQueryService.UserIdentity(userId, 2001L, "测试用户")));
         when(roleMapper.selectEnabledByUserId(userId)).thenReturn(List.of(role));
         when(permissionMapper.selectEnabledByUserId(userId)).thenReturn(List.of(root, child, api));
 
-        PermissionContext context = new PermissionApplicationServiceImpl(userMapper, roleMapper, permissionMapper)
+        PermissionContext context = new PermissionApplicationServiceImpl(identities, roleMapper, permissionMapper)
                 .getPermissionContext(userId);
 
         assertThat(context.roleCodes()).containsExactly("HR_SPECIALIST");

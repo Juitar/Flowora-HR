@@ -60,15 +60,6 @@ public interface SysUserMapper extends BaseMapper<SysUser> {
                            @Param("lockedUntil") LocalDateTime lockedUntil);
 
     @Update("""
-            UPDATE sys_user u
-            JOIN sys_user_role ur ON ur.user_id = u.id AND ur.is_deleted = 0
-            SET u.token_version = u.token_version + 1,
-                u.update_time = NOW()
-            WHERE ur.role_id = #{roleId} AND u.is_deleted = 0
-            """)
-    int incrementTokenVersionsByRoleId(@Param("roleId") Long roleId);
-
-    @Update("""
             UPDATE sys_user
             SET token_version = token_version + 1,
                 update_time = NOW()

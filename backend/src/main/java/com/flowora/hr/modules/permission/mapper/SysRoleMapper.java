@@ -31,6 +31,9 @@ public interface SysRoleMapper extends BaseMapper<SysRole> {
             """)
     List<Long> selectUserIdsByEnabledRoleCode(@Param("roleCode") String roleCode);
 
+    @Select("SELECT user_id FROM sys_user_role WHERE role_id=#{roleId} AND is_deleted=0 ORDER BY user_id")
+    List<Long> selectUserIdsByRoleId(@Param("roleId") Long roleId);
+
     @Select("""
             SELECT DISTINCT r.*
             FROM sys_role r

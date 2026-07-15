@@ -1,7 +1,7 @@
 package com.flowora.hr.modules.permission.service.impl;
 
-import com.flowora.hr.modules.auth.entity.SysUser;
-import com.flowora.hr.modules.auth.mapper.SysUserMapper;
+import com.flowora.hr.modules.auth.dto.AccountAuthorization;
+import com.flowora.hr.modules.auth.service.AccountAuthorizationService;
 import com.flowora.hr.modules.permission.dto.AssignUserRolesRequest;
 import com.flowora.hr.modules.permission.entity.SysRole;
 import com.flowora.hr.modules.permission.mapper.SysPermissionMapper;
@@ -28,24 +28,21 @@ class PermissionManagementServiceImplTests {
     @Mock private SysPermissionMapper permissionMapper;
     @Mock private SysUserRoleMapper userRoleMapper;
     @Mock private SysRolePermissionMapper rolePermissionMapper;
-    @Mock private SysUserMapper userMapper;
+    @Mock private AccountAuthorizationService accountAuthorizations;
     @Mock private PermissionApplicationService permissionApplicationService;
 
     @Test
     void replacesUserRolesAndInvalidatesExistingTokenVersion() {
         long userId = 1001L;
         long roleId = 2001L;
-        SysUser user = new SysUser();
-        user.setId(userId);
-        user.setTokenVersion(4);
-        user.setIsDeleted(false);
         SysRole employee = new SysRole();
         employee.setId(roleId);
         employee.setRoleCode("EMPLOYEE");
         employee.setStatus(true);
         employee.setIsDeleted(false);
 
-        when(userMapper.selectById(userId)).thenReturn(user);
+        when(accountAuthorizations.findByUserId(userId)).thenReturn(java.util.Optional.of(
+                new AccountAuthorization(userId, 3001L, "ACTIVE", 4)));
         when(roleMapper.selectBatchIds(anyCollection())).thenReturn(List.of(employee));
 
         service().assignUserRoles(userId,
@@ -56,12 +53,12 @@ class PermissionManagementServiceImplTests {
                 ArgumentCaptor.forClass(com.flowora.hr.modules.permission.entity.SysUserRole.class);
         verify(userRoleMapper).insert(captor.capture());
         assertThat(captor.getValue().getRoleId()).isEqualTo(roleId);
-        verify(userMapper).incrementTokenVersion(userId);
+        verify(accountAuthorizations).invalidateUserSession(userId);
         verify(permissionApplicationService).evictUser(userId);
     }
 
     private PermissionManagementServiceImpl service() {
         return new PermissionManagementServiceImpl(roleMapper, permissionMapper, userRoleMapper,
-                rolePermissionMapper, userMapper, permissionApplicationService);
+                rolePermissionMapper, accountAuthorizations, permissionApplicationService);
     }
 }

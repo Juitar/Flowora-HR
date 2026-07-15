@@ -2,8 +2,8 @@ package com.flowora.hr.modules.permission.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.flowora.hr.common.exception.BusinessException;
-import com.flowora.hr.modules.auth.entity.SysUser;
-import com.flowora.hr.modules.auth.mapper.SysUserMapper;
+import com.flowora.hr.modules.auth.dto.AccountAuthorization;
+import com.flowora.hr.modules.auth.service.AccountAuthorizationService;
 import com.flowora.hr.modules.permission.dto.AssignRolePermissionsRequest;
 import com.flowora.hr.modules.permission.dto.AssignUserRolesRequest;
 import com.flowora.hr.modules.permission.entity.SysPermission;
@@ -40,20 +40,20 @@ public class PermissionManagementServiceImpl implements PermissionManagementServ
     private final SysPermissionMapper permissionMapper;
     private final SysUserRoleMapper userRoleMapper;
     private final SysRolePermissionMapper rolePermissionMapper;
-    private final SysUserMapper userMapper;
+    private final AccountAuthorizationService accountAuthorizations;
     private final PermissionApplicationService permissionApplicationService;
 
     public PermissionManagementServiceImpl(SysRoleMapper roleMapper,
                                            SysPermissionMapper permissionMapper,
                                            SysUserRoleMapper userRoleMapper,
                                            SysRolePermissionMapper rolePermissionMapper,
-                                           SysUserMapper userMapper,
+                                           AccountAuthorizationService accountAuthorizations,
                                            PermissionApplicationService permissionApplicationService) {
         this.roleMapper = roleMapper;
         this.permissionMapper = permissionMapper;
         this.userRoleMapper = userRoleMapper;
         this.rolePermissionMapper = rolePermissionMapper;
-        this.userMapper = userMapper;
+        this.accountAuthorizations = accountAuthorizations;
         this.permissionApplicationService = permissionApplicationService;
     }
 
@@ -126,17 +126,17 @@ public class PermissionManagementServiceImpl implements PermissionManagementServ
         role.setPermissionVersion(role.getPermissionVersion() + 1);
         role.setUpdaterId(operatorId);
         roleMapper.updateById(role);
-        userMapper.incrementTokenVersionsByRoleId(roleId);
+        accountAuthorizations.invalidateUserSessions(roleMapper.selectUserIdsByRoleId(roleId));
     }
 
     @Override
     @Transactional
     public void assignUserRoles(Long userId, AssignUserRolesRequest request, Long operatorId) {
-        SysUser user = userMapper.selectById(userId);
-        if (user == null || Boolean.TRUE.equals(user.getIsDeleted())) {
+        AccountAuthorization account = accountAuthorizations.findByUserId(userId).orElse(null);
+        if (account == null) {
             throw new BusinessException(PermissionErrorCode.NOT_FOUND, "用户不存在", HttpStatus.NOT_FOUND);
         }
-        if (!Objects.equals(user.getTokenVersion(), request.version())) {
+        if (!Objects.equals(account.tokenVersion(), request.version())) {
             throw new BusinessException(PermissionErrorCode.VERSION_CONFLICT,
                     "用户角色已变化，请刷新后重试", HttpStatus.CONFLICT);
         }
@@ -156,7 +156,7 @@ public class PermissionManagementServiceImpl implements PermissionManagementServ
             relation.setIsDeleted(false);
             userRoleMapper.insert(relation);
         }
-        userMapper.incrementTokenVersion(userId);
+        accountAuthorizations.invalidateUserSession(userId);
         permissionApplicationService.evictUser(userId);
     }
 
