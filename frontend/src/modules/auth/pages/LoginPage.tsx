@@ -1,7 +1,12 @@
 import { Button, Checkbox, ConfigProvider, Form, Input, Typography, theme } from 'antd'
-import { LockOutlined, MoonOutlined, RobotOutlined, SafetyCertificateOutlined, SunOutlined, UserOutlined } from '@ant-design/icons'
+import { LockOutlined, MoonOutlined, SafetyCertificateOutlined, SunOutlined, UserOutlined } from '@ant-design/icons'
 import { useNavigate } from 'react-router-dom'
 import { useThemeStore } from '../../../shared/utils/themeStore'
+import { FloraAgent } from '../../../shared/components/FloraAgent'
+import LeafBlue from '../../../assets/illustrations/elements/leaf-variants/leaf-blue.svg?react'
+import LeafPurple from '../../../assets/illustrations/elements/leaf-variants/leaf-purple.svg?react'
+import HeroMain from '../../../assets/illustrations/heroes/hero_main.svg?react'
+import HeroMain3 from '../../../assets/illustrations/heroes/hero_main3.svg?react'
 
 const lightTheme = {
   algorithm: theme.defaultAlgorithm,
@@ -37,13 +42,17 @@ export default function LoginPage() {
             className="theme-toggle-btn login-theme-btn"
           />
           <section className="login-intro">
+            <LeafBlue className="login-leaf login-leaf-blue" />
+            <LeafPurple className="login-leaf login-leaf-purple" />
+            <LeafPurple className="login-heading-leaf login-heading-leaf-brand" />
+            <LeafBlue className="login-heading-leaf login-heading-leaf-title" />
             <div className="login-brand">
               <span className="brand-mark"><i /><i /><i /></span>Flowora HR
             </div>
             <Typography.Title level={1}>以人为本，让组织与成长更有温度</Typography.Title>
             <Typography.Paragraph>欢迎回来，开启今天的人事旅程</Typography.Paragraph>
             <div className="login-bot">
-              <RobotOutlined />
+              <FloraAgent state="happy" size={54} />
             </div>
           </section>
           <section className="login-panel">
@@ -70,6 +79,8 @@ export default function LoginPage() {
               <SafetyCertificateOutlined /> 数据加密传输 · 多重安全防护
             </div>
           </section>
+          <HeroMain3 className="login-hero-art login-hero-art-left" />
+          <HeroMain className="login-hero-art" />
         </main>
       </div>
     </ConfigProvider>

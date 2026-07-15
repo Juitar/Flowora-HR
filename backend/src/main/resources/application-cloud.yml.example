@@ -19,3 +19,16 @@ minio:
   access-key: <access-key>
   secret-key: <secret-key>
   bucket: flowora-hr
+
+# 默认 false 时 AI 使用安全降级响应，不需要模型密钥。
+ai:
+  gateway:
+    enabled: false
+spring:
+  ai:
+    openai:
+      api-key: <api-key>
+      base-url: https://api.openai.com
+      chat:
+        options:
+          model: gpt-4o-mini

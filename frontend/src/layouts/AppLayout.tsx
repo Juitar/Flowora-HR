@@ -6,6 +6,12 @@ import { navigationGroups, pages } from '../app/pageRegistry'
 import { useThemeStore } from '../shared/utils/themeStore'
 import { FloraAgent } from '../shared/components/FloraAgent'
 import type { FloraState } from '../shared/components/FloraAgent'
+import SidebarDecor1 from '../assets/illustrations/sidebars/sidebar-bottom-r1-c1.svg?react'
+import SidebarDecor2 from '../assets/illustrations/sidebars/sidebar-bottom-r1-c2.svg?react'
+import SidebarDecor3 from '../assets/illustrations/sidebars/sidebar-bottom-r1-c3.svg?react'
+import sidebarDecor1Light from '../assets/illustrations/sidebars/sidebar-bottom-r1-c1.svg?url'
+import sidebarDecor2Light from '../assets/illustrations/sidebars/sidebar-bottom-r1-c2.svg?url'
+import sidebarDecor3Light from '../assets/illustrations/sidebars/sidebar-bottom-r1-c3.svg?url'
 
 
 const { Header, Sider, Content } = Layout
@@ -121,6 +127,10 @@ export function AppLayout() {
     .sort((a, b) => b.length - a.length)
     .find((item) => location.pathname.startsWith(item))
 
+  const activeGroupIndex = navigationGroups.findIndex(group => 
+    group.items.some(item => item.key === selectedKey)
+  )
+
   const currentTitle = pages[location.pathname]?.title ?? (selectedKey ? pages[selectedKey]?.title : undefined) ?? 'Flowora HR'
   const permissionBadge = getPermissionBadgeText(location.pathname)
 
@@ -148,7 +158,8 @@ export function AppLayout() {
       <div className={`flowora-app-container flowora-${themeMode}`}>
         <Layout className="app-layout-inner">
           <Sider className="app-sider" breakpoint="xl" collapsedWidth="0" collapsible collapsed={collapsed} trigger={null} width={210}>
-            <div className="brand">
+            <div className="sider-content">
+              <div className="brand">
               <span className="brand-mark"><i /><i /><i /></span>
               {!collapsed && <span className="brand-name">Flowora HR</span>}
             </div>
@@ -169,6 +180,19 @@ export function AppLayout() {
                 />
               </div>
             ))}
+            {!collapsed && (
+              <div className="sidebar-footer-decor">
+                {themeMode === 'light' ? (
+                  <img
+                    src={activeGroupIndex === 0 ? sidebarDecor1Light : activeGroupIndex === 1 ? sidebarDecor2Light : sidebarDecor3Light}
+                    alt=""
+                  />
+                ) : activeGroupIndex === 0 ? <SidebarDecor1 /> :
+                  activeGroupIndex === 1 ? <SidebarDecor2 /> :
+                  <SidebarDecor3 />}
+              </div>
+            )}
+            </div>
           </Sider>
           <Layout className="app-main-layout">
             <Header className="topbar">
