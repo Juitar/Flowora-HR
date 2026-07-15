@@ -2,6 +2,7 @@ package com.flowora.hr.modules.report.service;
 
 import com.flowora.hr.common.exception.BusinessException;
 import com.flowora.hr.modules.report.dto.DataQualityViolation;
+import com.flowora.hr.modules.report.dto.DataQualitySubject;
 import com.flowora.hr.modules.report.entity.ReportDataQualityIssue;
 import com.flowora.hr.modules.report.mapper.ReportDataQualityIssueMapper;
 import com.flowora.hr.modules.report.service.impl.ReportDataQualityIssueServiceImpl;
@@ -69,5 +70,26 @@ class ReportDataQualityIssueServiceTests {
         assertEquals("经核实为允许的历史差异", issue.getIgnoreReason());
         assertEquals(7L, issue.getResolverId());
         assertThrows(BusinessException.class, () -> service.ignore(1L, "", 7L, now));
+    }
+
+    @Test
+    void resolvesOpenIssueWhenValidatedSourceIsNowClean() {
+        ReportDataQualityIssue issue = new ReportDataQualityIssue();
+        issue.setId(2L);
+        issue.setSummaryMonth("2026-07");
+        issue.setDataDomain("EMPLOYEE");
+        issue.setSourceType("BANK_PAYMENT_PROFILE");
+        issue.setSourceId(9L);
+        issue.setRuleCode("BANK_PAYMENT_PROFILE_MISSING");
+        issue.setStatus("OPEN");
+        when(mapper.selectList(any())).thenReturn(List.of(issue));
+        LocalDateTime now = LocalDateTime.of(2026, 7, 14, 19, 0);
+
+        service.synchronizeSubjects("2026-07",
+                List.of(new DataQualitySubject("EMPLOYEE", "BANK_PAYMENT_PROFILE", 9L)),
+                List.of(), now, 7L);
+
+        assertEquals("RESOLVED", issue.getStatus());
+        verify(mapper).updateById(issue);
     }
 }

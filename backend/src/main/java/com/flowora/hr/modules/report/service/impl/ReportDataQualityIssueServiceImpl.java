@@ -1,8 +1,10 @@
 package com.flowora.hr.modules.report.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.flowora.hr.common.exception.BusinessException;
 import com.flowora.hr.modules.report.dto.DataQualityViolation;
+import com.flowora.hr.modules.report.dto.DataQualitySubject;
 import com.flowora.hr.modules.report.entity.ReportDataQualityIssue;
 import com.flowora.hr.modules.report.mapper.ReportDataQualityIssueMapper;
 import com.flowora.hr.modules.report.service.ReportDataQualityIssueService;
@@ -14,6 +16,8 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.Map;
+import java.util.LinkedHashMap;
 
 @Service
 public class ReportDataQualityIssueServiceImpl implements ReportDataQualityIssueService {
@@ -21,6 +25,63 @@ public class ReportDataQualityIssueServiceImpl implements ReportDataQualityIssue
 
     public ReportDataQualityIssueServiceImpl(ReportDataQualityIssueMapper issueMapper) {
         this.issueMapper = issueMapper;
+    }
+
+    @Override
+    @Transactional
+    public void synchronizeSubjects(String summaryMonth, List<DataQualitySubject> subjects,
+                                    List<DataQualityViolation> currentViolations,
+                                    LocalDateTime detectedTime, Long operatorId) {
+        if (summaryMonth == null || summaryMonth.isBlank() || subjects == null || detectedTime == null) {
+            throw new BusinessException(2_12_003, "数据质量批量同步条件不完整");
+        }
+        Set<SourceKey> validated = new HashSet<>();
+        for (DataQualitySubject subject : subjects) {
+            if (subject == null || subject.dataDomain() == null || subject.dataDomain().isBlank()
+                    || subject.sourceType() == null || subject.sourceType().isBlank()) {
+                throw new BusinessException(2_12_003, "数据质量校验来源不完整");
+            }
+            validated.add(new SourceKey(subject.dataDomain(), subject.sourceType(), subject.sourceId()));
+        }
+        Map<SourceKey, Set<String>> activeRules = new LinkedHashMap<>();
+        for (DataQualityViolation violation
+                : currentViolations == null ? List.<DataQualityViolation>of() : currentViolations) {
+            SourceKey key = new SourceKey(violation.dataDomain(), violation.sourceType(), violation.sourceId());
+            if (!validated.contains(key)) {
+                throw new BusinessException(2_12_003, "数据质量问题不属于本次校验来源");
+            }
+            validateScope(key.dataDomain(), key.sourceType(), key.sourceId(), violation);
+            if (!activeRules.computeIfAbsent(key, ignored -> new HashSet<>()).add(violation.ruleCode())) continue;
+            ReportDataQualityIssue issue = new ReportDataQualityIssue();
+            issue.setId(IdWorker.getId());
+            issue.setSummaryMonth(summaryMonth);
+            issue.setDataDomain(key.dataDomain());
+            issue.setSourceType(key.sourceType());
+            issue.setSourceId(key.sourceId());
+            issue.setDepartmentId(violation.departmentId());
+            issue.setRuleCode(violation.ruleCode());
+            issue.setSeverity(violation.severity());
+            issue.setMessage(violation.message());
+            issue.setDetectedTime(detectedTime);
+            issue.setCreatorId(operatorId);
+            issue.setUpdaterId(operatorId);
+            issueMapper.upsertOpen(issue);
+        }
+        List<ReportDataQualityIssue> open = issueMapper.selectList(
+                new LambdaQueryWrapper<ReportDataQualityIssue>()
+                        .eq(ReportDataQualityIssue::getSummaryMonth, summaryMonth)
+                        .eq(ReportDataQualityIssue::getStatus, "OPEN"));
+        for (ReportDataQualityIssue existing : open) {
+            SourceKey key = new SourceKey(existing.getDataDomain(), existing.getSourceType(), existing.getSourceId());
+            if (validated.contains(key)
+                    && !activeRules.getOrDefault(key, Set.of()).contains(existing.getRuleCode())) {
+                existing.setStatus("RESOLVED");
+                existing.setResolvedTime(detectedTime);
+                existing.setResolverId(operatorId);
+                existing.setUpdaterId(operatorId);
+                issueMapper.updateById(existing);
+            }
+        }
     }
 
     @Override
@@ -40,6 +101,7 @@ public class ReportDataQualityIssueServiceImpl implements ReportDataQualityIssue
                 continue;
             }
             ReportDataQualityIssue issue = new ReportDataQualityIssue();
+            issue.setId(IdWorker.getId());
             issue.setSummaryMonth(summaryMonth);
             issue.setDataDomain(dataDomain);
             issue.setSourceType(sourceType);
@@ -106,4 +168,6 @@ public class ReportDataQualityIssueServiceImpl implements ReportDataQualityIssue
             throw new BusinessException(2_12_003, "数据质量问题与同步范围不一致");
         }
     }
+
+    private record SourceKey(String dataDomain, String sourceType, Long sourceId) { }
 }

@@ -5,6 +5,7 @@ import com.flowora.hr.modules.attendance.dto.ConfirmedMonthlySummaryQuery;
 import com.flowora.hr.modules.attendance.service.AttendanceMonthlySummaryQueryService;
 import com.flowora.hr.modules.report.dto.AttendanceQualitySource;
 import com.flowora.hr.modules.report.dto.DataQualityViolation;
+import com.flowora.hr.modules.report.dto.DataQualitySubject;
 import com.flowora.hr.modules.report.dto.ReportExportPayload;
 import com.flowora.hr.modules.report.entity.ReportExportTask;
 import com.flowora.hr.modules.report.integration.ReportEmployeeDimensionGateway;
@@ -28,6 +29,7 @@ import java.util.Set;
 
 @Component
 public class AttendanceMonthlyExportDataProvider implements ReportExportDataProvider {
+    private static final int EMPLOYEE_QUERY_CHUNK_SIZE = 500;
     private static final Set<String> EMPLOYEE_FIELDS = Set.of(
             "employeeNo", "name", "departmentId", "employmentStatus", "entryDate", "version");
 
@@ -61,14 +63,15 @@ public class AttendanceMonthlyExportDataProvider implements ReportExportDataProv
         ConfirmedMonthlySummaryQuery query = new ConfirmedMonthlySummaryQuery();
         query.setSummaryMonth(month);
         query.setEmployeeIds(employeeIds);
-        List<ConfirmedMonthlySummary> summaries = attendanceService.queryConfirmed(query);
+        List<ConfirmedMonthlySummary> queriedSummaries = attendanceService.queryConfirmed(query);
+        List<ConfirmedMonthlySummary> summaries = queriedSummaries == null ? List.of() : queriedSummaries;
         ReportEmployeeDimensionGateway employeeGateway = employeeGatewayProvider.getIfAvailable();
         if (employeeGateway == null) throw new IllegalStateException("员工摘要查询契约尚未装配");
-        List<ReportEmployeeDimensionSource> dimensions = employeeGateway.query(new ReportEmployeeDimensionQuery(
-                employeeIds, EMPLOYEE_FIELDS, YearMonth.parse(month).atEndOfMonth().atTime(23, 59, 59),
-                task.getRequesterId()));
+        List<ReportEmployeeDimensionSource> dimensions = queryDimensions(
+                employeeGateway, employeeIds, month, task.getRequesterId());
         List<DataQualityViolation> violations = new ArrayList<>();
-        Map<Long, ReportEmployeeDimensionSource> dimensionByEmployee = indexDimensions(dimensions, violations);
+        Map<Long, ReportEmployeeDimensionSource> dimensionByEmployee = indexDimensions(
+                dimensions, new HashSet<>(employeeIds), violations);
         Map<Long, ConfirmedMonthlySummary> summaryByEmployee = new HashMap<>();
         for (ConfirmedMonthlySummary summary : summaries) {
             if (summaryByEmployee.putIfAbsent(summary.getEmployeeId(), summary) != null) {
@@ -83,7 +86,7 @@ public class AttendanceMonthlyExportDataProvider implements ReportExportDataProv
             }
             if (!summaryByEmployee.containsKey(employeeId)) {
                 ReportEmployeeDimensionSource dimension = dimensionByEmployee.get(employeeId);
-                violations.add(new DataQualityViolation("ATTENDANCE", "ATT_MONTHLY_SUMMARY", null,
+                violations.add(new DataQualityViolation("ATTENDANCE", "ATT_MONTHLY_SUMMARY_MISSING", employeeId,
                         dimension == null ? null : dimension.departmentId(), "REQUIRED_ASSOCIATION", "ERROR",
                         "员工缺少已确认考勤月报"));
             }
@@ -107,17 +110,41 @@ public class AttendanceMonthlyExportDataProvider implements ReportExportDataProv
                     summary.getLateMinutes(), summary.getEarlyLeaveCount(), summary.getEarlyLeaveMinutes(),
                     summary.getAbsenceDays(), summary.getLeaveDays(), summary.getOvertimeHours());
         }).toList();
+        List<DataQualitySubject> subjects = new ArrayList<>();
+        employeeIds.forEach(employeeId -> {
+            subjects.add(new DataQualitySubject("EMPLOYEE", "EMPLOYEE_SUMMARY", employeeId));
+            subjects.add(new DataQualitySubject("ATTENDANCE", "ATT_MONTHLY_SUMMARY_MISSING", employeeId));
+        });
+        summaries.forEach(summary -> subjects.add(new DataQualitySubject(
+                "ATTENDANCE", "ATT_MONTHLY_SUMMARY", summary.getSourceId())));
         return new ReportExportPayload("考勤月报-" + month + ".xlsx", "考勤月报",
                 List.of("员工ID", "工号", "姓名", "部门ID", "部门", "月份", "状态", "应出勤天数",
                         "实际出勤天数", "迟到次数", "迟到分钟", "早退次数", "早退分钟", "旷工天数",
-                        "请假天数", "加班小时"), rows, violations);
+                        "请假天数", "加班小时"), rows, violations, subjects);
+    }
+
+    private List<ReportEmployeeDimensionSource> queryDimensions(
+            ReportEmployeeDimensionGateway gateway, List<Long> employeeIds, String month, Long requesterId) {
+        List<ReportEmployeeDimensionSource> result = new ArrayList<>();
+        for (int start = 0; start < employeeIds.size(); start += EMPLOYEE_QUERY_CHUNK_SIZE) {
+            List<Long> chunk = employeeIds.subList(
+                    start, Math.min(start + EMPLOYEE_QUERY_CHUNK_SIZE, employeeIds.size()));
+            List<ReportEmployeeDimensionSource> sources = gateway.query(new ReportEmployeeDimensionQuery(
+                    chunk, EMPLOYEE_FIELDS, YearMonth.parse(month).atEndOfMonth().atTime(23, 59, 59), requesterId));
+            if (sources != null) result.addAll(sources);
+        }
+        return result;
     }
 
     private Map<Long, ReportEmployeeDimensionSource> indexDimensions(
-            List<ReportEmployeeDimensionSource> sources, List<DataQualityViolation> violations) {
+            List<ReportEmployeeDimensionSource> sources, Set<Long> requested,
+            List<DataQualityViolation> violations) {
         Map<Long, ReportEmployeeDimensionSource> result = new LinkedHashMap<>();
         for (ReportEmployeeDimensionSource source : sources == null ? List.<ReportEmployeeDimensionSource>of() : sources) {
             if (source == null || source.employeeId() == null) continue;
+            if (!requested.contains(source.employeeId())) {
+                throw new IllegalStateException("员工摘要查询返回了授权范围外记录");
+            }
             if (result.putIfAbsent(source.employeeId(), source) != null) {
                 violations.add(new DataQualityViolation("EMPLOYEE", "EMPLOYEE_SUMMARY", source.employeeId(),
                         source.departmentId(), "DUPLICATE_SOURCE", "ERROR", "员工摘要重复"));

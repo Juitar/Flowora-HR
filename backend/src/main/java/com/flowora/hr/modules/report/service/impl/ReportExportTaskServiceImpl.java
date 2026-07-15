@@ -1,6 +1,7 @@
 package com.flowora.hr.modules.report.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.flowora.hr.common.exception.BusinessException;
@@ -35,6 +36,7 @@ public class ReportExportTaskServiceImpl implements ReportExportTaskService {
     public ReportExportTask create(CreateReportExportCommand command) {
         validateCreateCommand(command);
         exportPolicy.validateReportType(command.reportType());
+        exportPolicy.validateQueryParams(command.reportType(), command.queryParams());
         String queryParams = serialize(command.queryParams());
         ReportExportTask existing = findByRequestId(command.requestId());
         if (existing != null) {
@@ -43,6 +45,7 @@ public class ReportExportTaskServiceImpl implements ReportExportTaskService {
         }
 
         ReportExportTask task = new ReportExportTask();
+        task.setId(IdWorker.getId());
         task.setReportType(command.reportType());
         task.setRequesterId(command.requesterId());
         task.setRequestId(command.requestId());

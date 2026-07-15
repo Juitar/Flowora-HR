@@ -11,7 +11,7 @@ import java.time.LocalDateTime;
 @Data
 @TableName("rpt_dept_monthly_summary")
 public class ReportDeptMonthlySummary {
-    @TableId(type = IdType.AUTO)
+    @TableId(type = IdType.ASSIGN_ID)
     private Long id;
     private Long departmentId;
     private String summaryMonth;
@@ -20,6 +20,7 @@ public class ReportDeptMonthlySummary {
     private Integer leaveEmployeeCount;
     private BigDecimal attendanceRate;
     private Integer lateCount;
+    private Integer leaveRequestEmployeeCount;
     private Integer earlyLeaveCount;
     private BigDecimal absenceDays;
     private BigDecimal overtimeHours;

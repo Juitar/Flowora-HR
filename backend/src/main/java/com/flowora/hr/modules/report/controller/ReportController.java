@@ -10,8 +10,14 @@ import com.flowora.hr.modules.report.service.ReportDataQualityQueryService;
 import com.flowora.hr.modules.report.service.ReportExportQueryService;
 import com.flowora.hr.modules.report.service.ReportExportTaskService;
 import com.flowora.hr.modules.report.service.ReportInteractiveQueryService;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.Size;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -56,15 +62,21 @@ public class ReportController {
     @GetMapping("/dashboard/hr")
     @PreAuthorize("hasAuthority('report:hr:view')")
     public Result<?> hrDashboard(@RequestParam String month) {
-        return Result.success(dashboardService.hr(month));
+        ReportCurrentUserGateway user = current();
+        List<Long> employeeScope = user.resolveEmployeeScope("report:hr:view", List.of());
+        List<Long> departmentScope = user.resolveDepartmentScope("report:hr:view", List.of());
+        return Result.success(dashboardService.hr(month, employeeScope, departmentScope, user.currentUserId()));
     }
 
     @GetMapping("/dashboard/department")
     @PreAuthorize("hasAuthority('report:dept:view')")
     public Result<?> departmentDashboard(@RequestParam String month,
                                          @RequestParam(required = false) List<Long> departmentIds) {
-        List<Long> scope = current().resolveDepartmentScope("report:dept:view", safe(departmentIds));
-        return Result.success(dashboardService.department(month, scope));
+        ReportCurrentUserGateway user = current();
+        List<Long> departmentScope = user.resolveDepartmentScope("report:dept:view", safe(departmentIds));
+        List<Long> employeeScope = user.resolveEmployeeScope("report:dept:view", List.of());
+        return Result.success(dashboardService.department(
+                month, employeeScope, departmentScope, user.currentUserId()));
     }
 
     @GetMapping("/dashboard/personal")
@@ -77,8 +89,11 @@ public class ReportController {
     @PreAuthorize("hasAuthority('report:decision:view')")
     public Result<?> decisionDashboard(@RequestParam String month,
                                        @RequestParam(required = false) List<Long> departmentIds) {
-        List<Long> scope = current().resolveDepartmentScope("report:decision:view", safe(departmentIds));
-        return Result.success(dashboardService.decision(month, scope));
+        ReportCurrentUserGateway user = current();
+        List<Long> departmentScope = user.resolveDepartmentScope("report:decision:view", safe(departmentIds));
+        List<Long> employeeScope = user.resolveEmployeeScope("report:decision:view", List.of());
+        return Result.success(dashboardService.decision(
+                month, employeeScope, departmentScope, user.currentUserId()));
     }
 
     @GetMapping("/attendance/monthly")
@@ -87,8 +102,9 @@ public class ReportController {
                                 @RequestParam(required = false) List<Long> employeeIds,
                                 @RequestParam(defaultValue = "1") long page,
                                 @RequestParam(defaultValue = "20") long size) {
+        String permission = grantedPermission("report:hr:view", "report:attendance:export");
         Map<String, Object> params = params(month, current().resolveEmployeeScope(
-                "report:hr:view", safe(employeeIds)), null);
+                permission, safe(employeeIds)), null);
         return Result.success(interactiveQueryService.query("ATTENDANCE_MONTHLY", params,
                 current().currentUserId(), page, size));
     }
@@ -99,8 +115,9 @@ public class ReportController {
                                 @RequestParam(required = false) List<Long> employeeIds,
                                 @RequestParam(defaultValue = "1") long page,
                                 @RequestParam(defaultValue = "20") long size) {
+        String permission = grantedPermission("report:decision:view", "report:salary:export");
         Map<String, Object> params = params(month, current().resolveEmployeeScope(
-                "report:decision:view", safe(employeeIds)), caliber);
+                permission, safe(employeeIds)), caliber);
         return Result.success(interactiveQueryService.query("COST_ANALYSIS", params,
                 current().currentUserId(), page, size));
     }
@@ -124,13 +141,21 @@ public class ReportController {
                                    @RequestParam(required = false) List<Long> departmentIds,
                                    @RequestParam(defaultValue = "1") long page,
                                    @RequestParam(defaultValue = "20") long size) {
-        List<Long> scope = current().resolveDepartmentScope("report:data-quality:view", safe(departmentIds));
-        return Result.success(qualityQueryService.page(month, domain, status, scope, page, size));
+        ReportCurrentUserGateway user = current();
+        List<String> requestedDomains = domain == null || domain.isBlank()
+                ? List.of() : List.of(domain.toUpperCase());
+        List<String> domains = user.resolveDataQualityDomains(requestedDomains);
+        if (!domains.containsAll(requestedDomains)) throw forbidden();
+        List<Long> departmentScope = user.resolveDepartmentScope(
+                "report:data-quality:view", safe(departmentIds));
+        List<Long> employeeScope = user.resolveEmployeeScope("report:data-quality:view", List.of());
+        return Result.success(qualityQueryService.page(
+                month, domains, status, employeeScope, departmentScope, page, size));
     }
 
     @PostMapping("/data-quality/issues/{id}/ignore")
     @PreAuthorize("hasAuthority('report:data-quality:view')")
-    public Result<?> ignoreIssue(@PathVariable Long id, @RequestBody IgnoreIssueRequest request) {
+    public Result<?> ignoreIssue(@PathVariable Long id, @Valid @RequestBody IgnoreIssueRequest request) {
         if (!current().canManageQualityIssue(id)) throw forbidden();
         qualityIssueService.ignore(id, request.reason(), current().currentUserId(), LocalDateTime.now());
         return Result.success(null);
@@ -138,13 +163,16 @@ public class ReportController {
 
     @PostMapping("/exports")
     @PreAuthorize("hasAnyAuthority('report:attendance:export','report:salary:export','report:hr:view','report:decision:view')")
-    public Result<?> createExport(@RequestBody CreateReportExportRequest input) {
+    public Result<?> createExport(@Valid @RequestBody CreateReportExportRequest input) {
         String permission = exportPermission(input.reportType());
         Map<String, Object> query = new LinkedHashMap<>(input.queryParams() == null ? Map.of() : input.queryParams());
-        List<Long> requested = numbers(query.get("employeeIds"));
-        query.put("employeeIds", current().resolveEmployeeScope(permission, requested));
+        ReportCurrentUserGateway user = current();
+        List<Long> requested = numbers(query.get("employeeIds"), "员工");
+        List<Long> requestedDepartments = numbers(query.get("departmentIds"), "部门");
+        query.put("employeeIds", user.resolveEmployeeScope(permission, requested));
+        query.put("departmentIds", user.resolveDepartmentScope(permission, requestedDepartments));
         var task = exportTaskService.create(new CreateReportExportCommand(input.reportType(),
-                current().currentUserId(), input.requestId(), query));
+                user.currentUserId(), input.requestId(), query));
         return Result.success(exportQueryService.get(task.getId()));
     }
 
@@ -169,12 +197,16 @@ public class ReportController {
         return values;
     }
 
-    private List<Long> numbers(Object value) {
+    private List<Long> numbers(Object value, String fieldName) {
         if (value == null) return List.of();
-        if (!(value instanceof List<?> values)) throw new BusinessException(2_12_002, "员工范围格式不合法");
+        if (!(value instanceof List<?> values)) {
+            throw new BusinessException(2_12_002, fieldName + "范围格式不合法");
+        }
         List<Long> result = new ArrayList<>();
         for (Object item : values) {
-            if (!(item instanceof Number number)) throw new BusinessException(2_12_002, "员工范围格式不合法");
+            if (!(item instanceof Number number) || number.longValue() <= 0) {
+                throw new BusinessException(2_12_002, fieldName + "范围格式不合法");
+            }
             result.add(number.longValue());
         }
         return result;
@@ -186,6 +218,18 @@ public class ReportController {
             case "HR_OVERVIEW" -> "report:hr:view";
             default -> "report:attendance:export";
         };
+    }
+
+    private String grantedPermission(String... candidates) {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication != null) {
+            for (String candidate : candidates) {
+                boolean granted = authentication.getAuthorities().stream()
+                        .anyMatch(authority -> candidate.equals(authority.getAuthority()));
+                if (granted) return candidate;
+            }
+        }
+        throw forbidden();
     }
 
     private List<Long> safe(List<Long> values) {
@@ -206,7 +250,8 @@ public class ReportController {
         return new BusinessException(2_12_002, "无权访问该报表对象");
     }
 
-    public record IgnoreIssueRequest(String reason) { }
-    public record CreateReportExportRequest(String reportType, String requestId,
-                                            Map<String, Object> queryParams) { }
+    public record IgnoreIssueRequest(@NotBlank @Size(max = 500) String reason) { }
+    public record CreateReportExportRequest(@NotBlank String reportType,
+                                            @NotBlank @Size(max = 64) String requestId,
+                                            @NotEmpty Map<String, Object> queryParams) { }
 }

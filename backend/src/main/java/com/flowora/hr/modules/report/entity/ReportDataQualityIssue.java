@@ -11,7 +11,7 @@ import java.time.LocalDateTime;
 @Data
 @TableName("rpt_data_quality_issue")
 public class ReportDataQualityIssue {
-    @TableId(type = IdType.AUTO)
+    @TableId(type = IdType.ASSIGN_ID)
     private Long id;
     private String summaryMonth;
     private String dataDomain;

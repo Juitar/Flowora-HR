@@ -9,11 +9,11 @@ import org.apache.ibatis.annotations.Insert;
 public interface ReportDataQualityIssueMapper extends BaseMapper<ReportDataQualityIssue> {
     @Insert("""
             INSERT INTO rpt_data_quality_issue
-                (summary_month, data_domain, source_type, source_id, department_id,
+                (id, summary_month, data_domain, source_type, source_id, department_id,
                  rule_code, severity, message, status, detected_time,
                  is_deleted, creator_id, updater_id)
             VALUES
-                (#{summaryMonth}, #{dataDomain}, #{sourceType}, #{sourceId}, #{departmentId},
+                (#{id}, #{summaryMonth}, #{dataDomain}, #{sourceType}, #{sourceId}, #{departmentId},
                  #{ruleCode}, #{severity}, #{message}, 'OPEN', #{detectedTime},
                  0, #{creatorId}, #{updaterId})
             ON DUPLICATE KEY UPDATE

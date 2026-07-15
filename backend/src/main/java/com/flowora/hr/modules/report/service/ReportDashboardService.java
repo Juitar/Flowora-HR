@@ -9,11 +9,14 @@ import com.flowora.hr.modules.report.vo.ReportQualityResponse;
 import java.util.List;
 
 public interface ReportDashboardService {
-    ReportQualityResponse<HrDashboardData> hr(String month);
+    ReportQualityResponse<HrDashboardData> hr(String month, List<Long> employeeIds,
+                                              List<Long> departmentIds, Long requesterId);
 
-    ReportQualityResponse<List<DepartmentDashboardRow>> department(String month, List<Long> departmentIds);
+    ReportQualityResponse<List<DepartmentDashboardRow>> department(String month, List<Long> employeeIds,
+                                                                    List<Long> departmentIds, Long requesterId);
 
     ReportQualityResponse<PersonalDashboardData> personal(String month, Long employeeId);
 
-    ReportQualityResponse<DecisionDashboardData> decision(String month, List<Long> departmentIds);
+    ReportQualityResponse<DecisionDashboardData> decision(String month, List<Long> employeeIds,
+                                                           List<Long> departmentIds, Long requesterId);
 }

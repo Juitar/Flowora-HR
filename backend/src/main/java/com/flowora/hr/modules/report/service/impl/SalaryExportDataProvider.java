@@ -1,6 +1,7 @@
 package com.flowora.hr.modules.report.service.impl;
 
 import com.flowora.hr.modules.report.dto.DataQualityViolation;
+import com.flowora.hr.modules.report.dto.DataQualitySubject;
 import com.flowora.hr.modules.report.dto.ReportExportPayload;
 import com.flowora.hr.modules.report.dto.SalaryQualitySource;
 import com.flowora.hr.modules.report.entity.ReportExportTask;
@@ -31,6 +32,7 @@ import java.util.Set;
 
 @Component
 public class SalaryExportDataProvider implements ReportExportDataProvider {
+    private static final int EMPLOYEE_QUERY_CHUNK_SIZE = 500;
     private static final Set<String> SUPPORTED = Set.of("SALARY_DETAIL", "COST_ANALYSIS");
     private static final Set<String> EMPLOYEE_FIELDS = Set.of(
             "employeeNo", "name", "departmentId", "employmentStatus", "entryDate", "version");
@@ -70,10 +72,23 @@ public class SalaryExportDataProvider implements ReportExportDataProvider {
         Map<Long, ReportEmployeeDimensionSource> dimensions = dimensions(task, month, employeeIds);
         Map<Long, String> departmentNames = departmentNames(task, month, dimensions);
         List<DataQualityViolation> violations = qualityViolations(month, caliber, employeeIds, costs, dimensions);
+        List<DataQualitySubject> subjects = new ArrayList<>();
+        employeeIds.forEach(employeeId -> subjects.add(
+                new DataQualitySubject("EMPLOYEE", "EMPLOYEE_SUMMARY", employeeId)));
+        costs.stream().map(SalaryCostSource::getBatchId).filter(Objects::nonNull).distinct().forEach(batchId -> {
+            subjects.add(new DataQualitySubject("SALARY", "SALARY_BATCH", batchId));
+            if ("SALARY_DETAIL".equals(task.getReportType())) {
+                subjects.add(new DataQualitySubject("SALARY", "SALARY_DETAIL", batchId));
+            }
+        });
         if ("SALARY_DETAIL".equals(task.getReportType())) {
-            return detailPayload(month, caliber, details, costs, dimensions, departmentNames, violations);
+            ReportExportPayload payload = detailPayload(month, caliber, details, costs, dimensions, departmentNames, violations);
+            return new ReportExportPayload(payload.fileName(), payload.sheetName(), payload.headers(), payload.rows(),
+                    payload.qualityViolations(), subjects);
         }
-        return costPayload(month, caliber, costs, dimensions, departmentNames, violations);
+        ReportExportPayload payload = costPayload(month, caliber, costs, dimensions, departmentNames, violations);
+        return new ReportExportPayload(payload.fileName(), payload.sheetName(), payload.headers(), payload.rows(),
+                payload.qualityViolations(), subjects);
     }
 
     private ReportExportPayload detailPayload(String month, String caliber, List<SalaryDetailSource> details,
@@ -162,11 +177,22 @@ public class SalaryExportDataProvider implements ReportExportDataProvider {
         ReportEmployeeDimensionGateway gateway = employeeGatewayProvider.getIfAvailable();
         if (gateway == null) throw new IllegalStateException("员工摘要查询契约尚未装配");
         Map<Long, ReportEmployeeDimensionSource> result = new LinkedHashMap<>();
-        List<ReportEmployeeDimensionSource> sources = gateway.query(new ReportEmployeeDimensionQuery(employeeIds,
-                EMPLOYEE_FIELDS, YearMonth.parse(month).atEndOfMonth().atTime(23, 59, 59), task.getRequesterId()));
-        for (ReportEmployeeDimensionSource source : sources == null ? List.<ReportEmployeeDimensionSource>of() : sources) {
-            if (source != null && source.employeeId() != null && result.putIfAbsent(source.employeeId(), source) != null) {
-                throw new IllegalStateException("员工摘要查询结果重复");
+        Set<Long> requested = new HashSet<>(employeeIds);
+        for (int start = 0; start < employeeIds.size(); start += EMPLOYEE_QUERY_CHUNK_SIZE) {
+            List<Long> chunk = employeeIds.subList(
+                    start, Math.min(start + EMPLOYEE_QUERY_CHUNK_SIZE, employeeIds.size()));
+            List<ReportEmployeeDimensionSource> sources = gateway.query(new ReportEmployeeDimensionQuery(chunk,
+                    EMPLOYEE_FIELDS, YearMonth.parse(month).atEndOfMonth().atTime(23, 59, 59),
+                    task.getRequesterId()));
+            for (ReportEmployeeDimensionSource source
+                    : sources == null ? List.<ReportEmployeeDimensionSource>of() : sources) {
+                if (source == null || source.employeeId() == null) continue;
+                if (!requested.contains(source.employeeId())) {
+                    throw new IllegalStateException("员工摘要查询返回了授权范围外记录");
+                }
+                if (result.putIfAbsent(source.employeeId(), source) != null) {
+                    throw new IllegalStateException("员工摘要查询结果重复");
+                }
             }
         }
         return result;
