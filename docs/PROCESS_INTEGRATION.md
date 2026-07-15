@@ -42,7 +42,11 @@
 
 发起人催办时，审批模块在锁定当前任务后校验任务状态、催办次数和最小间隔，并在同一事务中写入 `URGE` 历史与 `PROCESS_TASK_URGED` Outbox 事件。Outbox 负载包含流程、任务、申请人、当前审批人、标题和催办次数，不包含密码、Token 或业务详情原文。
 
-审批内核不直接依赖通知实现，也不把 Outbox 的 `PENDING` 状态伪装为通知已送达。通知模块接入时应提供 `ProcessOutboxConsumer` 适配器，由适配器调用其公开 `NotificationApplicationService`，按 `eventId` 幂等创建站内信。通知模板和通知表仍由通知模块拥有，审批迁移不得直接维护。
+审批内核不直接依赖通知实现，也不把 Outbox 的 `PENDING` 状态伪装为通知已送达。独立集成层的 `ProcessNotificationOutboxConsumer` 只调用通知模块公开的 `NotificationApplicationService`，使用 Outbox `eventId` 作为通知 `requestId`，按接收人和模板幂等创建站内信；它不访问审批或通知 Mapper、Entity 和数据库表。
+
+适配器消费 `PROCESS_TASK_URGED` 和 `PROCESS_TASK_ESCALATED`，校验信封与负载中的事件、任务标识一致后，将消息发送给当前任务审批人。只有通知服务返回同一 `requestId` 且状态为 `ACCEPTED` 时，Outbox 才能确认 `PUBLISHED`；解析失败、模板缺失或通知未受理都会进入既有重试流程。
+
+通知模板仍由通知模块拥有。迁移 `V20260715180000__notification_seed_process_templates.sql` 已进入 `dev`，并在目标数据库执行成功；`PROCESS_NOTIFICATION_ENABLED` 仍默认 `false`，因此部署通知适配代码前不会提前领取现有事件。通知适配代码部署完成并确认模板可用后，才可在对应环境将该开关设为 `true`。
 
 ## 超时升级边界
 
@@ -50,7 +54,7 @@
 
 `ESCALATED` 是活跃任务状态，不是完成状态：流程保持 `RUNNING`，审批人与员工标识均不改变，原审批人仍可通过或驳回，申请人仍可撤回。该状态只表达超时升级提醒，不承担审批委托、转交、改派或自动审批职责；未来组织和通知模块只能消费公开事件或实现既有端口，不能直接修改审批任务归属。
 
-超时事件负载只包含通知路由所需的流程、任务、申请人、原审批人、标题和时间字段，不包含业务摘要原文。通知模块尚未接入时，Outbox 保持 `PENDING` 是预期状态，不影响审批主事务。
+超时事件负载只包含通知路由所需的流程、任务、申请人、原审批人、标题和时间字段，不包含业务摘要原文。通知适配器未启用时，Outbox 保持 `PENDING` 是预期状态，不影响审批主事务。
 
 ## Outbox 投递与重试边界
 

@@ -78,7 +78,7 @@
 
 查询响应只返回事件标识、聚合标识、事件类型、状态、重试次数、下次重试时间、错误类型和人工重投审计信息，不返回 `payloadJson`、租约令牌或锁定截止时间。人工重投会将事件恢复为 `PENDING`、清零自动重试次数并记录操作者、时间和累计人工重投次数；`PENDING`、`PROCESSING` 和 `PUBLISHED` 事件不能人工重投。
 
-投递器只扫描已注册消费者所声明的事件类型。没有通知适配器时，现有事件继续保持 `PENDING`，不会被错误标记为失败。单条事件通过租约和随机锁令牌原子进入 `PROCESSING`；确认后进入 `PUBLISHED`，失败后按指数退避进入 `FAILED`，达到上限进入 `DEAD`。租约过期事件可被其他实例重新领取，因此消费者必须按 `eventId` 幂等。
+投递器只扫描已注册消费者所声明的事件类型。审批通知模板迁移 `V20260715180000__notification_seed_process_templates.sql` 已执行，通知适配器仍受 `PROCESS_NOTIFICATION_ENABLED` 控制并默认关闭；部署适配代码前，现有事件继续保持 `PENDING`。启用后，单条事件通过租约和随机锁令牌原子进入 `PROCESSING`；通知中心按 `eventId` 确认受理后进入 `PUBLISHED`，失败后按指数退避进入 `FAILED`，达到上限进入 `DEAD`。租约过期事件可被其他实例重新领取，因此消费者必须按 `eventId` 幂等。
 
 部署环境可通过 `PROCESS_OUTBOX_DELIVERY_ENABLED`、`PROCESS_OUTBOX_INITIAL_DELAY_MS`、`PROCESS_OUTBOX_SCAN_INTERVAL_MS`、`PROCESS_OUTBOX_BATCH_SIZE`、`PROCESS_OUTBOX_MAX_ATTEMPTS`、`PROCESS_OUTBOX_BASE_RETRY_SECONDS`、`PROCESS_OUTBOX_MAX_RETRY_SECONDS` 和 `PROCESS_OUTBOX_LEASE_SECONDS` 配置投递策略。
 

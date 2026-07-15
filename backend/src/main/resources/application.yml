@@ -71,6 +71,8 @@ auth:
     lock-minutes: ${AUTH_LOGIN_LOCK_MINUTES:30}
 
 process:
+  notification:
+    enabled: ${PROCESS_NOTIFICATION_ENABLED:false}
   urge:
     max-times: ${PROCESS_URGE_MAX_TIMES:3}
     min-interval-seconds: ${PROCESS_URGE_MIN_INTERVAL_SECONDS:1800}
