@@ -505,7 +505,7 @@ public class SalaryCalculationServiceImpl implements SalaryCalculationService {
         if (gateway == null) return;
         try {
             gateway.sendToCreatorAndPermissionHolders("SALARY_BATCH_FAILED", batch.getId(), batch.getCreatorId(),
-                    "sal:batch:calculate", Map.of("batchId", batch.getId(), "status", "BLOCKED"),
+                    "salary:batch:calculate", Map.of("batchId", batch.getId(), "status", "BLOCKED"),
                     operationRequestId(calculationRequestId, "NOTIFY_BLOCKED", batch.getId()));
         } catch (RuntimeException exception) {
             LOG.warn("薪资批次阻断通知失败，batchId={}, failureType={}",

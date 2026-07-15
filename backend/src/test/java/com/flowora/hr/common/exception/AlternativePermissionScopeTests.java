@@ -89,9 +89,9 @@ class AlternativePermissionScopeTests {
 
     @Test
     void salaryUsesAuditPermissionWhenCalculatePermissionIsAbsent() {
-        authenticate("sal:batch:audit");
+        authenticate("salary:batch:audit");
         SalaryCurrentUserGateway gateway = mock(SalaryCurrentUserGateway.class);
-        when(gateway.resolveEmployeeScope(eq("sal:batch:audit"), any())).thenReturn(List.of(7L));
+        when(gateway.resolveEmployeeScope(eq("salary:batch:audit"), any())).thenReturn(List.of(7L));
         @SuppressWarnings("unchecked") ObjectProvider<SalaryCurrentUserGateway> provider = mock(ObjectProvider.class);
         when(provider.getIfAvailable()).thenReturn(gateway);
         SalaryController controller = new SalaryController(mock(SalaryConfigurationService.class),
@@ -102,7 +102,7 @@ class AlternativePermissionScopeTests {
 
         controller.batches(1, 20, "2026-07", null, List.of(7L));
 
-        verify(gateway).resolveEmployeeScope("sal:batch:audit", List.of(7L));
+        verify(gateway).resolveEmployeeScope("salary:batch:audit", List.of(7L));
     }
 
     private void authenticate(String authority) {

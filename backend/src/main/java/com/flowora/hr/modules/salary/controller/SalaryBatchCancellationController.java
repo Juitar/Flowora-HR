@@ -32,11 +32,11 @@ public class SalaryBatchCancellationController {
     }
 
     @PostMapping("/{id}/cancel")
-    @PreAuthorize("hasAuthority('sal:batch:create')")
+    @PreAuthorize("hasAuthority('salary:batch:create')")
     public Result<SalaryBatchCancellationView> cancel(@PathVariable Long id,
                                                        @Valid @RequestBody CancelRequest request) {
         SalaryCurrentUserGateway current = current();
-        if (!current.canAccessBatch("sal:batch:create", id)) {
+        if (!current.canAccessBatch("salary:batch:create", id)) {
             throw new BusinessException(2_08_005, "无权访问该薪资批次");
         }
         SalaryBatch batch = cancellationService.cancel(new CancelSalaryBatchCommand(id, request.version(),

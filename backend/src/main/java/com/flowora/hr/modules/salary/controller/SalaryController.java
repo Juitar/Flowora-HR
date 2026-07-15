@@ -80,19 +80,19 @@ public class SalaryController {
     }
 
     @PostMapping("/accounts")
-    @PreAuthorize("hasAuthority('sal:account:manage')")
+    @PreAuthorize("hasAuthority('salary:account:manage')")
     public Result<?> createAccount(@Valid @RequestBody SalaryAccountRequest input) {
         return Result.success(toView(configurationService.createAccount(accountCommand(input))));
     }
 
     @PutMapping("/accounts/{id}")
-    @PreAuthorize("hasAuthority('sal:account:manage')")
+    @PreAuthorize("hasAuthority('salary:account:manage')")
     public Result<?> updateAccount(@PathVariable Long id, @Valid @RequestBody SalaryAccountRequest input) {
         return Result.success(toView(configurationService.updateAccount(id, accountCommand(input))));
     }
 
     @GetMapping("/accounts")
-    @PreAuthorize("hasAuthority('sal:account:manage')")
+    @PreAuthorize("hasAuthority('salary:account:manage')")
     public Result<?> accounts(@RequestParam(defaultValue = "1") long page,
                               @RequestParam(defaultValue = "20") long size,
                               @RequestParam(required = false) String status,
@@ -101,19 +101,19 @@ public class SalaryController {
     }
 
     @PostMapping("/items")
-    @PreAuthorize("hasAuthority('sal:item:manage')")
+    @PreAuthorize("hasAuthority('salary:item:manage')")
     public Result<?> createItem(@Valid @RequestBody SalaryItemCommand command) {
         return Result.success(toView(configurationService.createItem(command)));
     }
 
     @PutMapping("/items/{id}")
-    @PreAuthorize("hasAuthority('sal:item:manage')")
+    @PreAuthorize("hasAuthority('salary:item:manage')")
     public Result<?> updateItem(@PathVariable Long id, @Valid @RequestBody SalaryItemCommand command) {
         return Result.success(toView(configurationService.updateItem(id, command)));
     }
 
     @GetMapping("/items")
-    @PreAuthorize("hasAuthority('sal:item:manage')")
+    @PreAuthorize("hasAuthority('salary:item:manage')")
     public Result<?> items(@RequestParam @Positive Long accountId,
                            @RequestParam(defaultValue = "1") long page,
                            @RequestParam(defaultValue = "20") long size,
@@ -123,111 +123,111 @@ public class SalaryController {
     }
 
     @PostMapping("/batches")
-    @PreAuthorize("hasAuthority('sal:batch:create')")
+    @PreAuthorize("hasAuthority('salary:batch:create')")
     public Result<?> createBatch(@Valid @RequestBody CreateSalaryBatchRequest input) {
-        List<Long> employeeIds = current().resolveEmployeeScope("sal:batch:create", input.employeeIds());
+        List<Long> employeeIds = current().resolveEmployeeScope("salary:batch:create", input.employeeIds());
         if (employeeIds.size() != input.employeeIds().size()) throw forbidden();
         return Result.success(toView(batchService.create(new CreateSalaryBatchCommand(input.salaryMonth(), input.batchName(),
                 input.businessCode(), input.employeeScope(), employeeIds, current().currentUserId(), input.requestId()))));
     }
 
     @GetMapping("/batches")
-    @PreAuthorize("hasAnyAuthority('sal:batch:create','sal:batch:calculate','sal:batch:submit','sal:batch:audit')")
+    @PreAuthorize("hasAnyAuthority('salary:batch:create','salary:batch:calculate','salary:batch:submit','salary:batch:audit')")
     public Result<?> batches(@RequestParam(defaultValue = "1") long page,
                              @RequestParam(defaultValue = "20") long size,
                              @RequestParam(required = false) String month,
                              @RequestParam(required = false) String status,
                              @RequestParam(required = false) List<Long> employeeIds) {
-        String permission = grantedPermission("sal:batch:calculate", "sal:batch:submit",
-                "sal:batch:audit", "sal:batch:create");
+        String permission = grantedPermission("salary:batch:calculate", "salary:batch:submit",
+                "salary:batch:audit", "salary:batch:create");
         List<Long> scope = current().resolveEmployeeScope(permission,
                 employeeIds == null ? List.of() : employeeIds);
         return Result.success(queryService.batches(page, size, month, status, scope));
     }
 
     @PostMapping("/batches/{id}/calculate")
-    @PreAuthorize("hasAuthority('sal:batch:calculate')")
+    @PreAuthorize("hasAuthority('salary:batch:calculate')")
     public Result<?> calculate(@PathVariable Long id, @Valid @RequestBody CalculateRequest request) {
-        requireBatch("sal:batch:calculate", id);
+        requireBatch("salary:batch:calculate", id);
         return Result.success(toView(calculationService.calculate(new SalaryCalculationCommand(id,
                 current().currentUserId(), request.version(), "MANUAL", request.handlingRemark(), request.requestId()))));
     }
 
     @GetMapping("/batches/{id}/details")
-    @PreAuthorize("hasAnyAuthority('sal:batch:calculate','sal:batch:submit','sal:batch:audit')")
+    @PreAuthorize("hasAnyAuthority('salary:batch:calculate','salary:batch:submit','salary:batch:audit')")
     public Result<?> details(@PathVariable Long id) {
-        requireBatch(grantedPermission("sal:batch:calculate", "sal:batch:submit", "sal:batch:audit"), id);
+        requireBatch(grantedPermission("salary:batch:calculate", "salary:batch:submit", "salary:batch:audit"), id);
         return Result.success(queryService.batchDetails(id));
     }
 
     @GetMapping("/batches/{id}/calculation-attempts")
-    @PreAuthorize("hasAuthority('sal:batch:calculate')")
+    @PreAuthorize("hasAuthority('salary:batch:calculate')")
     public Result<?> attempts(@PathVariable Long id) {
-        requireBatch("sal:batch:calculate", id);
+        requireBatch("salary:batch:calculate", id);
         return Result.success(queryService.batchDetails(id).attempts());
     }
 
     @PostMapping("/batches/{id}/adjustments")
-    @PreAuthorize("hasAuthority('sal:batch:calculate')")
+    @PreAuthorize("hasAuthority('salary:batch:calculate')")
     public Result<?> addAdjustment(@PathVariable Long id, @Valid @RequestBody SalaryAdjustmentRequest input) {
-        requireBatch("sal:batch:calculate", id);
+        requireBatch("salary:batch:calculate", id);
         return Result.success(toView(adjustmentService.add(id, adjustmentCommand(input))));
     }
 
     @PutMapping("/batches/{id}/adjustments/{adjustmentId}")
-    @PreAuthorize("hasAuthority('sal:batch:calculate')")
+    @PreAuthorize("hasAuthority('salary:batch:calculate')")
     public Result<?> updateAdjustment(@PathVariable Long id, @PathVariable Long adjustmentId,
                                       @Valid @RequestBody SalaryAdjustmentRequest input) {
-        requireBatch("sal:batch:calculate", id);
+        requireBatch("salary:batch:calculate", id);
         return Result.success(toView(adjustmentService.update(id, adjustmentId, adjustmentCommand(input))));
     }
 
     @DeleteMapping("/batches/{id}/adjustments/{adjustmentId}")
-    @PreAuthorize("hasAuthority('sal:batch:calculate')")
+    @PreAuthorize("hasAuthority('salary:batch:calculate')")
     public Result<?> deleteAdjustment(@PathVariable Long id, @PathVariable Long adjustmentId,
                                       @RequestParam Integer version) {
-        requireBatch("sal:batch:calculate", id);
+        requireBatch("salary:batch:calculate", id);
         adjustmentService.delete(id, adjustmentId, version);
         return Result.success(null);
     }
 
     @PostMapping("/batches/{id}/submit")
-    @PreAuthorize("hasAuthority('sal:batch:submit')")
+    @PreAuthorize("hasAuthority('salary:batch:submit')")
     public Result<?> submit(@PathVariable Long id, @Valid @RequestBody VersionedRequest request) {
-        requireBatch("sal:batch:submit", id);
+        requireBatch("salary:batch:submit", id);
         return Result.success(toView(approvalService.submit(id, current().currentUserId(), request.version(), request.requestId())));
     }
 
     @PostMapping("/batches/{id}/publish")
-    @PreAuthorize("hasAuthority('sal:payslip:publish')")
+    @PreAuthorize("hasAuthority('salary:payslip:publish')")
     public Result<?> publish(@PathVariable Long id, @Valid @RequestBody VersionRequest request) {
-        requireBatch("sal:payslip:publish", id);
+        requireBatch("salary:payslip:publish", id);
         return Result.success(toView(lifecycleService.publish(id, request.version(), LocalDateTime.now())));
     }
 
     @PostMapping("/batches/{id}/mark-paid")
-    @PreAuthorize("hasAuthority('sal:payslip:publish')")
+    @PreAuthorize("hasAuthority('salary:payslip:publish')")
     public Result<?> markPaid(@PathVariable Long id, @Valid @RequestBody MarkPaidRequest request) {
-        requireBatch("sal:payslip:publish", id);
+        requireBatch("salary:payslip:publish", id);
         return Result.success(toView(lifecycleService.markPaid(id, request.paymentReference(), current().currentUserId(),
                 request.version(), LocalDateTime.now())));
     }
 
     @PostMapping("/batches/{id}/archive")
-    @PreAuthorize("hasAuthority('sal:payslip:publish')")
+    @PreAuthorize("hasAuthority('salary:payslip:publish')")
     public Result<?> archive(@PathVariable Long id, @Valid @RequestBody VersionRequest request) {
-        requireBatch("sal:payslip:publish", id);
+        requireBatch("salary:payslip:publish", id);
         return Result.success(toView(lifecycleService.archive(id, request.version())));
     }
 
     @GetMapping("/payslips/me")
-    @PreAuthorize("hasAuthority('sal:payslip:view')")
+    @PreAuthorize("hasAuthority('salary:payslip:view')")
     public Result<?> myPayslips() {
         return Result.success(queryService.myPayslips(current().currentEmployeeId()));
     }
 
     @GetMapping("/payslips/{id}")
-    @PreAuthorize("hasAuthority('sal:payslip:view')")
+    @PreAuthorize("hasAuthority('salary:payslip:view')")
     public Result<?> payslip(@PathVariable Long id,
                              @RequestHeader(value = "X-Second-Factor-Ticket", required = false) String ticket) {
         SalaryCurrentUserGateway user = current();
