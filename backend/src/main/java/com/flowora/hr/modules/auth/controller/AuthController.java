@@ -3,10 +3,12 @@ package com.flowora.hr.modules.auth.controller;
 import com.flowora.hr.common.result.Result;
 import com.flowora.hr.modules.auth.dto.LoginRequest;
 import com.flowora.hr.modules.auth.dto.ChangePasswordRequest;
+import com.flowora.hr.modules.auth.dto.SecondFactorRequest;
 import com.flowora.hr.modules.auth.model.AuthPrincipal;
 import com.flowora.hr.modules.auth.service.AuthService;
 import com.flowora.hr.modules.auth.service.CaptchaService;
 import com.flowora.hr.modules.auth.service.RefreshTokenService;
+import com.flowora.hr.modules.auth.service.SecondFactorService;
 import com.flowora.hr.modules.auth.vo.CaptchaVO;
 import com.flowora.hr.modules.auth.vo.CurrentUserVO;
 import com.flowora.hr.modules.auth.vo.LoginVO;
@@ -35,17 +37,20 @@ public class AuthController {
     private final CaptchaService captchaService;
     private final AuthService authService;
     private final RefreshTokenService refreshTokenService;
+    private final SecondFactorService secondFactorService;
     private final boolean cookieSecure;
     private final long refreshTokenSeconds;
 
     public AuthController(CaptchaService captchaService,
                           AuthService authService,
                           RefreshTokenService refreshTokenService,
+                          SecondFactorService secondFactorService,
                           @Value("${auth.refresh-token.cookie-secure}") boolean cookieSecure,
                           @Value("${auth.refresh-token.seconds}") long refreshTokenSeconds) {
         this.captchaService = captchaService;
         this.authService = authService;
         this.refreshTokenService = refreshTokenService;
+        this.secondFactorService = secondFactorService;
         this.cookieSecure = cookieSecure;
         this.refreshTokenSeconds = refreshTokenSeconds;
     }
@@ -100,6 +105,12 @@ public class AuthController {
         refreshTokenService.revoke(refreshToken);
         setRefreshCookie(response, "", 0);
         return Result.success(null);
+    }
+
+    @PostMapping("/second-factor")
+    public Result<SecondFactorService.SecondFactorTicket> secondFactor(
+            @AuthenticationPrincipal AuthPrincipal principal, @Valid @RequestBody SecondFactorRequest request) {
+        return Result.success(secondFactorService.issue(principal.userId(), request));
     }
 
     @GetMapping("/login-logs/my")
