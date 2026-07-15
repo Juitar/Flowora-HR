@@ -1,0 +1,9 @@
+UPDATE process_outbox_event
+SET event_type = CASE event_type
+    WHEN 'PROCESS_TASK_URGED' THEN 'PROCESS_URGE'
+    WHEN 'PROCESS_TASK_ESCALATED' THEN 'PROCESS_ESCALATED'
+    ELSE event_type
+END,
+    update_time = CURRENT_TIMESTAMP
+WHERE status IN ('PENDING', 'FAILED')
+  AND event_type IN ('PROCESS_TASK_URGED', 'PROCESS_TASK_ESCALATED');
