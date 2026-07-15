@@ -12,7 +12,7 @@ import java.time.LocalDateTime;
 @Data
 @TableName("sal_salary_profile_snapshot")
 public class SalaryProfileSnapshot {
-    @TableId(type = IdType.AUTO)
+    @TableId(type = IdType.ASSIGN_ID)
     private Long id;
     private Long batchId;
     private Long employeeId;

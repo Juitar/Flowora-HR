@@ -12,7 +12,7 @@ import java.time.LocalDateTime;
 @Data
 @TableName("sal_tax_accumulation")
 public class TaxAccumulation {
-    @TableId(type = IdType.AUTO) private Long id;
+    @TableId(type = IdType.ASSIGN_ID) private Long id;
     private Long employeeId;
     private Integer taxYear;
     private BigDecimal accumulatedIncome;

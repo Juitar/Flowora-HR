@@ -69,6 +69,20 @@ class SalaryBatchLifecycleServiceTests {
                 () -> service.markPaid(1L, "", 8L, 3, LocalDateTime.now()));
     }
 
+    @Test
+    void archivesOnlyPaidBatchAndTreatsRepeatedArchiveAsIdempotent() {
+        SalaryBatch paid = batch("PAID", 4);
+        when(batchMapper.selectById(1L)).thenReturn(paid);
+        when(batchMapper.updateById(paid)).thenReturn(1);
+
+        assertEquals("LOCKED", service.archive(1L, 4).getStatus());
+        verify(batchMapper).updateById(paid);
+
+        SalaryBatch locked = batch("LOCKED", 5);
+        when(batchMapper.selectById(2L)).thenReturn(locked);
+        assertEquals("LOCKED", service.archive(2L, 0).getStatus());
+    }
+
     private SalaryBatch batch(String status, int version) {
         SalaryBatch batch = new SalaryBatch();
         batch.setId(1L);

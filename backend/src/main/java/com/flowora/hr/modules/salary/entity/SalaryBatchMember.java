@@ -10,7 +10,7 @@ import java.time.LocalDateTime;
 @Data
 @TableName("sal_salary_batch_member")
 public class SalaryBatchMember {
-    @TableId(type = IdType.AUTO)
+    @TableId(type = IdType.ASSIGN_ID)
     private Long id;
     private Long batchId;
     private Long employeeId;

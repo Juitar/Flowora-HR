@@ -8,6 +8,7 @@ public record CreateSalaryBatchCommand(
         String businessCode,
         String employeeScope,
         List<Long> employeeIds,
-        Long creatorId
+        Long creatorId,
+        String requestId
 ) {
 }

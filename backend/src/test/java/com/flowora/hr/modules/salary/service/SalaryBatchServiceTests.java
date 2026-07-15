@@ -18,6 +18,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 class SalaryBatchServiceTests {
     private final SalaryBatchMapper batchMapper = mock(SalaryBatchMapper.class);
@@ -45,8 +46,29 @@ class SalaryBatchServiceTests {
         verify(batchMapper, never()).insert(any(SalaryBatch.class));
     }
 
+    @Test
+    void returnsOriginalBatchForSameRequestIdAndPayload() {
+        SalaryBatch existing = new SalaryBatch();
+        existing.setId(10L);
+        existing.setSalaryMonth("2026-07");
+        existing.setBatchName("2026年7月工资");
+        existing.setBusinessCode("SAL2026070001");
+        existing.setEmployeeScope("研发部员工");
+        existing.setCreatorId(1L);
+        existing.setRequestId("batch-create-1");
+        SalaryBatchMember first = new SalaryBatchMember();
+        first.setEmployeeId(7L);
+        SalaryBatchMember second = new SalaryBatchMember();
+        second.setEmployeeId(8L);
+        when(batchMapper.selectOne(any())).thenReturn(existing);
+        when(memberMapper.selectList(any())).thenReturn(List.of(first, second));
+
+        assertEquals(10L, service.create(command(List.of(8L, 7L))).getId());
+        verify(batchMapper, never()).insert(any(SalaryBatch.class));
+    }
+
     private CreateSalaryBatchCommand command(List<Long> employeeIds) {
         return new CreateSalaryBatchCommand("2026-07", "2026年7月工资",
-                "SAL2026070001", "研发部员工", employeeIds, 1L);
+                "SAL2026070001", "研发部员工", employeeIds, 1L, "batch-create-1");
     }
 }

@@ -30,4 +30,15 @@ class SalaryBatchStateMachineTests {
     void rejectsIllegalTransition() {
         assertThrows(BusinessException.class, () -> machine.transition("LOCKED", "ADJUST"));
     }
+
+    @Test
+    void allowsCancellationOnlyBeforeTheBatchBecomesFormal() {
+        for (String status : new String[]{"DRAFT", "FAILED", "BLOCKED", "CALCULATED", "REJECTED"}) {
+            assertEquals("CANCELED", machine.transition(status, "CANCEL"));
+        }
+        for (String status : new String[]{"CALCULATING", "RETRYING", "APPROVING", "APPROVED",
+                "PUBLISHED", "PAID", "LOCKED", "CANCELED"}) {
+            assertThrows(BusinessException.class, () -> machine.transition(status, "CANCEL"));
+        }
+    }
 }

@@ -1,6 +1,7 @@
 package com.flowora.hr.modules.salary.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.flowora.hr.common.exception.BusinessException;
 import com.flowora.hr.modules.attendance.service.AttendanceMonthlyLockService;
 import com.flowora.hr.modules.salary.dto.CancelSalaryBatchCommand;
@@ -177,6 +178,7 @@ public class SalaryBatchCancellationServiceImpl implements SalaryBatchCancellati
 
     private SalaryBatchCancelOperation operation(CancelSalaryBatchCommand command) {
         SalaryBatchCancelOperation operation = new SalaryBatchCancelOperation();
+        operation.setId(IdWorker.getId());
         operation.setRequestId(command.requestId());
         operation.setBatchId(command.batchId());
         operation.setExpectedVersion(command.expectedVersion());
