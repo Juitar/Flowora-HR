@@ -5,16 +5,25 @@ import com.flowora.hr.common.security.CurrentUser;
 import com.flowora.hr.common.security.CurrentUserProvider;
 import com.flowora.hr.modules.profile.entity.SysUserPreference;
 import com.flowora.hr.modules.profile.mapper.SysUserPreferenceMapper;
-import com.flowora.hr.modules.profile.service.PayslipVerificationService;
 import com.flowora.hr.modules.profile.service.ProfileDataFacade;
 import com.flowora.hr.modules.profile.service.impl.ProfileServiceImpl;
+import com.flowora.hr.modules.salary.service.SalaryPayslipService;
+import com.flowora.hr.modules.salary.service.SalaryQueryService;
+import com.flowora.hr.modules.salary.vo.SalaryPayslipView;
+import com.flowora.hr.modules.attendance.service.AttendanceQueryService;
+import com.flowora.hr.modules.attendance.vo.AttendanceRecordView;
+import com.flowora.hr.modules.attendance.vo.LeaveBalanceView;
+import com.flowora.hr.common.result.PageResult;
+import com.flowora.hr.modules.salary.vo.PayslipListView;
 import com.flowora.hr.modules.system.service.AuditService;
 import com.flowora.hr.modules.system.service.LoginLogQueryService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.Map;
-import java.util.Optional;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -27,13 +36,15 @@ class ProfileServiceImplTests {
     private final SysUserPreferenceMapper preferences = mock(SysUserPreferenceMapper.class);
     private final AuditService audit = mock(AuditService.class);
     private final LoginLogQueryService loginLogs = mock(LoginLogQueryService.class);
-    private final PayslipVerificationService payslipVerification = mock(PayslipVerificationService.class);
+    private final AttendanceQueryService attendanceQueries = mock(AttendanceQueryService.class);
+    private final SalaryQueryService salaryQueries = mock(SalaryQueryService.class);
+    private final SalaryPayslipService salaryPayslips = mock(SalaryPayslipService.class);
     private ProfileServiceImpl service;
 
     @BeforeEach
     void setUp() {
         when(users.currentUser()).thenReturn(new CurrentUser(10L, 100L, "employee-10", Set.of("profile:me:view")));
-        service = new ProfileServiceImpl(users, data, preferences, audit, loginLogs, payslipVerification);
+        service = new ProfileServiceImpl(users, data, preferences, audit, loginLogs, attendanceQueries, salaryQueries, salaryPayslips);
     }
 
     @Test
@@ -46,32 +57,55 @@ class ProfileServiceImplTests {
     }
 
     @Test
-    void degradesDashboardWhenADownstreamFacadeFails() {
-        when(data.dashboard(100L)).thenThrow(new IllegalStateException("attendance unavailable"));
+    void degradesDashboardWhenAnEmployeeFacadeFails() {
+        when(data.profile(100L)).thenThrow(new IllegalStateException("employee unavailable"));
 
         Map<String, Object> dashboard = service.dashboard();
 
-        assertEquals(java.util.List.of("dashboard"), dashboard.get("degradedCards"));
+        assertTrue(((List<String>) dashboard.get("degradedCards")).contains("profile"));
     }
 
     @Test
-    void blocksPayslipUntilSecondFactorVerificationSucceeds() {
-        when(payslipVerification.isVerified(10L, 8L)).thenReturn(false);
+    void forwardsSecondFactorTicketToSalaryForTheBoundEmployeeAndAuditsIt() {
+        when(salaryPayslips.viewMine(8L, 100L, 10L, "ticket-1")).thenReturn(
+                new SalaryPayslipView(8L, 100L, "2026-07", BigDecimal.valueOf(10000),
+                        BigDecimal.valueOf(1000), BigDecimal.valueOf(100), BigDecimal.valueOf(8900),
+                        "READ", null, List.of()));
 
-        BusinessException exception = assertThrows(BusinessException.class, () -> service.payslip(8L));
-
-        assertTrue(exception.getMessage().contains("二次验证"));
-        verifyNoInteractions(data, audit);
-    }
-
-    @Test
-    void readsVerifiedPayslipForTheBoundEmployeeAndAuditsIt() {
-        when(payslipVerification.isVerified(10L, 8L)).thenReturn(true);
-        when(data.payslip(100L, 8L)).thenReturn(Optional.of(Map.of("id", 8L, "status", "PUBLISHED")));
-
-        assertEquals("PUBLISHED", service.payslip(8L).get("status"));
-        verify(data).payslip(100L, 8L);
+        assertEquals("READ", service.payslip(8L, "ticket-1").get("publishStatus"));
+        verify(salaryPayslips).viewMine(8L, 100L, 10L, "ticket-1");
         verify(audit).record(argThat(event -> "VIEW_PAYSLIP".equals(event.operation()) && Long.valueOf(10L).equals(event.operatorUserId())));
+    }
+
+    @Test
+    void readsAttendanceRecordsBalancesAndLeavesFromTheAttendanceService() {
+        AttendanceRecordView record = new AttendanceRecordView(1L, 100L, LocalDate.of(2026, 7, 1),
+                "IN", null, "NORMAL", null);
+        when(attendanceQueries.records(List.of(100L), "2026-07", 1, 31))
+                .thenReturn(new PageResult<>(1, 1, 31, List.of(record)));
+        when(attendanceQueries.myBalances(100L, 2026))
+                .thenReturn(List.of(new LeaveBalanceView("ANNUAL", 2026, BigDecimal.valueOf(80),
+                        BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.valueOf(80))));
+        when(attendanceQueries.myLeaves(100L, "2026-07", null, 1, 20))
+                .thenReturn(new PageResult<>(0, 1, 20, List.of()));
+
+        Map<String, Object> result = service.attendance("2026-07");
+
+        assertEquals(List.of(record), result.get("records"));
+        assertEquals(1, ((List<?>) result.get("leaveBalances")).size());
+    }
+
+    @Test
+    void readsPayslipListFromTheSalaryServiceForTheRequestedYear() {
+        when(salaryQueries.myPayslips(100L)).thenReturn(List.of(
+                new PayslipListView(8L, "2026-07", BigDecimal.valueOf(8900), "PUBLISHED", null),
+                new PayslipListView(7L, "2025-12", BigDecimal.valueOf(8000), "READ", null)));
+
+        List<Map<String, Object>> result = service.payslips(2026);
+
+        assertEquals(1, result.size());
+        assertEquals(8L, result.getFirst().get("id"));
+        assertEquals("PUBLISHED", result.getFirst().get("publishStatus"));
     }
 
     @Test
