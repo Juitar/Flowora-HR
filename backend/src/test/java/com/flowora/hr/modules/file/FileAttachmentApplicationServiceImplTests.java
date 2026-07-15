@@ -35,6 +35,7 @@ class FileAttachmentApplicationServiceImplTests {
     @BeforeEach
     void setUp() {
         when(users.currentUser()).thenReturn(new CurrentUser(10L, 100L, "employee-10", Set.of()));
+        when(authorization.canAccess(any(), any(), any(), anyString())).thenReturn(true);
         service = new FileAttachmentApplicationServiceImpl(minio, attachments, users, authorization, audit);
         ReflectionTestUtils.setField(service, "bucket", "flowora-test");
     }
@@ -82,6 +83,49 @@ class FileAttachmentApplicationServiceImplTests {
         assertThrows(BusinessException.class, () -> service.signedUrl(3L, false));
 
         verifyNoInteractions(minio, audit);
+    }
+
+    @Test
+    void deniesMetadataReadWhenBusinessAuthorizationFails() {
+        FileAttachment attachment = attachment(6L, 10L, "AVAILABLE");
+        when(attachments.selectById(6L)).thenReturn(attachment);
+        when(authorization.canAccess(any(), eq("LEAVE_PROOF"), eq(5L), eq("view"))).thenReturn(false);
+
+        assertThrows(BusinessException.class, () -> service.get(6L));
+    }
+
+    @Test
+    void deniesUploaderBindingOrDeletingWhenBusinessAuthorizationFails() {
+        FileAttachment attachment = attachment(7L, 10L, "AVAILABLE");
+        attachment.setBusinessType(null);
+        attachment.setBusinessId(null);
+        when(attachments.selectById(7L)).thenReturn(attachment);
+        when(authorization.canAccess(any(), eq("LEAVE_PROOF"), eq(5L), eq("bind"))).thenReturn(false);
+
+        assertThrows(BusinessException.class, () -> service.bind(7L, "LEAVE_PROOF", 5L));
+        when(authorization.canAccess(any(), eq("LEAVE_PROOF"), eq(5L), eq("delete"))).thenReturn(false);
+        attachment.setBusinessType("LEAVE_PROOF");
+        attachment.setBusinessId(5L);
+        assertThrows(BusinessException.class, () -> service.delete(7L));
+        verify(attachments, never()).updateById(any(FileAttachment.class));
+    }
+
+    @Test
+    void deniesBusinessUploadBeforeCallingObjectStorageWhenAuthorizationFails() {
+        when(authorization.canAccess(any(), eq("LEAVE_PROOF"), eq(5L), eq("bind"))).thenReturn(false);
+
+        assertThrows(BusinessException.class,
+                () -> service.upload("request-denied", validFile(), "LEAVE_PROOF", 5L, "PRIVATE"));
+
+        verifyNoInteractions(minio, attachments);
+    }
+
+    @Test
+    void rejectsPartialBusinessReferenceBeforeCallingObjectStorage() {
+        assertThrows(BusinessException.class,
+                () -> service.upload("request-invalid-reference", validFile(), "LEAVE_PROOF", null, "PRIVATE"));
+
+        verifyNoInteractions(minio, attachments);
     }
 
     @Test
