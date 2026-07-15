@@ -3,7 +3,6 @@ package com.flowora.hr.modules.process.controller;
 import com.flowora.hr.common.result.Result;
 import com.flowora.hr.modules.auth.model.AuthPrincipal;
 import com.flowora.hr.modules.process.dto.CancelProcessRequest;
-import com.flowora.hr.modules.process.dto.StartProcessRequest;
 import com.flowora.hr.modules.process.dto.TaskActionRequest;
 import com.flowora.hr.modules.process.dto.UrgeTaskRequest;
 import com.flowora.hr.modules.process.service.ProcessApplicationService;
@@ -35,13 +34,6 @@ public class ProcessController {
     @PreAuthorize("hasAuthority('process:task:list')")
     public Result<List<ProcessDefinitionVO>> definitions() {
         return Result.success(definitionQueryService.list());
-    }
-
-    @PostMapping("/instances")
-    @PreAuthorize("hasAuthority('process:instance:start')")
-    public Result<ProcessDetailVO> start(@Valid @RequestBody StartProcessRequest request,
-                                         @AuthenticationPrincipal AuthPrincipal principal) {
-        return Result.success(processService.start(request, principal));
     }
 
     @GetMapping("/tasks/my-pending")

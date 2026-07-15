@@ -15,9 +15,4 @@ public record StartProcessCommand(
         Integer submitRound,
         ProcessRoutingContext routingContext
 ) {
-    public static StartProcessCommand fromExternal(StartProcessRequest request) {
-        return new StartProcessCommand(request.processType(), request.businessModule(), request.businessId(),
-                request.businessCode(), request.title(), request.callbackKey(), request.variables(),
-                request.requestId(), request.submitRound(), null);
-    }
 }

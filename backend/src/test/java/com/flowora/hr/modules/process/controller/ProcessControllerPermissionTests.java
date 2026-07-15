@@ -8,7 +8,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 class ProcessControllerPermissionTests {
     @Test
     void usesDedicatedPermissionsForProcessInstanceActions() throws Exception {
-        assertPermission("start", "hasAuthority('process:instance:start')");
+        assertThat(java.util.Arrays.stream(ProcessController.class.getDeclaredMethods())
+                .map(java.lang.reflect.Method::getName)).doesNotContain("start");
         assertPermission("myInstances", "hasAuthority('process:instance:view')");
         assertPermission("detail", "hasAuthority('process:instance:view')");
         assertPermission("cancel", "hasAuthority('process:instance:cancel')");

@@ -8,7 +8,7 @@ import com.flowora.hr.modules.process.definition.ApproverSource;
 import com.flowora.hr.modules.process.definition.ProcessDefinition;
 import com.flowora.hr.modules.process.definition.ProcessDefinitionRegistry;
 import com.flowora.hr.modules.process.dto.CancelProcessRequest;
-import com.flowora.hr.modules.process.dto.StartProcessRequest;
+import com.flowora.hr.modules.process.dto.StartProcessCommand;
 import com.flowora.hr.modules.process.dto.TaskActionRequest;
 import com.flowora.hr.modules.process.dto.UrgeTaskRequest;
 import com.flowora.hr.modules.process.entity.ProcessHistory;
@@ -81,10 +81,10 @@ class ProcessApplicationServiceImplTests {
         when(historyMapper.selectByInstanceId(1000L)).thenReturn(List.of());
         identity(10L, "申请人");
 
-        var result = service().start(new StartProcessRequest(
+        var result = service().start(new StartProcessCommand(
                 "CHECKIN_FIX_APPROVAL", "ATTENDANCE", 1L, "ATTENDANCE-1", "补卡申请",
                 "attendanceRepairCallback", Map.of("requiresCeoReview", true, "majorDecision", true),
-                "req-start-1", 1), applicant);
+                "req-start-1", 1, null), applicant);
 
         assertThat(result.status()).isEqualTo(ProcessStatus.RUNNING.name());
         assertThat(result.currentTask().status()).isEqualTo(TaskStatus.PENDING.name());
@@ -295,9 +295,9 @@ class ProcessApplicationServiceImplTests {
         when(historyMapper.selectByRequestId("req-start-reused")).thenReturn(replay);
         when(instanceMapper.selectById(1000L)).thenReturn(original);
 
-        assertThatThrownBy(() -> service().start(new StartProcessRequest(
+        assertThatThrownBy(() -> service().start(new StartProcessCommand(
                 "CHECKIN_FIX_APPROVAL", "ATTENDANCE", 2L, "ATTENDANCE-2", "另一张补卡申请",
-                "attendanceRepairCallback", Map.of(), "req-start-reused", 1), applicant))
+                "attendanceRepairCallback", Map.of(), "req-start-reused", 1, null), applicant))
                 .isInstanceOfSatisfying(BusinessException.class,
                         exception -> assertThat(exception.getCode())
                                 .isEqualTo(ProcessErrorCode.IDEMPOTENCY_CONFLICT));

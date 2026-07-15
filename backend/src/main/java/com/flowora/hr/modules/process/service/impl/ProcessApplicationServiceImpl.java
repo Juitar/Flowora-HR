@@ -7,7 +7,6 @@ import com.flowora.hr.modules.process.definition.ApprovalNodeDefinition;
 import com.flowora.hr.modules.process.definition.ProcessDefinition;
 import com.flowora.hr.modules.process.definition.ProcessDefinitionRegistry;
 import com.flowora.hr.modules.process.dto.CancelProcessRequest;
-import com.flowora.hr.modules.process.dto.StartProcessRequest;
 import com.flowora.hr.modules.process.dto.StartProcessCommand;
 import com.flowora.hr.modules.process.dto.TaskActionRequest;
 import com.flowora.hr.modules.process.dto.UrgeTaskRequest;
@@ -80,12 +79,6 @@ public class ProcessApplicationServiceImpl implements ProcessApplicationService 
         this.maxUrgesPerTask = Math.max(1, maxUrgesPerTask);
         this.minUrgeIntervalSeconds = Math.max(0, minUrgeIntervalSeconds);
         this.taskTimeoutHours = Math.max(1, taskTimeoutHours);
-    }
-
-    @Override
-    @Transactional
-    public ProcessDetailVO start(StartProcessRequest request, AuthPrincipal principal) {
-        return start(StartProcessCommand.fromExternal(request), principal);
     }
 
     @Override
