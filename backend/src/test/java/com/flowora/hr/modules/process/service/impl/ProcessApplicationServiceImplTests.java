@@ -25,7 +25,6 @@ import com.flowora.hr.modules.process.event.ProcessCallbackCompletedEvent;
 import com.flowora.hr.modules.process.port.ApprovalActorResolver.ResolvedApprovalActor;
 import com.flowora.hr.modules.process.port.ProcessEventPublisher;
 import com.flowora.hr.modules.process.routing.ProcessRoutingService;
-import com.flowora.hr.modules.process.service.ProcessBusinessCallbackRegistry;
 import com.flowora.hr.modules.process.vo.ProcessConflictVO;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -57,7 +56,6 @@ class ProcessApplicationServiceImplTests {
     @Mock private UserIdentityQueryService userIdentityQueryService;
     @Mock private ProcessDefinitionRegistry definitionRegistry;
     @Mock private ProcessRoutingService routingService;
-    @Mock private ProcessBusinessCallbackRegistry callbackRegistry;
     @Mock private ProcessEventPublisher eventPublisher;
 
     @Test
@@ -227,7 +225,6 @@ class ProcessApplicationServiceImplTests {
         assertThat(result.currentTask().applicantSummary()).isEqualTo("申请人");
         verify(instanceMapper, never()).transition(any(), any(), any(), anyInt());
         verify(instanceMapper).advance(1000L, 0);
-        verify(callbackRegistry, never()).onApproved(any(), any(), any());
     }
 
     @Test
@@ -411,7 +408,7 @@ class ProcessApplicationServiceImplTests {
 
     private ProcessApplicationServiceImpl service() {
         return new ProcessApplicationServiceImpl(instanceMapper, taskMapper, historyMapper,
-                userIdentityQueryService, definitionRegistry, routingService, callbackRegistry,
+                userIdentityQueryService, definitionRegistry, routingService,
                 eventPublisher, 3, 1800, 48);
     }
 

@@ -24,7 +24,6 @@ import com.flowora.hr.modules.process.model.ProcessErrorCode;
 import com.flowora.hr.modules.process.model.ProcessStatus;
 import com.flowora.hr.modules.process.model.TaskStatus;
 import com.flowora.hr.modules.process.service.ProcessApplicationService;
-import com.flowora.hr.modules.process.service.ProcessBusinessCallbackRegistry;
 import com.flowora.hr.modules.process.routing.ProcessRoutingService;
 import com.flowora.hr.modules.process.port.ApprovalActorResolver.ResolvedApprovalActor;
 import com.flowora.hr.modules.process.port.ProcessEventPublisher;
@@ -55,7 +54,6 @@ public class ProcessApplicationServiceImpl implements ProcessApplicationService 
     private final UserIdentityQueryService userIdentityQueryService;
     private final ProcessDefinitionRegistry definitionRegistry;
     private final ProcessRoutingService routingService;
-    private final ProcessBusinessCallbackRegistry callbackRegistry;
     private final ProcessEventPublisher eventPublisher;
     private final int maxUrgesPerTask;
     private final long minUrgeIntervalSeconds;
@@ -67,7 +65,6 @@ public class ProcessApplicationServiceImpl implements ProcessApplicationService 
                                          UserIdentityQueryService userIdentityQueryService,
                                          ProcessDefinitionRegistry definitionRegistry,
                                          ProcessRoutingService routingService,
-                                         ProcessBusinessCallbackRegistry callbackRegistry,
                                          ProcessEventPublisher eventPublisher,
                                          @Value("${process.urge.max-times:3}") int maxUrgesPerTask,
                                          @Value("${process.urge.min-interval-seconds:1800}") long minUrgeIntervalSeconds,
@@ -78,7 +75,6 @@ public class ProcessApplicationServiceImpl implements ProcessApplicationService 
         this.userIdentityQueryService = userIdentityQueryService;
         this.definitionRegistry = definitionRegistry;
         this.routingService = routingService;
-        this.callbackRegistry = callbackRegistry;
         this.eventPublisher = eventPublisher;
         this.maxUrgesPerTask = Math.max(1, maxUrgesPerTask);
         this.minUrgeIntervalSeconds = Math.max(0, minUrgeIntervalSeconds);
@@ -110,7 +106,6 @@ public class ProcessApplicationServiceImpl implements ProcessApplicationService 
                 ? definitionRegistry.require(request.processType())
                 : definitionRegistry.require(request.processType(), request.routingContext());
         routingService.ensureRouteAvailable(definition);
-        if ("EMP_FLOW".equals(request.businessModule())) callbackRegistry.ensureAvailable(definition);
         if (principal.employeeId() == null) {
             throw new BusinessException(ProcessErrorCode.APPROVER_NOT_FOUND,
                     "当前账号未关联员工档案，不能发起审批", HttpStatus.CONFLICT);
@@ -292,11 +287,7 @@ public class ProcessApplicationServiceImpl implements ProcessApplicationService 
                 processStatus.name(), instance.getVersion()) != 1) throw conflict(requireTask(taskId), principal);
         historyMapper.insert(history(instance.getId(), task.getId(), action.name(), principal,
                 request.comment(), request.requestId(), ProcessStatus.RUNNING.name(), processStatus.name()));
-        if ("EMP_FLOW".equals(instance.getBusinessModule()) && action == ProcessAction.APPROVE) {
-            callbackRegistry.onApproved(definition, instance, request.requestId());
-        } else {
-            publishCompletion(instance, processStatus.name(), request.comment(), completedAt);
-        }
+        publishCompletion(instance, processStatus.name(), request.comment(), completedAt);
         return detail(instance.getId(), principal);
     }
 
@@ -330,7 +321,7 @@ public class ProcessApplicationServiceImpl implements ProcessApplicationService 
 
     private void publishCompletion(ProcessInstance instance, String result, String reason, LocalDateTime occurredAt) {
         if (instance.getBusinessModule() == null
-                || !Set.of("ATTENDANCE", "SALARY").contains(instance.getBusinessModule())) return;
+                || !Set.of("ATTENDANCE", "SALARY", "EMP_FLOW").contains(instance.getBusinessModule())) return;
         eventPublisher.publishCompletion(new ProcessCallbackCompletedEvent(
                 "approval-" + UUID.randomUUID(), 1, "approval-center", instance.getId(),
                 instance.getProcessType(), instance.getBusinessModule(), instance.getBusinessId(),

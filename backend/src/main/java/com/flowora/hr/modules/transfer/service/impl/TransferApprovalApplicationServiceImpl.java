@@ -10,10 +10,12 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;import 
   if(p==null)throw new BusinessException(TransferErrorCode.NOT_FOUND,"异动流程不存在");
   if(!Objects.equals(p.getProcessInstanceId(),c.processInstanceId()))throw new BusinessException(TransferErrorCode.APPROVAL_INSTANCE_MISMATCH,"审批实例不属于当前单据");
   if(!Objects.equals(p.getVersion(),c.version()))throw new BusinessException(TransferErrorCode.APPROVAL_VERSION_CONFLICT,"审批回调版本冲突");
+  if("CANCELLED".equalsIgnoreCase(c.status())&&p.getStatus()==TransferStatus.WITHDRAWN.code()){TransferActionResult result=view(p);save(c.requestId(),p.getId(),result);return result;}
   if(p.getStatus()!=TransferStatus.PENDING_APPROVAL.code())throw new BusinessException(TransferErrorCode.STATE_INVALID,"非法审批状态流转");
   TransferActionResult result;
   if("REJECTED".equalsIgnoreCase(c.status())){p.setStatus(TransferStatus.REJECTED.code());p.setRejectReason("审批拒绝");processMapper.updateById(p);result=view(p);}
   else if("APPROVED".equalsIgnoreCase(c.status())){p.setStatus(TransferStatus.APPROVED.code());p.setEffectStatus(EffectStatus.PENDING.name());processMapper.updateById(p);if(TransferType.RESIGNATION.name().equals(p.getTransferType())){effectService.prepareResignation(p.getId(),c.requestId());if(!p.getEffectiveDate().isAfter(java.time.LocalDate.now()))result=effectService.applyApproved(p.getId(),c.requestId()+"-effective");else result=view(processMapper.selectById(p.getId()));}else if(TransferType.REGULARIZATION.name().equals(p.getTransferType())||TransferType.TRANSFER.name().equals(p.getTransferType()))result=effectService.applyApproved(p.getId(),c.requestId()+"-effective");else{p.setEffectStatus(EffectStatus.NOT_STARTED.name());processMapper.updateById(p);result=view(p);}}
+  else if("CANCELLED".equalsIgnoreCase(c.status())){p.setStatus(TransferStatus.WITHDRAWN.code());processMapper.updateById(p);result=view(p);}
   else throw new BusinessException(TransferErrorCode.STATE_INVALID,"不支持的审批结果");
   save(c.requestId(),p.getId(),result);return result;
  }

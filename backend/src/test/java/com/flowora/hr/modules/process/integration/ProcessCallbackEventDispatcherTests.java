@@ -19,8 +19,10 @@ class ProcessCallbackEventDispatcherTests {
             mock(ProcessAttendanceCompletionEventAdapter.class);
     private final ProcessSalaryCompletionEventAdapter salary =
             mock(ProcessSalaryCompletionEventAdapter.class);
+    private final ProcessTransferCompletionEventAdapter transfer =
+            mock(ProcessTransferCompletionEventAdapter.class);
     private final ProcessCallbackEventDispatcher dispatcher =
-            new ProcessCallbackEventDispatcher(objectMapper, attendance, salary);
+            new ProcessCallbackEventDispatcher(objectMapper, attendance, salary, transfer);
 
     @Test
     void routesAttendanceEnvelopeToAttendanceAdapter() throws Exception {
@@ -30,7 +32,7 @@ class ProcessCallbackEventDispatcherTests {
         dispatcher.dispatch(objectMapper.writeValueAsString(event));
 
         verify(attendance).consume(event);
-        verifyNoInteractions(salary);
+        verifyNoInteractions(salary, transfer);
     }
 
     @Test
@@ -41,18 +43,29 @@ class ProcessCallbackEventDispatcherTests {
         dispatcher.dispatch(objectMapper.writeValueAsString(event));
 
         verify(salary).consume(event);
-        verifyNoInteractions(attendance);
+        verifyNoInteractions(attendance, transfer);
+    }
+
+    @Test
+    void routesEmployeeFlowEnvelopeToTransferAdapter() throws Exception {
+        ProcessCallbackCompletedEvent event = event("EMP_FLOW", "TRANSFER_APPROVAL",
+                "empFlowApprovalCallback");
+
+        dispatcher.dispatch(objectMapper.writeValueAsString(event));
+
+        verify(transfer).consume(event);
+        verifyNoInteractions(attendance, salary);
     }
 
     @Test
     void rejectsUnsupportedBusinessModule() throws Exception {
-        ProcessCallbackCompletedEvent event = event("EMP_FLOW", "TRANSFER_APPROVAL",
-                "empFlowApprovalCallback");
+        ProcessCallbackCompletedEvent event = event("UNKNOWN", "TRANSFER_APPROVAL",
+                "unknownCallback");
 
         assertThatThrownBy(() -> dispatcher.dispatch(objectMapper.writeValueAsString(event)))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("业务模块不支持");
-        verifyNoInteractions(attendance, salary);
+        verifyNoInteractions(attendance, salary, transfer);
     }
 
     private ProcessCallbackCompletedEvent event(String module, String type, String callbackKey) {

@@ -2,7 +2,7 @@ package com.flowora.hr.modules.process.event;
 
 import java.time.LocalDateTime;
 
-/** Standard completion envelope consumed by attendance and salary modules. */
+/** Standard completion envelope consumed by business modules. */
 public record ProcessCallbackCompletedEvent(
         String eventId,
         int schemaVersion,
