@@ -9,27 +9,33 @@ import com.flowora.hr.modules.report.dto.ReportExportPayload;
 import com.flowora.hr.modules.report.entity.ReportExportTask;
 import com.flowora.hr.modules.report.integration.ReportFileGateway;
 import com.flowora.hr.modules.report.integration.ReportNotificationGateway;
+import com.flowora.hr.modules.report.integration.ReportExportAuthorizationGateway;
 import com.flowora.hr.modules.report.mapper.ReportExportTaskMapper;
 import com.flowora.hr.modules.report.service.ReportDataQualityIssueService;
 import com.flowora.hr.modules.report.service.ReportExportDataProvider;
+import com.flowora.hr.modules.report.service.ReportExportAuthorizationException;
 import com.flowora.hr.modules.report.service.ReportExportPolicy;
 import com.flowora.hr.modules.report.service.ReportExportTaskService;
 import com.flowora.hr.modules.report.service.XlsxReportWriter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
 @Component
+@ConditionalOnProperty(name = "flowora.scheduling.enabled", havingValue = "true", matchIfMissing = true)
 public class ReportExportExecutor {
     private static final Logger LOG = LoggerFactory.getLogger(ReportExportExecutor.class);
     private static final String XLSX_CONTENT_TYPE =
@@ -40,6 +46,7 @@ public class ReportExportExecutor {
     private final List<ReportExportDataProvider> dataProviders;
     private final ObjectProvider<ReportFileGateway> fileGatewayProvider;
     private final ObjectProvider<ReportNotificationGateway> notificationGatewayProvider;
+    private final ObjectProvider<ReportExportAuthorizationGateway> authorizationGatewayProvider;
     private final ReportDataQualityIssueService qualityIssueService;
     private final XlsxReportWriter xlsxWriter;
     private final ObjectMapper objectMapper;
@@ -48,6 +55,7 @@ public class ReportExportExecutor {
                                 List<ReportExportDataProvider> dataProviders,
                                 ObjectProvider<ReportFileGateway> fileGatewayProvider,
                                 ObjectProvider<ReportNotificationGateway> notificationGatewayProvider,
+                                ObjectProvider<ReportExportAuthorizationGateway> authorizationGatewayProvider,
                                 ReportDataQualityIssueService qualityIssueService,
                                 XlsxReportWriter xlsxWriter, ObjectMapper objectMapper) {
         this.taskMapper = taskMapper;
@@ -55,6 +63,7 @@ public class ReportExportExecutor {
         this.dataProviders = dataProviders;
         this.fileGatewayProvider = fileGatewayProvider;
         this.notificationGatewayProvider = notificationGatewayProvider;
+        this.authorizationGatewayProvider = authorizationGatewayProvider;
         this.qualityIssueService = qualityIssueService;
         this.xlsxWriter = xlsxWriter;
         this.objectMapper = objectMapper;
@@ -81,11 +90,13 @@ public class ReportExportExecutor {
                     .filter(candidate -> candidate.supports(task.getReportType())).findFirst()
                     .orElseThrow(() -> new BusinessException(2_12_002, "报表类型尚未装配数据提供器"));
             Map<String, Object> params = deserialize(task.getQueryParams());
+            revalidateAuthorization(task, params);
             ReportExportPayload payload = provider.load(task, params);
             List<DataQualityViolation> errors = payload.qualityViolations().stream()
                     .filter(item -> "ERROR".equals(item.severity())).toList();
-            synchronizeQualityIssues(task, params, errors);
+            synchronizeQualityIssues(task, params, payload);
             if (!errors.isEmpty()) {
+                notifyQualityAlerts(task, params, errors);
                 String summary = errors.stream().map(DataQualityViolation::ruleCode).distinct().limit(5)
                         .collect(Collectors.joining(","));
                 taskService.fail(task.getId(), ReportExportPolicy.DATA_QUALITY_BLOCKED,
@@ -102,27 +113,23 @@ public class ReportExportExecutor {
             taskService.complete(task.getId(), fileId, LocalDateTime.now());
             notifyResult(task, "REPORT_EXPORT_DONE", "SUCCESS");
         } catch (RuntimeException exception) {
+            String failureCode = exception instanceof ReportExportAuthorizationException
+                    ? ReportExportPolicy.AUTHORIZATION_EXPIRED : "REPORT_EXPORT_FAILED";
             try {
-                taskService.fail(task.getId(), "REPORT_EXPORT_FAILED", sanitized(exception), LocalDateTime.now());
+                taskService.fail(task.getId(), failureCode, safeFailureMessage(exception), LocalDateTime.now());
             } catch (RuntimeException statusException) {
                 exception.addSuppressed(statusException);
             }
-            notifyResult(task, "REPORT_EXPORT_FAILED", "REPORT_EXPORT_FAILED");
-            LOG.warn("报表导出任务执行失败，taskId={}", task.getId(), exception);
+            notifyResult(task, "REPORT_EXPORT_FAILED", failureCode);
+            LOG.warn("报表导出任务执行失败，taskId={}, failureType={}",
+                    task.getId(), exception.getClass().getSimpleName());
         }
     }
 
     private void synchronizeQualityIssues(ReportExportTask task, Map<String, Object> params,
-                                          List<DataQualityViolation> errors) {
-        Map<String, List<DataQualityViolation>> grouped = errors.stream().collect(Collectors.groupingBy(
-                item -> item.dataDomain() + '|' + item.sourceType() + '|' + item.sourceId(),
-                LinkedHashMap::new, Collectors.toList()));
-        String summaryMonth = extractMonth(params);
-        for (List<DataQualityViolation> violations : grouped.values()) {
-            DataQualityViolation first = violations.getFirst();
-            qualityIssueService.synchronizeSource(summaryMonth, first.dataDomain(), first.sourceType(),
-                    first.sourceId(), violations, LocalDateTime.now(), task.getRequesterId());
-        }
+                                          ReportExportPayload payload) {
+        qualityIssueService.synchronizeSubjects(extractMonth(params), payload.qualitySubjects(),
+                payload.qualityViolations(), LocalDateTime.now(), task.getRequesterId());
     }
 
     private Map<String, Object> deserialize(String value) {
@@ -131,6 +138,67 @@ public class ReportExportExecutor {
         } catch (Exception exception) {
             throw new BusinessException(2_12_002, "报表导出查询参数快照损坏");
         }
+    }
+
+    private void revalidateAuthorization(ReportExportTask task, Map<String, Object> params) {
+        ReportExportAuthorizationGateway gateway = authorizationGatewayProvider.getIfAvailable();
+        if (gateway == null) throw new IllegalStateException("异步报表权限复核契约尚未装配");
+        List<Long> frozenScope = employeeIds(params.get("employeeIds"));
+        List<Long> currentScope = gateway.resolveEmployeeScope(task.getRequesterId(),
+                permission(task.getReportType()), frozenScope, requestId(task, "AUTH"));
+        List<Long> frozenDepartments = departmentIds(params.get("departmentIds"));
+        List<Long> currentDepartments = gateway.resolveDepartmentScope(task.getRequesterId(),
+                permission(task.getReportType()), frozenDepartments, requestId(task, "AUTH_DEPARTMENT"));
+        if (!sameScope(currentScope, frozenScope) || !sameScope(currentDepartments, frozenDepartments)) {
+            throw new ReportExportAuthorizationException("导出任务创建人的权限或数据范围已失效");
+        }
+    }
+
+    private boolean sameScope(List<Long> current, List<Long> frozen) {
+        return current != null && current.size() == frozen.size()
+                && new LinkedHashSet<>(current).equals(new LinkedHashSet<>(frozen));
+    }
+
+    private List<Long> employeeIds(Object value) {
+        if (!(value instanceof List<?> values) || values.isEmpty()) {
+            throw new BusinessException(2_12_002, "异步报表缺少已冻结的员工数据范围");
+        }
+        List<Long> result = new ArrayList<>();
+        for (Object item : values) {
+            if (!(item instanceof Number number) || number.longValue() <= 0) {
+                throw new BusinessException(2_12_002, "异步报表员工数据范围不合法");
+            }
+            result.add(number.longValue());
+        }
+        if (new LinkedHashSet<>(result).size() != result.size()) {
+            throw new BusinessException(2_12_002, "异步报表员工数据范围不能重复");
+        }
+        return List.copyOf(result);
+    }
+
+    private List<Long> departmentIds(Object value) {
+        if (!(value instanceof List<?> values)) {
+            throw new BusinessException(2_12_002, "异步报表缺少已冻结的部门数据范围");
+        }
+        List<Long> result = new ArrayList<>();
+        for (Object item : values) {
+            if (!(item instanceof Number number) || number.longValue() <= 0) {
+                throw new BusinessException(2_12_002, "异步报表部门数据范围不合法");
+            }
+            result.add(number.longValue());
+        }
+        if (new LinkedHashSet<>(result).size() != result.size()) {
+            throw new BusinessException(2_12_002, "异步报表部门数据范围不能重复");
+        }
+        return List.copyOf(result);
+    }
+
+    private String permission(String reportType) {
+        return switch (reportType) {
+            case "SALARY_DETAIL", "SALARY_BANK_PAYMENT", "COST_ANALYSIS" -> "report:salary:export";
+            case "HR_OVERVIEW" -> "report:hr:view";
+            default -> "report:attendance:export";
+        };
     }
 
     private String extractMonth(Map<String, Object> params) {
@@ -148,7 +216,8 @@ public class ReportExportExecutor {
             gateway.send(template, task.getRequesterId(), Map.of("taskId", task.getId(), "status", status),
                     requestId(task, template));
         } catch (RuntimeException exception) {
-            LOG.warn("报表导出结果通知失败，taskId={}", task.getId(), exception);
+            LOG.warn("报表导出结果通知失败，taskId={}, failureType={}",
+                    task.getId(), exception.getClass().getSimpleName());
         }
     }
 
@@ -157,9 +226,38 @@ public class ReportExportExecutor {
                 .getBytes(StandardCharsets.UTF_8)).toString();
     }
 
-    private String sanitized(RuntimeException exception) {
-        String value = exception.getMessage();
+    private String safeFailureMessage(RuntimeException exception) {
+        String value;
+        if (exception instanceof ReportExportAuthorizationException) {
+            value = "导出任务创建人的权限或数据范围已失效";
+        } else if (exception instanceof BusinessException) {
+            value = exception.getMessage();
+        } else if (exception instanceof IllegalStateException) {
+            value = "报表导出依赖服务暂不可用";
+        } else {
+            value = "报表导出执行失败";
+        }
         if (value == null || value.isBlank()) value = "报表导出执行失败";
         return value.length() > 500 ? value.substring(0, 500) : value;
+    }
+
+    private void notifyQualityAlerts(ReportExportTask task, Map<String, Object> params,
+                                     List<DataQualityViolation> errors) {
+        ReportNotificationGateway gateway = notificationGatewayProvider.getIfAvailable();
+        if (gateway == null) return;
+        String month = extractMonth(params);
+        Map<String, Long> counts = errors.stream().collect(Collectors.groupingBy(
+                DataQualityViolation::dataDomain, LinkedHashMap::new, Collectors.counting()));
+        for (Map.Entry<String, Long> entry : counts.entrySet()) {
+            try {
+                gateway.sendDataQualityAlert("REPORT_DATA_QUALITY_ALERT", month, entry.getKey(),
+                        Math.toIntExact(entry.getValue()), Map.of("summaryMonth", month,
+                                "dataDomain", entry.getKey(), "issueCount", entry.getValue()),
+                        requestId(task, "QUALITY_ALERT_" + entry.getKey()));
+            } catch (RuntimeException exception) {
+                LOG.warn("报表数据质量告警通知失败，taskId={}, domain={}, failureType={}",
+                        task.getId(), entry.getKey(), exception.getClass().getSimpleName());
+            }
+        }
     }
 }

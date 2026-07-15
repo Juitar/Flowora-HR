@@ -13,12 +13,12 @@ import java.time.LocalDateTime;
 public interface ReportExportTaskMapper extends BaseMapper<ReportExportTask> {
     @Insert("""
             INSERT INTO rpt_export_task
-                (report_type, requester_id, request_id, query_params, status,
+                (id, report_type, requester_id, request_id, query_params, status,
                  creator_id, updater_id)
             VALUES
-                (#{reportType}, #{requesterId}, #{requestId}, #{queryParams}, 'PENDING',
+                (#{id}, #{reportType}, #{requesterId}, #{requestId}, #{queryParams}, 'PENDING',
                  #{creatorId}, #{updaterId})
-            ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id)
+            ON DUPLICATE KEY UPDATE id = id
             """)
     int insertIdempotent(ReportExportTask task);
 

@@ -11,6 +11,8 @@ public interface ReportCurrentUserGateway {
 
     List<Long> resolveDepartmentScope(String permissionCode, List<Long> requestedDepartmentIds);
 
+    List<String> resolveDataQualityDomains(List<String> requestedDomains);
+
     boolean canAccessExportTask(Long taskId);
 
     boolean canManageQualityIssue(Long issueId);

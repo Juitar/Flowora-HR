@@ -4,7 +4,7 @@ import java.math.BigDecimal;
 
 public record DepartmentDashboardRow(Long departmentId, String month, Integer employeeCount,
                                      BigDecimal attendanceRate, Integer lateCount,
-                                     Integer earlyLeaveCount, BigDecimal absenceDays,
+                                     Integer leaveRequestEmployeeCount, Integer earlyLeaveCount, BigDecimal absenceDays,
                                      BigDecimal overtimeHours, BigDecimal salaryCost,
-                                     BigDecimal averageSalary, String qualityStatus) {
+                                     BigDecimal averageSalary, String costCaliber, String qualityStatus) {
 }

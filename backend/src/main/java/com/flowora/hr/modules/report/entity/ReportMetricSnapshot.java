@@ -12,7 +12,7 @@ import java.time.LocalDateTime;
 @Data
 @TableName("rpt_metric_snapshot")
 public class ReportMetricSnapshot {
-    @TableId(type = IdType.AUTO)
+    @TableId(type = IdType.ASSIGN_ID)
     private Long id;
     private String metricCode;
     private String metricName;

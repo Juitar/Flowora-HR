@@ -4,6 +4,7 @@ import com.flowora.hr.common.exception.BusinessException;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDateTime;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -29,5 +30,18 @@ class ReportExportPolicyTests {
         assertTrue(policy.mustRunAsynchronously(5_001));
         LocalDateTime completed = LocalDateTime.of(2026, 7, 14, 15, 0);
         assertEquals(completed.plusDays(7), policy.expireAt(completed));
+    }
+
+    @Test
+    void requiresPaymentDateOnlyForBankPaymentExport() {
+        policy.validateQueryParams("SALARY_DETAIL", Map.of());
+        policy.validateQueryParams("SALARY_BANK_PAYMENT", Map.of("paymentDate", "2026-07-31"));
+        assertThrows(BusinessException.class,
+                () -> policy.validateQueryParams("SALARY_BANK_PAYMENT", Map.of()));
+        assertThrows(BusinessException.class,
+                () -> policy.validateQueryParams("SALARY_BANK_PAYMENT", Map.of("paymentDate", "2026-07")));
+        assertThrows(BusinessException.class,
+                () -> policy.validateQueryParams("SALARY_BANK_PAYMENT", Map.of(
+                        "paymentDate", "2026-07-31", "bankAccount", "must-not-be-stored")));
     }
 }

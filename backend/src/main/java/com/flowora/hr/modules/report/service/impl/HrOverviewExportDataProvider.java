@@ -1,6 +1,7 @@
 package com.flowora.hr.modules.report.service.impl;
 
 import com.flowora.hr.modules.report.dto.DataQualityViolation;
+import com.flowora.hr.modules.report.dto.DataQualitySubject;
 import com.flowora.hr.modules.report.vo.HrDashboardData;
 import com.flowora.hr.modules.report.dto.ReportExportPayload;
 import com.flowora.hr.modules.report.vo.ReportQualityResponse;
@@ -33,7 +34,8 @@ public class HrOverviewExportDataProvider implements ReportExportDataProvider {
     @Override
     public ReportExportPayload load(ReportExportTask task, Map<String, Object> queryParams) {
         String month = parser.month(queryParams);
-        ReportQualityResponse<HrDashboardData> response = dashboardService.hr(month);
+        ReportQualityResponse<HrDashboardData> response = dashboardService.hr(month,
+                parser.employeeIds(queryParams), parser.departmentIds(queryParams), task.getRequesterId());
         List<DataQualityViolation> violations = new ArrayList<>();
         List<List<?>> rows = new ArrayList<>();
         if (!"VALID".equals(response.dataQualityStatus()) || response.data() == null) {
@@ -43,6 +45,7 @@ public class HrOverviewExportDataProvider implements ReportExportDataProvider {
             response.data().metrics().forEach((code, value) -> rows.add(List.of(month, code, value)));
         }
         return new ReportExportPayload("HR概览-" + month + ".xlsx", "HR概览",
-                List.of("月份", "指标编码", "指标值"), rows, violations);
+                List.of("月份", "指标编码", "指标值"), rows, violations,
+                List.of(new DataQualitySubject("REPORT", "HR_OVERVIEW", null)));
     }
 }

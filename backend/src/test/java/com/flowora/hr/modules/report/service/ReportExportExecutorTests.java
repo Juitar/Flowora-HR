@@ -53,8 +53,26 @@ class ReportExportExecutorTests {
         verify(taskService, never()).fail(anyLong(), any(), any(), any());
     }
 
+    @Test
+    void failsWhenRequesterNoLongerHasTheFrozenEmployeeScope() {
+        ReportExportTaskService taskService = mock(ReportExportTaskService.class);
+        ReportFileGateway fileGateway = mock(ReportFileGateway.class);
+        ReportExportExecutor executor = executor(taskService, fileGateway, new ReportExportPayload("a.xlsx", "a",
+                List.of("A"), List.of(List.of("safe")), List.of()), List.of());
+
+        executor.executeClaimed(task());
+
+        verify(taskService).fail(eq(1L), eq(ReportExportPolicy.AUTHORIZATION_EXPIRED), any(), any());
+        verify(fileGateway, never()).uploadAndBind(any(), any(), any(), any(), anyLong(), anyLong(), any());
+    }
+
     private ReportExportExecutor executor(ReportExportTaskService taskService, ReportFileGateway fileGateway,
                                           ReportExportPayload payload) {
+        return executor(taskService, fileGateway, payload, List.of(9L));
+    }
+
+    private ReportExportExecutor executor(ReportExportTaskService taskService, ReportFileGateway fileGateway,
+                                          ReportExportPayload payload, List<Long> authorizedScope) {
         ReportExportDataProvider provider = mock(ReportExportDataProvider.class);
         when(provider.supports("ATTENDANCE_MONTHLY")).thenReturn(true);
         when(provider.load(any(), any())).thenReturn(payload);
@@ -66,7 +84,9 @@ class ReportExportExecutorTests {
         ReportExportAuthorizationGateway authorizationGateway = mock(ReportExportAuthorizationGateway.class);
         when(authorizationProvider.getIfAvailable()).thenReturn(authorizationGateway);
         when(authorizationGateway.resolveEmployeeScope(anyLong(), any(), any(), any()))
-                .thenReturn(List.of(9L));
+                .thenReturn(authorizedScope);
+        when(authorizationGateway.resolveDepartmentScope(anyLong(), any(), any(), any()))
+                .thenReturn(List.of(3L));
         return new ReportExportExecutor(mock(ReportExportTaskMapper.class), taskService, List.of(provider),
                 fileProvider, notificationProvider, authorizationProvider,
                 mock(ReportDataQualityIssueService.class),
@@ -77,7 +97,7 @@ class ReportExportExecutorTests {
         ReportExportTask task = new ReportExportTask();
         task.setId(1L); task.setRequesterId(7L); task.setRequestId("req-1");
         task.setReportType("ATTENDANCE_MONTHLY"); task.setStatus("RUNNING");
-        task.setQueryParams("{\"month\":\"2026-07\",\"employeeIds\":[9]}");
+        task.setQueryParams("{\"month\":\"2026-07\",\"employeeIds\":[9],\"departmentIds\":[3]}");
         return task;
     }
 }

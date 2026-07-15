@@ -11,7 +11,7 @@ import java.time.LocalDateTime;
 @Data
 @TableName("rpt_export_task")
 public class ReportExportTask {
-    @TableId(type = IdType.AUTO)
+    @TableId(type = IdType.ASSIGN_ID)
     private Long id;
     private String reportType;
     private Long requesterId;
