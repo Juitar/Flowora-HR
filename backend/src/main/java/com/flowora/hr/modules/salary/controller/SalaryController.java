@@ -112,6 +112,16 @@ public class SalaryController {
         return Result.success(toView(configurationService.updateItem(id, command)));
     }
 
+    @GetMapping("/items")
+    @PreAuthorize("hasAuthority('sal:item:manage')")
+    public Result<?> items(@RequestParam @Positive Long accountId,
+                           @RequestParam(defaultValue = "1") long page,
+                           @RequestParam(defaultValue = "20") long size,
+                           @RequestParam(required = false) String status,
+                           @RequestParam(required = false) String keyword) {
+        return Result.success(queryService.items(accountId, page, size, status, keyword));
+    }
+
     @PostMapping("/batches")
     @PreAuthorize("hasAuthority('sal:batch:create')")
     public Result<?> createBatch(@Valid @RequestBody CreateSalaryBatchRequest input) {
