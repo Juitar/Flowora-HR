@@ -25,8 +25,8 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import java.nio.charset.StandardCharsets;
-import java.time.LocalDateTime;
 import java.time.Duration;
+import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.ArrayList;
@@ -88,14 +88,12 @@ public class ReportExportExecutor {
     }
 
     /**
-     * A process crash can leave a claimed task in RUNNING forever.  Marking it
-     * FAILED keeps the existing, explicit retry path and avoids automatically
-     * producing a duplicate export file after an unknown partial execution.
+     * A process crash can leave a claimed task in RUNNING forever. Marking it
+     * FAILED keeps the explicit retry path and avoids duplicate export files.
      */
     public int recoverTimedOutRunning(LocalDateTime now) {
         if (now == null) throw new IllegalArgumentException("now must not be null");
-        Duration timeout = exportRunningTimeout();
-        return taskMapper.failTimedOutRunning(now.minus(timeout), now);
+        return taskMapper.failTimedOutRunning(now.minus(exportRunningTimeout()), now);
     }
 
     private Duration exportRunningTimeout() {

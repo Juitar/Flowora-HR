@@ -46,7 +46,7 @@ class OrganizationControllerTest {
     void rejectsUserWithoutTreeAuthority() throws Exception {
         mockMvc.perform(get("/api/v1/organization/tree"))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value(100403));
+                .andExpect(jsonPath("$.code").value(202001));
     }
 
     @Test
@@ -64,6 +64,6 @@ class OrganizationControllerTest {
                         .contentType("application/json")
                         .content("{\"departmentIds\":[],\"positionIds\":[]}"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value(100400));
+                .andExpect(jsonPath("$.code").value(200400));
     }
 }
