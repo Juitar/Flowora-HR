@@ -34,8 +34,9 @@ public class ProcessAttendanceApprovalGateway implements AttendanceApprovalGatew
         UserIdentityQueryService.UserIdentity applicant = identities.findByUserId(request.applicantId())
                 .orElseThrow(() -> new IllegalStateException("审批申请人账号不可用"));
         ProcessDetailVO detail = processes.start(new StartProcessRequest(
-                request.processType(), request.businessCode(), request.title(), summary(request.variables()),
-                request.requestId(), routingContext(request)), principal(applicant));
+                request.processType(), request.businessModule(), request.businessId(), request.businessCode(),
+                request.title(), request.callbackKey(), request.variables(), request.requestId(),
+                request.submitRound(), routingContext(request)), principal(applicant));
         return new AttendanceApprovalStartResult(Long.valueOf(detail.instanceId()), detail.status(), detail.version());
     }
 
@@ -48,14 +49,6 @@ public class ProcessAttendanceApprovalGateway implements AttendanceApprovalGatew
                 : duration == null ? null : new BigDecimal(String.valueOf(duration));
         Object leaveType = request.variables().get("leaveType");
         return new ProcessRoutingContext(leaveType == null ? null : String.valueOf(leaveType), days, null, null);
-    }
-
-    private String summary(Map<String, Object> variables) {
-        try {
-            return objectMapper.writeValueAsString(variables);
-        } catch (JsonProcessingException exception) {
-            throw new IllegalStateException("审批业务摘要序列化失败", exception);
-        }
     }
 
     private AuthPrincipal principal(UserIdentityQueryService.UserIdentity identity) {

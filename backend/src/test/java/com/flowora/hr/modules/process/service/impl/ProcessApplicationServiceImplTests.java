@@ -35,6 +35,7 @@ import org.springframework.http.HttpStatus;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -63,7 +64,7 @@ class ProcessApplicationServiceImplTests {
         LocalDateTime startedAfter = LocalDateTime.now();
         AuthPrincipal applicant = principal(10L, 100L, Set.of("process:task:list"));
         ProcessDefinition definition = attendanceDefinition();
-        when(definitionRegistry.require("ATTENDANCE_CORRECTION")).thenReturn(definition);
+        when(definitionRegistry.require("CHECKIN_FIX_APPROVAL")).thenReturn(definition);
         when(routingService.resolve(any(ProcessInstance.class), any(ApprovalNodeDefinition.class)))
                 .thenReturn(new ResolvedApprovalActor(20L, 200L, "主管"));
         doAnswer(invocation -> {
@@ -82,7 +83,8 @@ class ProcessApplicationServiceImplTests {
         identity(10L, "申请人");
 
         var result = service().start(new StartProcessRequest(
-                "ATTENDANCE_CORRECTION", "attendance:1", "补卡申请", "忘记打卡", "req-start-1", null), applicant);
+                "CHECKIN_FIX_APPROVAL", "ATTENDANCE", 1L, "ATTENDANCE-1", "补卡申请",
+                "attendanceRepairCallback", Map.of(), "req-start-1", 1, null), applicant);
 
         assertThat(result.status()).isEqualTo(ProcessStatus.RUNNING.name());
         assertThat(result.currentTask().status()).isEqualTo(TaskStatus.PENDING.name());
@@ -281,8 +283,8 @@ class ProcessApplicationServiceImplTests {
         when(instanceMapper.selectById(1000L)).thenReturn(original);
 
         assertThatThrownBy(() -> service().start(new StartProcessRequest(
-                "ATTENDANCE_CORRECTION", "attendance:2", "另一张补卡申请", null,
-                "req-start-reused", null), applicant))
+                "CHECKIN_FIX_APPROVAL", "ATTENDANCE", 2L, "ATTENDANCE-2", "另一张补卡申请",
+                "attendanceRepairCallback", Map.of(), "req-start-reused", 1, null), applicant))
                 .isInstanceOfSatisfying(BusinessException.class,
                         exception -> assertThat(exception.getCode())
                                 .isEqualTo(ProcessErrorCode.IDEMPOTENCY_CONFLICT));

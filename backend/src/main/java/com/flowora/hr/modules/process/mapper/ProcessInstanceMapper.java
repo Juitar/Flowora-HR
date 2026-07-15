@@ -10,8 +10,9 @@ import java.util.List;
 
 @Mapper
 public interface ProcessInstanceMapper extends BaseMapper<ProcessInstance> {
-    @Select("SELECT * FROM process_instance WHERE process_type=#{type} AND business_key=#{key} AND is_deleted=0 LIMIT 1")
-    ProcessInstance selectByBusiness(@Param("type") String type, @Param("key") String key);
+    @Select("SELECT * FROM process_instance WHERE business_module=#{module} AND business_id=#{businessId} AND submit_round=#{submitRound} AND is_deleted=0 LIMIT 1")
+    ProcessInstance selectByBusiness(@Param("module") String module, @Param("businessId") Long businessId,
+                                     @Param("submitRound") Integer submitRound);
 
     @Select("""
             <script>

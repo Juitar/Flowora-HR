@@ -89,7 +89,9 @@ public class ProcessApplicationServiceImpl implements ProcessApplicationService 
             validateReplay(replay, ProcessAction.SUBMIT, null, null, principal);
             ProcessInstance original = requireInstance(replay.getInstanceId());
             if (!Objects.equals(original.getProcessType(), request.processType())
-                    || !Objects.equals(original.getBusinessKey(), request.businessKey())) {
+                    || !Objects.equals(original.getBusinessModule(), request.businessModule())
+                    || !Objects.equals(original.getBusinessId(), request.businessId())
+                    || !Objects.equals(original.getSubmitRound(), request.submitRound())) {
                 throw idempotencyConflict();
             }
             return detail(replay.getInstanceId(), principal);
@@ -103,7 +105,8 @@ public class ProcessApplicationServiceImpl implements ProcessApplicationService 
             throw new BusinessException(ProcessErrorCode.APPROVER_NOT_FOUND,
                     "当前账号未关联员工档案，不能发起审批", HttpStatus.CONFLICT);
         }
-        ProcessInstance duplicate = instanceMapper.selectByBusiness(request.processType(), request.businessKey());
+        ProcessInstance duplicate = instanceMapper.selectByBusiness(
+                request.businessModule(), request.businessId(), request.submitRound());
         if (duplicate != null) {
             throw new BusinessException(ProcessErrorCode.DUPLICATE_BUSINESS,
                     "该业务单据已发起审批", HttpStatus.CONFLICT,
@@ -112,9 +115,13 @@ public class ProcessApplicationServiceImpl implements ProcessApplicationService 
         LocalDateTime now = LocalDateTime.now();
         ProcessInstance instance = new ProcessInstance();
         instance.setProcessType(request.processType());
-        instance.setBusinessKey(request.businessKey());
+        instance.setBusinessModule(request.businessModule());
+        instance.setBusinessId(request.businessId());
+        instance.setBusinessCode(request.businessCode());
+        instance.setBusinessKey(request.businessModule() + ":" + request.businessId());
         instance.setTitle(request.title());
-        instance.setBusinessSummary(request.businessSummary());
+        instance.setCallbackKey(request.callbackKey());
+        instance.setSubmitRound(request.submitRound());
         instance.setApplicantUserId(principal.userId());
         instance.setApplicantEmployeeId(principal.employeeId());
         instance.setStatus(ProcessStatus.RUNNING.name());
