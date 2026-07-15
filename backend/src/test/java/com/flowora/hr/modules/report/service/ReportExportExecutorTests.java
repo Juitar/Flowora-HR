@@ -12,6 +12,7 @@ import com.flowora.hr.modules.report.service.impl.ReportExportExecutor;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.ObjectProvider;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 import static org.mockito.ArgumentMatchers.any;
@@ -23,6 +24,19 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class ReportExportExecutorTests {
+    @Test
+    void marksStaleRunningTasksFailedSoTheyCanBeRetried() {
+        ReportExportTaskMapper mapper = mock(ReportExportTaskMapper.class);
+        ReportExportExecutor executor = executor(mapper, mock(ReportExportTaskService.class),
+                mock(ReportFileGateway.class), new ReportExportPayload("a.xlsx", "a",
+                        List.of("A"), List.of(List.of("safe")), List.of()), List.of(9L));
+        LocalDateTime now = LocalDateTime.of(2026, 7, 15, 12, 0);
+
+        executor.recoverTimedOutRunning(now);
+
+        verify(mapper).failTimedOutRunning(eq(now.minusMinutes(30)), eq(now));
+    }
+
     @Test
     void blocksWholeExportWhenProviderReturnsCriticalQualityViolation() {
         ReportExportTaskService taskService = mock(ReportExportTaskService.class);
@@ -72,7 +86,13 @@ class ReportExportExecutorTests {
     }
 
     private ReportExportExecutor executor(ReportExportTaskService taskService, ReportFileGateway fileGateway,
-                                          ReportExportPayload payload, List<Long> authorizedScope) {
+                                           ReportExportPayload payload, List<Long> authorizedScope) {
+        return executor(mock(ReportExportTaskMapper.class), taskService, fileGateway, payload, authorizedScope);
+    }
+
+    private ReportExportExecutor executor(ReportExportTaskMapper mapper, ReportExportTaskService taskService,
+                                           ReportFileGateway fileGateway, ReportExportPayload payload,
+                                           List<Long> authorizedScope) {
         ReportExportDataProvider provider = mock(ReportExportDataProvider.class);
         when(provider.supports("ATTENDANCE_MONTHLY")).thenReturn(true);
         when(provider.load(any(), any())).thenReturn(payload);
@@ -87,7 +107,7 @@ class ReportExportExecutorTests {
                 .thenReturn(authorizedScope);
         when(authorizationGateway.resolveDepartmentScope(anyLong(), any(), any(), any()))
                 .thenReturn(List.of(3L));
-        return new ReportExportExecutor(mock(ReportExportTaskMapper.class), taskService, List.of(provider),
+        return new ReportExportExecutor(mapper, taskService, List.of(provider),
                 fileProvider, notificationProvider, authorizationProvider,
                 mock(ReportDataQualityIssueService.class),
                 new XlsxReportWriter(), new ObjectMapper());

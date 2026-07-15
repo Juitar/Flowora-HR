@@ -25,6 +25,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -71,17 +72,32 @@ public class ReportExportExecutor {
 
     @Scheduled(fixedDelayString = "${flowora.report.export-poll-ms:5000}")
     public void executePending() {
+        LocalDateTime now = LocalDateTime.now();
+        recoverTimedOutRunning(now);
         List<ReportExportTask> pending = taskMapper.selectList(new LambdaQueryWrapper<ReportExportTask>()
                 .eq(ReportExportTask::getStatus, "PENDING")
                 .orderByAsc(ReportExportTask::getCreateTime)
                 .last("LIMIT 10"));
         for (ReportExportTask task : pending) {
-            LocalDateTime now = LocalDateTime.now();
-            if (taskMapper.begin(task.getId(), "PENDING", now) != 1) continue;
+            LocalDateTime startTime = LocalDateTime.now();
+            if (taskMapper.begin(task.getId(), "PENDING", startTime) != 1) continue;
             task.setStatus("RUNNING");
-            task.setStartTime(now);
+            task.setStartTime(startTime);
             executeClaimed(task);
         }
+    }
+
+    /**
+     * A process crash can leave a claimed task in RUNNING forever. Marking it
+     * FAILED keeps the explicit retry path and avoids duplicate export files.
+     */
+    public int recoverTimedOutRunning(LocalDateTime now) {
+        if (now == null) throw new IllegalArgumentException("now must not be null");
+        return taskMapper.failTimedOutRunning(now.minus(exportRunningTimeout()), now);
+    }
+
+    private Duration exportRunningTimeout() {
+        return Duration.ofMinutes(30);
     }
 
     public void executeClaimed(ReportExportTask task) {
