@@ -170,6 +170,7 @@ public class TransferEffectServiceImpl implements TransferEffectService {
     public void markFailed(Long id, RuntimeException ex) {
         TransferProcess p = processMapper.selectForUpdate(id);
         if (p == null || p.getStatus() == TransferStatus.EFFECTIVE.code()) return;
+        p.setStatus(TransferStatus.APPROVED.code());
         p.setEffectStatus(EffectStatus.FAILED.name());
         p.setEffectErrorCode(ex instanceof BusinessException b ? String.valueOf(b.getCode()) : "EFFECT_FAILED");
         p.setEffectErrorMessage("生效处理失败，请重试或联系管理员");

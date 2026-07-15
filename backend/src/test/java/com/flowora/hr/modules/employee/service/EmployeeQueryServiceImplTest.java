@@ -14,6 +14,7 @@ import com.flowora.hr.modules.employee.mapper.EmployeeSalaryInfoMapper;
 import com.flowora.hr.modules.employee.mapper.EmployeeWorkHistoryMapper;
 import com.flowora.hr.modules.employee.mapper.EmployeeWorkInfoMapper;
 import com.flowora.hr.modules.employee.integration.EmployeeAccessGateway;
+import com.flowora.hr.modules.employee.integration.EmployeeAccessContext;
 import com.flowora.hr.modules.employee.service.impl.EmployeeQueryServiceImpl;
 import com.flowora.hr.modules.organization.service.OrganizationEmployeeRelationQueryService;
 import org.junit.jupiter.api.BeforeEach;
@@ -25,6 +26,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
@@ -89,5 +91,30 @@ class EmployeeQueryServiceImplTest {
         assertEquals(100L, summary.positionId());
         assertEquals("P5", summary.jobLevel());
         assertEquals("PROBATION", summary.employmentStatus());
+    }
+
+    @Test
+    void redactsChangeLogValuesBeforeReturningThem() {
+        Employee employee = new Employee();
+        employee.setId(1001L);
+        EmployeeChangeLog change = new EmployeeChangeLog();
+        change.setId(1L);
+        change.setFieldName("email");
+        change.setOldValue("old@example.test");
+        change.setNewValue("new@example.test");
+        com.baomidou.mybatisplus.extension.plugins.pagination.Page<EmployeeChangeLog> page =
+                new com.baomidou.mybatisplus.extension.plugins.pagination.Page<>(1, 20);
+        page.setTotal(1);
+        page.setRecords(List.of(change));
+
+        when(accessGateway.resolve("emp:detail:view", 1001L)).thenReturn(
+                new EmployeeAccessContext(true, true, null, Set.of(), Set.of(), Set.of(), true, false, 1L));
+        when(employeeMapper.selectById(1001L)).thenReturn(employee);
+        when(changeMapper.selectPage(any(), any(LambdaQueryWrapper.class))).thenReturn(page);
+
+        var result = service.changeLogs(1001L, 1, 20);
+
+        assertEquals("[REDACTED]", result.getRecords().getFirst().oldValue());
+        assertEquals("[REDACTED]", result.getRecords().getFirst().newValue());
     }
 }

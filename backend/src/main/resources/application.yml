@@ -61,7 +61,7 @@ organization:
 
 employee:
   crypto:
-    secret-key: ${EMPLOYEE_AES_SECRET_KEY:local-development-key-change-before-deploy}
+    secret-key: ${EMPLOYEE_AES_SECRET_KEY}
   outbox:
     publisher-enabled: ${EMPLOYEE_OUTBOX_PUBLISHER_ENABLED:false}
     fixed-delay-ms: ${EMPLOYEE_OUTBOX_FIXED_DELAY_MS:5000}
