@@ -1,0 +1,499 @@
+package com.flowora.hr.modules.process.service.impl;
+
+import com.flowora.hr.common.exception.BusinessException;
+import com.flowora.hr.modules.auth.model.AuthPrincipal;
+import com.flowora.hr.modules.auth.service.UserIdentityQueryService;
+import com.flowora.hr.modules.process.definition.ApprovalNodeDefinition;
+import com.flowora.hr.modules.process.definition.ProcessDefinition;
+import com.flowora.hr.modules.process.definition.ProcessDefinitionRegistry;
+import com.flowora.hr.modules.process.dto.CancelProcessRequest;
+import com.flowora.hr.modules.process.dto.StartProcessRequest;
+import com.flowora.hr.modules.process.dto.TaskActionRequest;
+import com.flowora.hr.modules.process.dto.UrgeTaskRequest;
+import com.flowora.hr.modules.process.entity.ProcessHistory;
+import com.flowora.hr.modules.process.entity.ProcessInstance;
+import com.flowora.hr.modules.process.entity.ProcessTask;
+import com.flowora.hr.modules.process.event.ProcessTaskUrgedEvent;
+import com.flowora.hr.modules.process.mapper.ProcessHistoryMapper;
+import com.flowora.hr.modules.process.mapper.ProcessInstanceMapper;
+import com.flowora.hr.modules.process.mapper.ProcessTaskMapper;
+import com.flowora.hr.modules.process.model.ProcessAction;
+import com.flowora.hr.modules.process.model.ProcessErrorCode;
+import com.flowora.hr.modules.process.model.ProcessStatus;
+import com.flowora.hr.modules.process.model.TaskStatus;
+import com.flowora.hr.modules.process.service.ProcessApplicationService;
+import com.flowora.hr.modules.process.service.ProcessBusinessCallbackRegistry;
+import com.flowora.hr.modules.process.routing.ProcessRoutingService;
+import com.flowora.hr.modules.process.port.ApprovalActorResolver.ResolvedApprovalActor;
+import com.flowora.hr.modules.process.port.ProcessEventPublisher;
+import com.flowora.hr.modules.process.vo.PageVO;
+import com.flowora.hr.modules.process.vo.ProcessConflictVO;
+import com.flowora.hr.modules.process.vo.ProcessDetailVO;
+import com.flowora.hr.modules.process.vo.ProcessHistoryVO;
+import com.flowora.hr.modules.process.vo.ProcessInstanceVO;
+import com.flowora.hr.modules.process.vo.ProcessTaskVO;
+import com.flowora.hr.modules.process.vo.UrgePolicyVO;
+import org.springframework.http.HttpStatus;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+
+@Service
+public class ProcessApplicationServiceImpl implements ProcessApplicationService {
+    private final ProcessInstanceMapper instanceMapper;
+    private final ProcessTaskMapper taskMapper;
+    private final ProcessHistoryMapper historyMapper;
+    private final UserIdentityQueryService userIdentityQueryService;
+    private final ProcessDefinitionRegistry definitionRegistry;
+    private final ProcessRoutingService routingService;
+    private final ProcessBusinessCallbackRegistry callbackRegistry;
+    private final ProcessEventPublisher eventPublisher;
+    private final int maxUrgesPerTask;
+    private final long minUrgeIntervalSeconds;
+    private final long taskTimeoutHours;
+
+    public ProcessApplicationServiceImpl(ProcessInstanceMapper instanceMapper,
+                                         ProcessTaskMapper taskMapper,
+                                         ProcessHistoryMapper historyMapper,
+                                         UserIdentityQueryService userIdentityQueryService,
+                                         ProcessDefinitionRegistry definitionRegistry,
+                                         ProcessRoutingService routingService,
+                                         ProcessBusinessCallbackRegistry callbackRegistry,
+                                         ProcessEventPublisher eventPublisher,
+                                         @Value("${process.urge.max-times:3}") int maxUrgesPerTask,
+                                         @Value("${process.urge.min-interval-seconds:1800}") long minUrgeIntervalSeconds,
+                                         @Value("${process.timeout.task-hours:48}") long taskTimeoutHours) {
+        this.instanceMapper = instanceMapper;
+        this.taskMapper = taskMapper;
+        this.historyMapper = historyMapper;
+        this.userIdentityQueryService = userIdentityQueryService;
+        this.definitionRegistry = definitionRegistry;
+        this.routingService = routingService;
+        this.callbackRegistry = callbackRegistry;
+        this.eventPublisher = eventPublisher;
+        this.maxUrgesPerTask = Math.max(1, maxUrgesPerTask);
+        this.minUrgeIntervalSeconds = Math.max(0, minUrgeIntervalSeconds);
+        this.taskTimeoutHours = Math.max(1, taskTimeoutHours);
+    }
+
+    @Override
+    @Transactional
+    public ProcessDetailVO start(StartProcessRequest request, AuthPrincipal principal) {
+        ProcessHistory replay = historyMapper.selectByRequestId(request.requestId());
+        if (replay != null) {
+            validateReplay(replay, ProcessAction.SUBMIT, null, null, principal);
+            ProcessInstance original = requireInstance(replay.getInstanceId());
+            if (!Objects.equals(original.getProcessType(), request.processType())
+                    || !Objects.equals(original.getBusinessKey(), request.businessKey())) {
+                throw idempotencyConflict();
+            }
+            return detail(replay.getInstanceId(), principal);
+        }
+        ProcessDefinition definition = definitionRegistry.require(request.processType());
+        routingService.ensureRouteAvailable(definition);
+        callbackRegistry.ensureAvailable(definition);
+        if (principal.employeeId() == null) {
+            throw new BusinessException(ProcessErrorCode.APPROVER_NOT_FOUND,
+                    "当前账号未关联员工档案，不能发起审批", HttpStatus.CONFLICT);
+        }
+        ProcessInstance duplicate = instanceMapper.selectByBusiness(request.processType(), request.businessKey());
+        if (duplicate != null) {
+            throw new BusinessException(ProcessErrorCode.DUPLICATE_BUSINESS,
+                    "该业务单据已发起审批", HttpStatus.CONFLICT,
+                    conflict(duplicate.getStatus(), duplicate.getVersion(), List.of()));
+        }
+        LocalDateTime now = LocalDateTime.now();
+        ProcessInstance instance = new ProcessInstance();
+        instance.setProcessType(request.processType());
+        instance.setBusinessKey(request.businessKey());
+        instance.setTitle(request.title());
+        instance.setBusinessSummary(request.businessSummary());
+        instance.setApplicantUserId(principal.userId());
+        instance.setApplicantEmployeeId(principal.employeeId());
+        instance.setStatus(ProcessStatus.RUNNING.name());
+        instance.setVersion(0);
+        instance.setSubmittedAt(now);
+        instance.setIsDeleted(false);
+        ApprovalNodeDefinition firstNode = definition.nodes().getFirst();
+        ResolvedApprovalActor approver = routingService.resolve(instance, firstNode);
+        instanceMapper.insert(instance);
+
+        ProcessTask task = task(instance.getId(), firstNode, approver, now);
+        taskMapper.insert(task);
+
+        historyMapper.insert(history(instance.getId(), task.getId(), "SUBMIT", principal,
+                null, request.requestId(), null, ProcessStatus.RUNNING.name()));
+        return assemble(instance, task, principal);
+    }
+
+    @Override
+    public PageVO<ProcessTaskVO> myPending(long page, long pageSize, String processType, String keyword,
+                                           AuthPrincipal principal) {
+        long[] paging = paging(page, pageSize);
+        processType = filter(processType);
+        keyword = filter(keyword);
+        List<ProcessTaskVO> records = taskMapper.selectPending(principal.userId(), processType, keyword,
+                        paging[2], paging[1])
+                .stream().map(task -> taskView(task, requireInstance(task.getInstanceId()), principal)).toList();
+        return new PageVO<>(taskMapper.countPending(principal.userId(), processType, keyword),
+                paging[0], paging[1], records);
+    }
+
+    @Override
+    public PageVO<ProcessTaskVO> myCompleted(long page, long pageSize, String processType, String status,
+                                             String keyword, AuthPrincipal principal) {
+        long[] paging = paging(page, pageSize);
+        processType = filter(processType);
+        status = filter(status);
+        keyword = filter(keyword);
+        List<ProcessTaskVO> records = taskMapper.selectCompleted(principal.userId(), processType, status, keyword,
+                        paging[2], paging[1])
+                .stream().map(task -> taskView(task, requireInstance(task.getInstanceId()), principal)).toList();
+        return new PageVO<>(taskMapper.countCompleted(principal.userId(), processType, status, keyword),
+                paging[0], paging[1], records);
+    }
+
+    @Override
+    public PageVO<ProcessInstanceVO> myInstances(long page, long pageSize, String processType, String status,
+                                                 String keyword, AuthPrincipal principal) {
+        long[] paging = paging(page, pageSize);
+        processType = filter(processType);
+        status = filter(status);
+        keyword = filter(keyword);
+        List<ProcessInstanceVO> records = instanceMapper.selectMy(principal.userId(), processType, status, keyword,
+                        paging[2], paging[1])
+                .stream().map(instance -> instanceView(instance, principal)).toList();
+        return new PageVO<>(instanceMapper.countMy(principal.userId(), processType, status, keyword),
+                paging[0], paging[1], records);
+    }
+
+    @Override
+    public ProcessDetailVO detail(Long instanceId, AuthPrincipal principal) {
+        ProcessInstance instance = requireInstance(instanceId);
+        ProcessTask task = taskMapper.selectCurrentByInstance(instanceId);
+        if (!canView(instance, task, principal)) {
+            throw new BusinessException(ProcessErrorCode.OPERATION_FORBIDDEN,
+                    "无权访问该审批流程", HttpStatus.FORBIDDEN);
+        }
+        return assemble(instance, task, principal);
+    }
+
+    @Override
+    @Transactional
+    public ProcessDetailVO approve(Long taskId, TaskActionRequest request, AuthPrincipal principal) {
+        return decide(taskId, request, principal, TaskStatus.APPROVED, ProcessStatus.APPROVED,
+                ProcessAction.APPROVE);
+    }
+
+    @Override
+    @Transactional
+    public ProcessDetailVO reject(Long taskId, TaskActionRequest request, AuthPrincipal principal) {
+        if (request.comment() == null || request.comment().isBlank()) {
+            throw new BusinessException(ProcessErrorCode.OPERATION_FORBIDDEN, "驳回原因不能为空",
+                    HttpStatus.BAD_REQUEST);
+        }
+        return decide(taskId, request, principal, TaskStatus.REJECTED, ProcessStatus.REJECTED,
+                ProcessAction.REJECT);
+    }
+
+    @Override
+    @Transactional
+    public ProcessDetailVO urge(Long taskId, UrgeTaskRequest request, AuthPrincipal principal) {
+        ProcessHistory replay = historyMapper.selectByRequestId(request.requestId());
+        if (replay != null) {
+            validateReplay(replay, ProcessAction.URGE, null, taskId, principal);
+            return detail(replay.getInstanceId(), principal);
+        }
+        if (!principal.permissionCodes().contains("process:task:urge")) forbidden();
+        ProcessTask task = requireTaskForUpdate(taskId);
+        ProcessInstance instance = requireInstance(task.getInstanceId());
+        if (!principal.userId().equals(instance.getApplicantUserId())) forbidden();
+        if (!ProcessStatus.RUNNING.name().equals(instance.getStatus())
+                || !TaskStatus.PENDING.name().equals(task.getStatus())) {
+            throw conflict(task, principal);
+        }
+        UrgePolicyVO policy = urgePolicy(taskId);
+        if (policy.usedTimes() >= policy.maxTimes()) {
+            throw new BusinessException(ProcessErrorCode.URGE_LIMIT_REACHED,
+                    "当前任务催办次数已达上限", HttpStatus.TOO_MANY_REQUESTS, policy);
+        }
+        LocalDateTime now = LocalDateTime.now();
+        if (policy.nextUrgeAt() != null && now.isBefore(policy.nextUrgeAt())) {
+            throw new BusinessException(ProcessErrorCode.URGE_TOO_FREQUENT,
+                    "催办操作过于频繁", HttpStatus.TOO_MANY_REQUESTS, policy);
+        }
+        long urgeCount = policy.usedTimes() + 1;
+        historyMapper.insert(history(instance.getId(), taskId, ProcessAction.URGE.name(), principal,
+                filter(request.comment()), request.requestId(), ProcessStatus.RUNNING.name(),
+                ProcessStatus.RUNNING.name()));
+        eventPublisher.publishTaskUrged(new ProcessTaskUrgedEvent(
+                request.requestId(), instance.getId(), taskId, instance.getProcessType(),
+                instance.getBusinessKey(), instance.getTitle(), instance.getApplicantUserId(),
+                principal.realName(), task.getAssigneeUserId(), now, urgeCount));
+        return assemble(instance, task, principal);
+    }
+
+    private ProcessDetailVO decide(Long taskId, TaskActionRequest request, AuthPrincipal principal,
+                                   TaskStatus taskStatus, ProcessStatus processStatus, ProcessAction action) {
+        ProcessHistory replay = historyMapper.selectByRequestId(request.requestId());
+        if (replay != null) {
+            validateReplay(replay, action, null, taskId, principal);
+            return detail(replay.getInstanceId(), principal);
+        }
+        ProcessTask task = requireTask(taskId);
+        ProcessInstance instance = requireInstance(task.getInstanceId());
+        if (!principal.userId().equals(task.getAssigneeUserId())) forbidden();
+        if (!isActive(task) || !request.version().equals(task.getVersion())) {
+            throw conflict(task, principal);
+        }
+        if (taskMapper.complete(taskId, taskStatus.name(), request.comment(), request.version()) != 1) {
+            throw conflict(requireTask(taskId), principal);
+        }
+        ProcessDefinition definition = definitionRegistry.require(instance.getProcessType());
+        if (action == ProcessAction.APPROVE) {
+            NextApproval next = nextApproval(definition, instance, task);
+            if (next != null) {
+                if (instanceMapper.advance(instance.getId(), instance.getVersion()) != 1) {
+                    throw conflict(requireTask(taskId), principal);
+                }
+                ProcessTask nextTask = task(instance.getId(), next.node(), next.actor(), LocalDateTime.now());
+                taskMapper.insert(nextTask);
+                historyMapper.insert(history(instance.getId(), task.getId(), action.name(), principal,
+                        request.comment(), request.requestId(), ProcessStatus.RUNNING.name(), ProcessStatus.RUNNING.name()));
+                return detail(instance.getId(), principal);
+            }
+            callbackRegistry.onApproved(definition, instance, request.requestId());
+        }
+        if (instanceMapper.transition(instance.getId(), ProcessStatus.RUNNING.name(),
+                processStatus.name(), instance.getVersion()) != 1) throw conflict(requireTask(taskId), principal);
+        historyMapper.insert(history(instance.getId(), task.getId(), action.name(), principal,
+                request.comment(), request.requestId(), ProcessStatus.RUNNING.name(), processStatus.name()));
+        return detail(instance.getId(), principal);
+    }
+
+    @Override
+    @Transactional
+    public ProcessDetailVO cancel(Long instanceId, CancelProcessRequest request, AuthPrincipal principal) {
+        ProcessHistory replay = historyMapper.selectByRequestId(request.requestId());
+        if (replay != null) {
+            validateReplay(replay, ProcessAction.CANCEL, instanceId, null, principal);
+            return detail(replay.getInstanceId(), principal);
+        }
+        ProcessInstance instance = requireInstance(instanceId);
+        if (!principal.userId().equals(instance.getApplicantUserId())) forbidden();
+        if (!ProcessStatus.RUNNING.name().equals(instance.getStatus()) || !request.version().equals(instance.getVersion())) {
+            throw new BusinessException(ProcessErrorCode.VERSION_CONFLICT, "流程状态已变化",
+                    HttpStatus.CONFLICT, conflict(instance.getStatus(), instance.getVersion(), actions(instance, null, principal)));
+        }
+        ProcessTask task = taskMapper.selectCurrentByInstance(instanceId);
+        if (instanceMapper.transition(instanceId, ProcessStatus.RUNNING.name(),
+                ProcessStatus.CANCELLED.name(), request.version()) != 1) {
+            ProcessInstance latest = requireInstance(instanceId);
+            throw new BusinessException(ProcessErrorCode.VERSION_CONFLICT, "流程状态已变化",
+                    HttpStatus.CONFLICT, conflict(latest.getStatus(), latest.getVersion(), actions(latest, task, principal)));
+        }
+        taskMapper.cancelActive(instanceId, request.reason());
+        historyMapper.insert(history(instanceId, task == null ? null : task.getId(), ProcessAction.CANCEL.name(),
+                principal, request.reason(), request.requestId(), ProcessStatus.RUNNING.name(), ProcessStatus.CANCELLED.name()));
+        return detail(instanceId, principal);
+    }
+
+    private ProcessDetailVO assemble(ProcessInstance instance, ProcessTask task, AuthPrincipal principal) {
+        List<ProcessHistoryVO> history = historyMapper.selectByInstanceId(instance.getId()).stream()
+                .map(item -> new ProcessHistoryVO(item.getId().toString(), id(item.getTaskId()), item.getAction(),
+                        item.getOperatorName(), item.getComment(), item.getFromStatus(), item.getToStatus(), item.getCreateTime()))
+                .toList();
+        return new ProcessDetailVO(instance.getId().toString(), instance.getProcessType(), instance.getBusinessKey(),
+                instance.getTitle(), instance.getBusinessSummary(), userName(instance.getApplicantUserId()),
+                instance.getStatus(), instance.getVersion(), instance.getSubmittedAt(), instance.getCompletedAt(),
+                task == null ? null : taskView(task, instance, principal), history, actions(instance, task, principal));
+    }
+
+    private ProcessTaskVO taskView(ProcessTask task, ProcessInstance instance, AuthPrincipal principal) {
+        return new ProcessTaskVO(task.getId().toString(), instance.getId().toString(), task.getNodeKey(),
+                task.getNodeName(), instance.getTitle(),
+                instance.getProcessType(), userName(instance.getApplicantUserId()), instance.getSubmittedAt(),
+                task.getDueTime(), task.getStatus(), task.getVersion(), taskActions(task, principal),
+                urgePolicy(task.getId()));
+    }
+
+    private ProcessInstanceVO instanceView(ProcessInstance instance, AuthPrincipal principal) {
+        ProcessTask task = taskMapper.selectCurrentByInstance(instance.getId());
+        return new ProcessInstanceVO(instance.getId().toString(), instance.getTitle(), instance.getProcessType(),
+                instance.getBusinessKey(), instance.getStatus(), instance.getVersion(), instance.getSubmittedAt(),
+                instance.getCompletedAt(), actions(instance, task, principal));
+    }
+
+    private List<String> actions(ProcessInstance instance, ProcessTask task, AuthPrincipal principal) {
+        if (!ProcessStatus.RUNNING.name().equals(instance.getStatus())) return List.of();
+        if (principal.userId().equals(instance.getApplicantUserId())) {
+            List<String> actions = new ArrayList<>();
+            actions.add(ProcessAction.CANCEL.name());
+            if (principal.permissionCodes().contains("process:task:urge") && canUrge(task)) {
+                actions.add(ProcessAction.URGE.name());
+            }
+            return List.copyOf(actions);
+        }
+        return taskActions(task, principal);
+    }
+
+    private boolean canUrge(ProcessTask task) {
+        if (task == null || !TaskStatus.PENDING.name().equals(task.getStatus())) return false;
+        UrgePolicyVO policy = urgePolicy(task.getId());
+        return policy.usedTimes() < policy.maxTimes()
+                && (policy.nextUrgeAt() == null || !LocalDateTime.now().isBefore(policy.nextUrgeAt()));
+    }
+
+    private UrgePolicyVO urgePolicy(Long taskId) {
+        long usedTimes = historyMapper.countUrgesByTaskId(taskId);
+        ProcessHistory lastUrge = historyMapper.selectLastUrgeByTaskId(taskId);
+        LocalDateTime lastUrgedAt = lastUrge == null ? null : lastUrge.getCreateTime();
+        LocalDateTime nextUrgeAt = usedTimes >= maxUrgesPerTask || lastUrgedAt == null
+                ? null : lastUrgedAt.plusSeconds(minUrgeIntervalSeconds);
+        return new UrgePolicyVO(usedTimes, maxUrgesPerTask, lastUrgedAt, nextUrgeAt);
+    }
+
+    private List<String> taskActions(ProcessTask task, AuthPrincipal principal) {
+        if (!isActive(task)
+                || !principal.userId().equals(task.getAssigneeUserId())) return List.of();
+        return List.of(ProcessAction.APPROVE.name(), ProcessAction.REJECT.name()).stream()
+                .filter(action -> principal.permissionCodes().contains("process:task:" + action.toLowerCase()))
+                .toList();
+    }
+
+    private boolean canView(ProcessInstance instance, ProcessTask task, AuthPrincipal principal) {
+        return principal.userId().equals(instance.getApplicantUserId())
+                || (task != null && principal.userId().equals(task.getAssigneeUserId()))
+                || taskMapper.countByInstanceAndAssignee(instance.getId(), principal.userId()) > 0;
+    }
+
+    private ProcessHistory history(Long instanceId, Long taskId, String action, AuthPrincipal principal,
+                                   String comment, String requestId, String from, String to) {
+        ProcessHistory history = new ProcessHistory();
+        history.setInstanceId(instanceId);
+        history.setTaskId(taskId);
+        history.setAction(action);
+        history.setOperatorUserId(principal.userId());
+        history.setOperatorEmployeeId(principal.employeeId());
+        history.setOperatorName(principal.realName());
+        history.setComment(comment);
+        history.setRequestId(requestId);
+        history.setFromStatus(from);
+        history.setToStatus(to);
+        return history;
+    }
+
+    private ProcessTask task(Long instanceId, ApprovalNodeDefinition node, ResolvedApprovalActor actor,
+                             LocalDateTime now) {
+        ProcessTask task = new ProcessTask();
+        task.setInstanceId(instanceId);
+        task.setNodeKey(node.key());
+        task.setNodeName(node.name());
+        task.setAssigneeUserId(actor.userId());
+        task.setAssigneeEmployeeId(actor.employeeId());
+        task.setStatus(TaskStatus.PENDING.name());
+        task.setVersion(0);
+        task.setDueTime(now.plusHours(taskTimeoutHours));
+        return task;
+    }
+
+    private boolean isActive(ProcessTask task) {
+        return task != null && (TaskStatus.PENDING.name().equals(task.getStatus())
+                || TaskStatus.ESCALATED.name().equals(task.getStatus()));
+    }
+
+    private NextApproval nextApproval(ProcessDefinition definition, ProcessInstance instance,
+                                      ProcessTask completedTask) {
+        int currentIndex = definition.nodeIndex(completedTask.getNodeKey());
+        if (currentIndex < 0) {
+            throw new BusinessException(ProcessErrorCode.PROCESS_TYPE_UNAVAILABLE,
+                    "当前任务节点与流程定义不一致", HttpStatus.CONFLICT);
+        }
+        for (int index = currentIndex + 1; index < definition.nodes().size(); index++) {
+            ApprovalNodeDefinition node = definition.nodes().get(index);
+            ResolvedApprovalActor actor = routingService.resolve(instance, node);
+            if (!actor.userId().equals(completedTask.getAssigneeUserId())) return new NextApproval(node, actor);
+        }
+        return null;
+    }
+
+    private record NextApproval(ApprovalNodeDefinition node, ResolvedApprovalActor actor) {
+    }
+
+    private ProcessInstance requireInstance(Long id) {
+        ProcessInstance instance = instanceMapper.selectById(id);
+        if (instance == null || Boolean.TRUE.equals(instance.getIsDeleted())) {
+            throw new BusinessException(ProcessErrorCode.INSTANCE_NOT_FOUND, "审批流程不存在", HttpStatus.NOT_FOUND);
+        }
+        return instance;
+    }
+
+    private ProcessTask requireTask(Long id) {
+        ProcessTask task = taskMapper.selectById(id);
+        if (task == null) throw new BusinessException(ProcessErrorCode.TASK_NOT_FOUND, "审批任务不存在", HttpStatus.NOT_FOUND);
+        return task;
+    }
+
+    private ProcessTask requireTaskForUpdate(Long id) {
+        ProcessTask task = taskMapper.selectByIdForUpdate(id);
+        if (task == null) {
+            throw new BusinessException(ProcessErrorCode.TASK_NOT_FOUND,
+                    "审批任务不存在", HttpStatus.NOT_FOUND);
+        }
+        return task;
+    }
+
+    private BusinessException conflict(ProcessTask task, AuthPrincipal principal) {
+        return new BusinessException(ProcessErrorCode.VERSION_CONFLICT, "任务已被处理或版本已变化",
+                HttpStatus.CONFLICT, conflict(task.getStatus(), task.getVersion(), taskActions(task, principal)));
+    }
+
+    private void validateReplay(ProcessHistory replay, ProcessAction action, Long instanceId, Long taskId,
+                                AuthPrincipal principal) {
+        if (!Objects.equals(replay.getAction(), action.name())
+                || !Objects.equals(replay.getOperatorUserId(), principal.userId())
+                || (instanceId != null && !Objects.equals(replay.getInstanceId(), instanceId))
+                || (taskId != null && !Objects.equals(replay.getTaskId(), taskId))) {
+            throw idempotencyConflict();
+        }
+    }
+
+    private BusinessException idempotencyConflict() {
+        return new BusinessException(ProcessErrorCode.IDEMPOTENCY_CONFLICT,
+                "requestId 已用于另一条审批命令", HttpStatus.CONFLICT);
+    }
+
+    private ProcessConflictVO conflict(String status, Integer version, List<String> actions) {
+        return new ProcessConflictVO(status, version == null ? 0 : version, actions);
+    }
+
+    private void forbidden() {
+        throw new BusinessException(ProcessErrorCode.OPERATION_FORBIDDEN, "无权执行该审批操作", HttpStatus.FORBIDDEN);
+    }
+
+    private long[] paging(long page, long pageSize) {
+        long safePage = Math.max(1, page);
+        long safeSize = Math.min(100, Math.max(1, pageSize));
+        return new long[]{safePage, safeSize, (safePage - 1) * safeSize};
+    }
+
+    private String userName(Long userId) {
+        return userIdentityQueryService.findByUserId(userId)
+                .map(UserIdentityQueryService.UserIdentity::displayName)
+                .filter(name -> !name.isBlank())
+                .orElse("未知用户");
+    }
+
+    private String id(Long value) {
+        return value == null ? null : value.toString();
+    }
+
+    private String filter(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
+    }
+}

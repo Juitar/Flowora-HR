@@ -1,0 +1,17 @@
+package com.flowora.hr.modules.auth.model;
+
+public final class AuthErrorCode {
+    public static final int CAPTCHA_INVALID = 2_01_001;
+    public static final int INVALID_CREDENTIALS = 2_01_002;
+    public static final int ACCOUNT_LOCKED = 2_01_003;
+    public static final int ACCOUNT_DISABLED = 2_01_004;
+    public static final int ACCESS_TOKEN_INVALID = 2_01_005;
+    public static final int REFRESH_TOKEN_INVALID = 2_01_006;
+    public static final int CURRENT_PASSWORD_INVALID = 2_01_007;
+    public static final int PASSWORD_POLICY_INVALID = 2_01_008;
+    public static final int USER_NOT_FOUND = 2_01_012;
+    public static final int ACCOUNT_OPERATION_FORBIDDEN = 2_01_015;
+
+    private AuthErrorCode() {
+    }
+}
