@@ -1,9 +1,8 @@
 package com.flowora.hr.modules.process.service.impl;
 
 import com.flowora.hr.common.exception.BusinessException;
-import com.flowora.hr.modules.auth.entity.SysUser;
-import com.flowora.hr.modules.auth.mapper.SysUserMapper;
 import com.flowora.hr.modules.auth.model.AuthPrincipal;
+import com.flowora.hr.modules.auth.service.UserIdentityQueryService;
 import com.flowora.hr.modules.process.definition.ApprovalNodeDefinition;
 import com.flowora.hr.modules.process.definition.ProcessDefinition;
 import com.flowora.hr.modules.process.definition.ProcessDefinitionRegistry;
@@ -49,7 +48,7 @@ public class ProcessApplicationServiceImpl implements ProcessApplicationService 
     private final ProcessInstanceMapper instanceMapper;
     private final ProcessTaskMapper taskMapper;
     private final ProcessHistoryMapper historyMapper;
-    private final SysUserMapper userMapper;
+    private final UserIdentityQueryService userIdentityQueryService;
     private final ProcessDefinitionRegistry definitionRegistry;
     private final ProcessRoutingService routingService;
     private final ProcessBusinessCallbackRegistry callbackRegistry;
@@ -61,7 +60,7 @@ public class ProcessApplicationServiceImpl implements ProcessApplicationService 
     public ProcessApplicationServiceImpl(ProcessInstanceMapper instanceMapper,
                                          ProcessTaskMapper taskMapper,
                                          ProcessHistoryMapper historyMapper,
-                                         SysUserMapper userMapper,
+                                         UserIdentityQueryService userIdentityQueryService,
                                          ProcessDefinitionRegistry definitionRegistry,
                                          ProcessRoutingService routingService,
                                          ProcessBusinessCallbackRegistry callbackRegistry,
@@ -72,7 +71,7 @@ public class ProcessApplicationServiceImpl implements ProcessApplicationService 
         this.instanceMapper = instanceMapper;
         this.taskMapper = taskMapper;
         this.historyMapper = historyMapper;
-        this.userMapper = userMapper;
+        this.userIdentityQueryService = userIdentityQueryService;
         this.definitionRegistry = definitionRegistry;
         this.routingService = routingService;
         this.callbackRegistry = callbackRegistry;
@@ -484,8 +483,10 @@ public class ProcessApplicationServiceImpl implements ProcessApplicationService 
     }
 
     private String userName(Long userId) {
-        SysUser user = userMapper.selectById(userId);
-        return user == null ? "未知用户" : user.getRealName();
+        return userIdentityQueryService.findByUserId(userId)
+                .map(UserIdentityQueryService.UserIdentity::displayName)
+                .filter(name -> !name.isBlank())
+                .orElse("未知用户");
     }
 
     private String id(Long value) {

@@ -1,0 +1,80 @@
+import { useMemo, useState } from 'react'
+import { Alert, Button, Card, DatePicker, Empty, Segmented, Select, Space, Statistic, Table, Tag } from 'antd'
+import { BarChartOutlined, DownloadOutlined, ReloadOutlined, SafetyCertificateOutlined } from '@ant-design/icons'
+import dayjs from 'dayjs'
+import { useSearchParams } from 'react-router-dom'
+import HeroArtwork from '../../../assets/illustrations/heroes/hero_main2.svg?react'
+import { ReportState } from '../components/ReportState'
+import { QualityBanner } from '../components/QualityBanner'
+import { DynamicReportTable } from '../components/DynamicReportTable'
+import { TrendChart } from '../components/TrendChart'
+import { QualityDrawer } from '../components/QualityDrawer'
+import { ExportDrawer } from '../components/ExportDrawer'
+import { reportApi } from '../api/reportApi'
+import { useReportQuery } from '../hooks/useReportQuery'
+import type { DepartmentRow, HrDashboardData, Identifier, QualityResponse, ReportTableData, ReportView } from '../types/report'
+import '../styles/report.css'
+
+const views: Array<{ value: ReportView; label: string }> = [{ value: 'hr', label: 'HR 概览' }, { value: 'department', label: '部门看板' }, { value: 'attendance', label: '考勤报表' }, { value: 'salary', label: '薪资成本' }, { value: 'decision', label: '决策看板' }]
+const allowedViews = new Set(views.map((item) => item.value))
+const metricLabels: Record<string, string> = { activeEmployeeCount: '在职人数', newEmployeeCount: '本月入职', effectiveDepartureCount: '本月离职', attendanceRate: '出勤率', pendingApprovalCount: '我的待审批', departmentCount: '授权部门数' }
+const money = (value?: number | null) => value == null ? '--' : new Intl.NumberFormat('zh-CN', { style: 'currency', currency: 'CNY' }).format(value)
+
+function HrView({ month }: { month: string }) {
+  const query = useReportQuery((signal) => reportApi.hr(month, signal), [month])
+  const response = query.state.data
+  return <ReportState status={query.state.status} message={query.state.message} onRetry={query.retry}>{response && <><QualityBanner response={response} />{response.data ? <section className="report-metric-grid">{Object.entries((response.data as HrDashboardData).metrics).map(([key, value]) => <Card key={key} bordered={false}><span>{metricLabels[key] ?? key}</span><Statistic value={value} suffix={key.toLowerCase().includes('rate') ? '%' : undefined} /></Card>)}</section> : <InvalidData response={response} />}</>}</ReportState>
+}
+
+function InvalidData<T>({ response }: { response: QualityResponse<T> }) { return <div className="report-invalid"><Empty description={response.qualityMessage || '当前报表数据不可信，未返回聚合结果'} /></div> }
+
+function DepartmentTable({ rows }: { rows: DepartmentRow[] }) {
+  return <Table<DepartmentRow> rowKey={(row) => String(row.departmentId)} dataSource={rows} columns={[{ title: '部门 ID', dataIndex: 'departmentId', fixed: 'left', render: (value) => String(value) }, { title: '员工数', dataIndex: 'employeeCount' }, { title: '出勤率', dataIndex: 'attendanceRate', render: (value) => value == null ? '--' : `${value}%` }, { title: '迟到/早退', render: (_, row) => `${row.lateCount ?? 0} / ${row.earlyLeaveCount ?? 0}` }, { title: '请假人数', dataIndex: 'leaveRequestEmployeeCount' }, { title: '旷工天数', dataIndex: 'absenceDays' }, { title: '加班小时', dataIndex: 'overtimeHours' }, { title: '实际成本', dataIndex: 'salaryCost', align: 'right', render: money }, { title: '人均薪资', dataIndex: 'averageSalary', align: 'right', render: money }, { title: '质量', dataIndex: 'qualityStatus', render: (value) => <Tag color={value === 'VALID' ? 'success' : value === 'INVALID' ? 'error' : 'warning'}>{value}</Tag> }]} pagination={{ pageSize: 20 }} scroll={{ x: 1200 }} />
+}
+
+function DepartmentView({ month }: { month: string }) {
+  const query = useReportQuery((signal) => reportApi.department(month, signal), [month])
+  const response = query.state.data
+  return <ReportState status={query.state.status} message={query.state.message} onRetry={query.retry}>{response && <><QualityBanner response={response} />{response.data?.length ? <DepartmentTable rows={response.data} /> : <InvalidData response={response} />}</>}</ReportState>
+}
+
+function AttendanceView({ month }: { month: string }) {
+  const [page, setPage] = useState(1)
+  const query = useReportQuery((signal) => reportApi.attendance({ month, page, size: 20 }, signal), [month, page])
+  const response = query.state.data
+  return <ReportState status={query.state.status} message={query.state.message} onRetry={query.retry}>{response && <><QualityBanner response={response} />{response.data ? <DynamicReportTable value={response.data} page={page} onPageChange={setPage} /> : <InvalidData response={response} />}</>}</ReportState>
+}
+
+function SalaryView({ month, caliber }: { month: string; caliber: string }) {
+  const [page, setPage] = useState(1)
+  const query = useReportQuery((signal) => reportApi.salaryCost({ month, caliber, page, size: 20 }, signal), [month, caliber, page])
+  const response = query.state.data
+  return <ReportState status={query.state.status} message={query.state.message} onRetry={query.retry}>{response && <><QualityBanner response={response} />{response.data ? <DynamicReportTable value={response.data as ReportTableData} page={page} onPageChange={setPage} /> : <InvalidData response={response} />}</>}</ReportState>
+}
+
+function DecisionView({ month }: { month: string }) {
+  const query = useReportQuery((signal) => reportApi.decision(month, signal), [month])
+  const response = query.state.data
+  return <ReportState status={query.state.status} message={query.state.message} onRetry={query.retry}>{response && <><QualityBanner response={response} />{response.data ? <><section className="report-decision-metrics"><Card bordered={false}><span>总人力成本·{response.data.costCaliber}</span><strong>{money(response.data.totalLaborCost)}</strong></Card><Card bordered={false}><span>异常薪资批次</span><strong>{response.data.abnormalSalaryBatchCount}</strong></Card></section><section className="report-chart-grid"><Card title="薪资成本趋势" bordered={false}><TrendChart data={response.data.salaryTrend} valueFormatter={money} /></Card><Card title="员工数趋势" bordered={false}><TrendChart data={response.data.employeeTrend} color="#65D6BE" valueFormatter={(value) => `${value} 人`} /></Card></section><Card className="report-department-costs" title="部门实际成本" bordered={false}><DepartmentTable rows={response.data.departmentCosts} /></Card></> : <InvalidData response={response} />}</>}</ReportState>
+}
+
+export default function ReportPage() {
+  const [search, setSearch] = useSearchParams()
+  const rawView = search.get('view')?.toLowerCase() as ReportView | undefined
+  const view: ReportView = rawView && allowedViews.has(rawView) ? rawView : 'hr'
+  const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(search.get('month') ?? '') ? search.get('month')! : dayjs().format('YYYY-MM')
+  const caliber = search.get('caliber') === 'ESTIMATED' ? 'ESTIMATED' : 'ACTUAL'
+  const taskId = search.get('taskId') ?? undefined
+  const [qualityOpen, setQualityOpen] = useState(false)
+  const [exportOpen, setExportOpen] = useState(Boolean(taskId))
+  const update = (values: Record<string, string | undefined>) => { const next = new URLSearchParams(search); Object.entries(values).forEach(([key, value]) => value ? next.set(key, value) : next.delete(key)); setSearch(next, { replace: true }) }
+  const content = useMemo(() => {
+    if (view === 'hr') return <HrView month={month} />
+    if (view === 'department') return <DepartmentView month={month} />
+    if (view === 'attendance') return <AttendanceView month={month} />
+    if (view === 'salary') return <SalaryView month={month} caliber={caliber} />
+    return <DecisionView month={month} />
+  }, [view, month, caliber])
+
+  return <main className="report-page"><section className="report-hero" aria-labelledby="report-title"><div className="report-hero-copy"><span>DATA INSIGHTS</span><h1 id="report-title">数据洞察</h1><p>以可信数据和权限范围为边界，查看 HR、部门、考勤、薪资与决策视图。</p><Segmented value={view} options={views} onChange={(value) => update({ view: value as ReportView })} /></div><div className="report-hero-actions"><Space wrap><Button icon={<SafetyCertificateOutlined />} onClick={() => setQualityOpen(true)}>数据质量</Button><Button type="primary" icon={<DownloadOutlined />} onClick={() => setExportOpen(true)}>导出报表</Button></Space></div><div className="report-hero-art" aria-hidden="true"><HeroArtwork /></div></section><section className="report-filter-bar"><Space wrap><DatePicker picker="month" allowClear={false} value={dayjs(month)} onChange={(value) => value && update({ month: value.format('YYYY-MM') })} />{view === 'salary' && <Select value={caliber} onChange={(value) => update({ caliber: value })} options={[{ value: 'ACTUAL', label: '实际口径（已实发/归档）' }, { value: 'ESTIMATED', label: '预计口径（已审批/发布）' }]} />}</Space><Tag icon={<BarChartOutlined />}>筛选条件已写入 URL</Tag></section><section className="report-workspace-card">{content}</section>{qualityOpen && <QualityDrawer month={month} onClose={() => setQualityOpen(false)} />}{exportOpen && <ExportDrawer view={view} month={month} caliber={caliber} taskId={taskId} onTaskIdChange={(id?: Identifier) => update({ taskId: id == null ? undefined : String(id) })} onClose={() => setExportOpen(false)} />}</main>
+}

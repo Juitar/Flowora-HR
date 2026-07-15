@@ -51,7 +51,7 @@ public class ProcessTimeoutEscalationServiceImpl implements ProcessTimeoutEscala
                 || !ProcessStatus.RUNNING.name().equals(instance.getStatus())) {
             return false;
         }
-        if (taskMapper.escalate(taskId, task.getVersion(), escalatedAt) != 1) {
+        if (taskMapper.escalateIfInstanceRunning(taskId, task.getVersion(), escalatedAt) != 1) {
             return false;
         }
 

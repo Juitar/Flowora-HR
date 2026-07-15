@@ -13,6 +13,8 @@
 
 当前只有 `DIRECT_MANAGER` 解析器。HR、CEO、原部门主管和目标部门主管解析器需要由组织、员工或权限模块在其代码稳定后提供。
 
+直属上级解析通过员工模块公开的 `EmployeeDirectoryService` 查询汇报关系；员工 Mapper 只访问员工模块拥有的表，再由认证模块公开的 `UserIdentityQueryService` 将员工标识解析为有效账号。审批模块查询操作人显示名称时也只使用该身份查询服务，不直接依赖认证 Entity、Mapper 或 `sys_user` 表。
+
 ## 流程可用性
 
 `GET /api/process/definitions` 返回八种已确认流程定义、节点顺序及 `available`。只有全部节点解析器与必需业务回调均已注册的流程才能发起；缺少依赖时返回 503，不会用空实现伪造业务成功。
@@ -44,7 +46,7 @@
 
 适配器消费 `PROCESS_TASK_URGED` 和 `PROCESS_TASK_ESCALATED`，校验信封与负载中的事件、任务标识一致后，将消息发送给当前任务审批人。只有通知服务返回同一 `requestId` 且状态为 `ACCEPTED` 时，Outbox 才能确认 `PUBLISHED`；解析失败、模板缺失或通知未受理都会进入既有重试流程。
 
-通知模板仍由通知模块拥有。候选模板迁移在 `docs/db/pending`，未登记前不会被 Flyway 扫描，且 `PROCESS_NOTIFICATION_ENABLED` 默认 `false`，因此不会提前领取现有事件。模板迁移进入 `dev` 并在目标数据库执行成功后，才可将该开关设为 `true`。
+通知模板仍由通知模块拥有。迁移 `V20260715180000__notification_seed_process_templates.sql` 已进入 `dev`，并在目标数据库执行成功；`PROCESS_NOTIFICATION_ENABLED` 仍默认 `false`，因此部署通知适配代码前不会提前领取现有事件。通知适配代码部署完成并确认模板可用后，才可在对应环境将该开关设为 `true`。
 
 ## 超时升级边界
 

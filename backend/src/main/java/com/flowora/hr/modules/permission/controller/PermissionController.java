@@ -4,10 +4,10 @@ import com.flowora.hr.common.result.Result;
 import com.flowora.hr.modules.auth.model.AuthPrincipal;
 import com.flowora.hr.modules.permission.dto.AssignRolePermissionsRequest;
 import com.flowora.hr.modules.permission.dto.AssignUserRolesRequest;
-import com.flowora.hr.modules.permission.model.PermissionContext;
 import com.flowora.hr.modules.permission.service.PermissionApplicationService;
 import com.flowora.hr.modules.permission.service.PermissionManagementService;
 import com.flowora.hr.modules.permission.vo.MenuVO;
+import com.flowora.hr.modules.permission.vo.PermissionContextVO;
 import com.flowora.hr.modules.permission.vo.PermissionNodeVO;
 import com.flowora.hr.modules.permission.vo.RoleDetailVO;
 import com.flowora.hr.modules.permission.vo.RoleVO;
@@ -36,8 +36,9 @@ public class PermissionController {
     }
 
     @GetMapping("/permissions/current")
-    public Result<PermissionContext> current(@AuthenticationPrincipal AuthPrincipal principal) {
-        return Result.success(permissionApplicationService.getPermissionContext(principal.userId()));
+    public Result<PermissionContextVO> current(@AuthenticationPrincipal AuthPrincipal principal) {
+        return Result.success(PermissionContextVO.from(
+                permissionApplicationService.getPermissionContext(principal.userId())));
     }
 
     @GetMapping("/permissions/current-menu")

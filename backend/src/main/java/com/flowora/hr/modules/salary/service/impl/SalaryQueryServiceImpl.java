@@ -10,15 +10,21 @@ import com.flowora.hr.modules.salary.vo.SalaryBatchView;
 import com.flowora.hr.modules.salary.vo.SalaryCalculationAttemptView;
 import com.flowora.hr.modules.salary.vo.SalaryDetailView;
 import com.flowora.hr.modules.salary.vo.SalaryAccountView;
+import com.flowora.hr.modules.salary.vo.SalaryItemView;
+import com.flowora.hr.modules.salary.vo.SalaryAdjustmentView;
 import com.flowora.hr.modules.salary.entity.Payslip;
 import com.flowora.hr.modules.salary.entity.SalaryAccount;
 import com.flowora.hr.modules.salary.entity.SalaryBatch;
+import com.flowora.hr.modules.salary.entity.SalaryItem;
+import com.flowora.hr.modules.salary.entity.SalaryAdjustment;
 import com.flowora.hr.modules.salary.entity.SalaryBatchMember;
 import com.flowora.hr.modules.salary.entity.SalaryCalculationAttempt;
 import com.flowora.hr.modules.salary.entity.SalaryDetail;
 import com.flowora.hr.modules.salary.mapper.PayslipMapper;
 import com.flowora.hr.modules.salary.mapper.SalaryAccountMapper;
 import com.flowora.hr.modules.salary.mapper.SalaryBatchMapper;
+import com.flowora.hr.modules.salary.mapper.SalaryItemMapper;
+import com.flowora.hr.modules.salary.mapper.SalaryAdjustmentMapper;
 import com.flowora.hr.modules.salary.mapper.SalaryBatchMemberMapper;
 import com.flowora.hr.modules.salary.mapper.SalaryCalculationAttemptMapper;
 import com.flowora.hr.modules.salary.mapper.SalaryDetailMapper;
@@ -32,20 +38,46 @@ import java.util.List;
 public class SalaryQueryServiceImpl implements SalaryQueryService {
     private final SalaryAccountMapper accountMapper;
     private final SalaryBatchMapper batchMapper;
+    private final SalaryItemMapper itemMapper;
+    private final SalaryAdjustmentMapper adjustmentMapper;
     private final SalaryBatchMemberMapper memberMapper;
     private final SalaryDetailMapper detailMapper;
     private final SalaryCalculationAttemptMapper attemptMapper;
     private final PayslipMapper payslipMapper;
 
     public SalaryQueryServiceImpl(SalaryAccountMapper accountMapper, SalaryBatchMapper batchMapper,
+                                  SalaryItemMapper itemMapper,
+                                  SalaryAdjustmentMapper adjustmentMapper,
                                   SalaryBatchMemberMapper memberMapper, SalaryDetailMapper detailMapper,
                                   SalaryCalculationAttemptMapper attemptMapper, PayslipMapper payslipMapper) {
         this.accountMapper = accountMapper;
         this.batchMapper = batchMapper;
+        this.itemMapper = itemMapper;
+        this.adjustmentMapper = adjustmentMapper;
         this.memberMapper = memberMapper;
         this.detailMapper = detailMapper;
         this.attemptMapper = attemptMapper;
         this.payslipMapper = payslipMapper;
+    }
+
+    @Override
+    public PageResult<SalaryItemView> items(Long accountId, long page, long size, String status, String keyword) {
+        checkPage(page, size);
+        if (accountId == null || accountId <= 0) throw invalid("薪资账套不合法");
+        LambdaQueryWrapper<SalaryItem> query = new LambdaQueryWrapper<SalaryItem>()
+                .eq(SalaryItem::getAccountId, accountId);
+        if (status != null && !status.isBlank()) query.eq(SalaryItem::getStatus, status);
+        if (keyword != null && !keyword.isBlank()) {
+            String value = keyword.trim();
+            query.and(wrapper -> wrapper.like(SalaryItem::getItemName, value)
+                    .or().like(SalaryItem::getItemCode, value));
+        }
+        query.orderByAsc(SalaryItem::getSortOrder, SalaryItem::getId);
+        Page<SalaryItem> result = itemMapper.selectPage(Page.of(page, size), query);
+        return new PageResult<>(result.getTotal(), page, size, result.getRecords().stream().map(item ->
+                new SalaryItemView(item.getId(), item.getAccountId(), item.getItemCode(), item.getItemName(),
+                        item.getItemType(), item.getFormulaExpression(), item.getDefaultAmount(),
+                        item.getIsEditable(), item.getSortOrder(), item.getStatus())).toList());
     }
 
     @Override
@@ -100,7 +132,13 @@ public class SalaryQueryServiceImpl implements SalaryQueryService {
                         item.getTriggerType(), item.getStatus(), item.getFailureType(), item.getErrorCode(),
                         item.getErrorMessage(), item.getHandlingRemark(), item.getStartedTime(),
                         item.getFinishedTime(), item.getOperatorId())).toList();
-        return new SalaryBatchDetailsView(view(batch), details, attempts);
+        List<SalaryAdjustmentView> adjustments = adjustmentMapper.selectList(
+                        new LambdaQueryWrapper<SalaryAdjustment>().eq(SalaryAdjustment::getBatchId, batchId)
+                                .orderByDesc(SalaryAdjustment::getCreateTime, SalaryAdjustment::getId))
+                .stream().map(item -> new SalaryAdjustmentView(item.getId(), item.getBatchId(), item.getEmployeeId(),
+                        item.getItemCode(), item.getBeforeAmount(), item.getAfterAmount(), item.getReason(),
+                        item.getOperatorId(), item.getCreateTime())).toList();
+        return new SalaryBatchDetailsView(view(batch), details, attempts, adjustments);
     }
 
     @Override

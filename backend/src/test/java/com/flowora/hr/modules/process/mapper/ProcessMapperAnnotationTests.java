@@ -28,7 +28,7 @@ class ProcessMapperAnnotationTests {
                 .getMethod("selectDueTaskIds", LocalDateTime.class, int.class)
                 .getAnnotation(Select.class).value());
         String updateSql = String.join("\n", ProcessTaskMapper.class
-                .getMethod("escalate", Long.class, int.class, LocalDateTime.class)
+                .getMethod("escalateIfInstanceRunning", Long.class, int.class, LocalDateTime.class)
                 .getAnnotation(Update.class).value());
 
         assertThat(selectSql).contains("due_time<=#{dueAt}").doesNotContain("&lt;");
