@@ -19,6 +19,7 @@ import org.junit.jupiter.api.Test;
 import java.time.LocalDateTime;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
@@ -107,6 +108,29 @@ class AiAssistantServiceImplTests {
         assertEquals(1, active.getVersion());
         verify(drafts).updateById(active);
         verify(audit).record(any());
+    }
+
+    @Test
+    void persistsSuccessfulAssistantMessageWhenTheStreamEnds() {
+        AiSession active = session(1L, 10L);
+        when(sessions.selectById(1L)).thenReturn(active);
+        when(messages.selectOne(any())).thenReturn(null);
+        doAnswer(invocation -> {
+            AiMessage value = invocation.getArgument(0);
+            value.setId("USER".equals(value.getRole()) ? 11L : 12L);
+            return 1;
+        }).when(messages).insert(any(AiMessage.class));
+        doAnswer(invocation -> {
+            @SuppressWarnings("unchecked") java.util.function.Consumer<String> onDelta = invocation.getArgument(2);
+            Runnable onComplete = invocation.getArgument(4);
+            onDelta.accept("已处理"); onComplete.run();
+            return null;
+        }).when(gateway).stream(any(), any(), any(), any(), any());
+
+        service.stream(1L, "request-1", "client-1", "请总结待办", "/dashboard");
+
+        verify(messages, timeout(TimeUnit.SECONDS.toMillis(1))).updateById((AiMessage) argThat((AiMessage message) ->
+                "SUCCESS".equals(message.getStatus()) && "已处理".equals(message.getContentSummary())));
     }
 
     private AiSession session(Long id, Long userId) {

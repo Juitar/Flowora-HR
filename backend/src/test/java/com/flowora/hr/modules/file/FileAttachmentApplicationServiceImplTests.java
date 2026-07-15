@@ -52,6 +52,16 @@ class FileAttachmentApplicationServiceImplTests {
     }
 
     @Test
+    void rejectsUnsupportedFileTypesBeforeCallingObjectStorage() {
+        MockMultipartFile executable = new MockMultipartFile("file", "unsafe.exe", "application/octet-stream", "binary".getBytes());
+
+        assertThrows(BusinessException.class,
+                () -> service.upload("request-invalid", executable, "LEAVE_PROOF", 5L, "PRIVATE"));
+
+        verifyNoInteractions(minio, attachments);
+    }
+
+    @Test
     void compensatesObjectStorageWhenMetadataPersistenceFails() throws Exception {
         when(attachments.selectOne(any())).thenReturn(null);
         when(attachments.insert(any(FileAttachment.class))).thenThrow(new IllegalStateException("database unavailable"));
