@@ -5,6 +5,8 @@ import com.flowora.hr.modules.employee.service.EmployeeScopeProjectionService.Em
 import com.flowora.hr.modules.organization.service.OrganizationScopeProjectionService;
 import com.flowora.hr.modules.permission.dto.DataScopeResolveRequest;
 import com.flowora.hr.modules.permission.model.PermissionContext;
+import com.flowora.hr.modules.permission.entity.SysRole;
+import com.flowora.hr.modules.permission.mapper.SysRoleMapper;
 import com.flowora.hr.modules.permission.service.PermissionApplicationService;
 import org.junit.jupiter.api.Test;
 
@@ -22,14 +24,17 @@ class DataScopeApplicationServiceImplTests {
         PermissionApplicationService permissions = mock(PermissionApplicationService.class);
         EmployeeScopeProjectionService employees = mock(EmployeeScopeProjectionService.class);
         OrganizationScopeProjectionService organizations = mock(OrganizationScopeProjectionService.class);
+        SysRoleMapper roles = mock(SysRoleMapper.class);
         when(permissions.getPermissionContext(1L)).thenReturn(new PermissionContext(
                 1L, 100L, List.of("DEPARTMENT_MANAGER"), Set.of("emp:detail:view"),
                 "DEPT_AND_CHILD", 7, List.of()));
         when(employees.find(eq(100L), any())).thenReturn(Optional.of(summary(100L, 10L)));
         when(employees.find(eq(200L), any())).thenReturn(Optional.of(summary(200L, 11L)));
         when(organizations.descendantDepartmentIds(eq(10L), any())).thenReturn(Set.of(10L, 11L));
+        when(roles.selectEnabledByUserIdAndPermissionCode(1L, "emp:detail:view"))
+                .thenReturn(List.of(role("DEPT_AND_CHILD")));
 
-        var result = new DataScopeApplicationServiceImpl(permissions, employees, organizations)
+        var result = new DataScopeApplicationServiceImpl(permissions, employees, organizations, roles)
                 .resolve(new DataScopeResolveRequest(1L, 100L, "EMPLOYEE", "emp:detail:view",
                         null, 200L, null, "request-1"));
 
@@ -45,9 +50,12 @@ class DataScopeApplicationServiceImplTests {
         when(permissions.getPermissionContext(1L)).thenReturn(new PermissionContext(
                 1L, 100L, List.of("EMPLOYEE"), Set.of("emp:detail:view"),
                 "SELF", 2, List.of()));
+        SysRoleMapper roles = mock(SysRoleMapper.class);
+        when(roles.selectEnabledByUserIdAndPermissionCode(1L, "emp:detail:view"))
+                .thenReturn(List.of(role("SELF")));
 
         var result = new DataScopeApplicationServiceImpl(permissions,
-                mock(EmployeeScopeProjectionService.class), mock(OrganizationScopeProjectionService.class))
+                mock(EmployeeScopeProjectionService.class), mock(OrganizationScopeProjectionService.class), roles)
                 .resolve(new DataScopeResolveRequest(1L, 100L, "EMPLOYEE", "emp:detail:view",
                         null, 200L, null, "request-2"));
 
@@ -55,7 +63,32 @@ class DataScopeApplicationServiceImplTests {
         assertThat(result.reasonCode()).isEqualTo("OUT_OF_SCOPE");
     }
 
+    @Test
+    void usesOnlyRolesThatActuallyGrantTheRequestedPermission() {
+        PermissionApplicationService permissions = mock(PermissionApplicationService.class);
+        when(permissions.getPermissionContext(1L)).thenReturn(new PermissionContext(
+                1L, 100L, List.of("EMPLOYEE", "FINANCE_SPECIALIST"), Set.of("emp:detail:view"),
+                "SALARY_RELATED", 3, List.of()));
+        SysRoleMapper roles = mock(SysRoleMapper.class);
+        when(roles.selectEnabledByUserIdAndPermissionCode(1L, "emp:detail:view"))
+                .thenReturn(List.of(role("SELF")));
+
+        var result = new DataScopeApplicationServiceImpl(permissions,
+                mock(EmployeeScopeProjectionService.class), mock(OrganizationScopeProjectionService.class), roles)
+                .resolve(new DataScopeResolveRequest(1L, 100L, "EMPLOYEE", "emp:detail:view",
+                        null, 200L, null, "request-3"));
+
+        assertThat(result.allowed()).isFalse();
+        assertThat(result.scopeType()).isEqualTo("SELF");
+    }
+
     private EmployeeScopeProjection summary(Long employeeId, Long departmentId) {
         return new EmployeeScopeProjection(employeeId, departmentId, "REGULAR");
+    }
+
+    private SysRole role(String dataScope) {
+        SysRole role = new SysRole();
+        role.setDataScope(dataScope);
+        return role;
     }
 }

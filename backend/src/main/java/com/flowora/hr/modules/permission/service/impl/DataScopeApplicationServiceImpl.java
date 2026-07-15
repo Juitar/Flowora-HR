@@ -8,6 +8,8 @@ import com.flowora.hr.modules.permission.dto.DataScopeResolveRequest;
 import com.flowora.hr.modules.permission.model.DataScopeContext;
 import com.flowora.hr.modules.permission.model.PermissionContext;
 import com.flowora.hr.modules.permission.model.PermissionErrorCode;
+import com.flowora.hr.modules.permission.entity.SysRole;
+import com.flowora.hr.modules.permission.mapper.SysRoleMapper;
 import com.flowora.hr.modules.permission.service.DataScopeApplicationService;
 import com.flowora.hr.modules.permission.service.PermissionApplicationService;
 import org.springframework.http.HttpStatus;
@@ -15,19 +17,24 @@ import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
 import java.util.Set;
+import java.util.Comparator;
+import java.util.List;
 
 @Service
 public class DataScopeApplicationServiceImpl implements DataScopeApplicationService {
     private final PermissionApplicationService permissions;
     private final EmployeeScopeProjectionService employees;
     private final OrganizationScopeProjectionService organizationScopes;
+    private final SysRoleMapper roleMapper;
 
     public DataScopeApplicationServiceImpl(PermissionApplicationService permissions,
                                            EmployeeScopeProjectionService employees,
-                                           OrganizationScopeProjectionService organizationScopes) {
+                                           OrganizationScopeProjectionService organizationScopes,
+                                           SysRoleMapper roleMapper) {
         this.permissions = permissions;
         this.employees = employees;
         this.organizationScopes = organizationScopes;
+        this.roleMapper = roleMapper;
     }
 
     @Override
@@ -38,11 +45,13 @@ public class DataScopeApplicationServiceImpl implements DataScopeApplicationServ
             return denied(permission.permissionVersion(), "PERMISSION_DENIED");
         }
         LocalDateTime at = request.effectiveTime() == null ? LocalDateTime.now() : request.effectiveTime();
-        return switch (permission.dataScope()) {
+        String effectiveScope = effectiveScope(request.userId(), request.permissionCode());
+        return switch (effectiveScope) {
             case "ALL_PLATFORM", "ALL_EMPLOYEE", "SALARY_RELATED" ->
                     new DataScopeContext(true, "ALL", Set.of(), Set.of(),
                             permission.permissionVersion(), null);
-            case "DEPT_AND_CHILD", "DEPT_ONLY" -> departmentScope(request, permission, at);
+            case "DEPT_AND_CHILD", "DEPT_ONLY" -> departmentScope(
+                    request, permission, effectiveScope, at);
             case "SELF" -> selfScope(request, permission);
             default -> denied(permission.permissionVersion(), "SCOPE_UNSUPPORTED");
         };
@@ -50,13 +59,14 @@ public class DataScopeApplicationServiceImpl implements DataScopeApplicationServ
 
     private DataScopeContext departmentScope(DataScopeResolveRequest request,
                                              PermissionContext permission,
+                                             String effectiveScope,
                                              LocalDateTime at) {
         EmployeeScopeProjection current = employee(request.employeeId(), at);
         if (current == null || current.departmentId() == null) {
             return denied(permission.permissionVersion(), "CURRENT_EMPLOYEE_OR_DEPARTMENT_MISSING");
         }
         Set<Long> roots = Set.of(current.departmentId());
-        Set<Long> departments = "DEPT_AND_CHILD".equals(permission.dataScope())
+        Set<Long> departments = "DEPT_AND_CHILD".equals(effectiveScope)
                 ? organizationScopes.descendantDepartmentIds(current.departmentId(), at) : roots;
         Long targetDepartment = request.targetDepartmentId();
         if (targetDepartment == null && request.targetEmployeeId() != null) {
@@ -68,7 +78,7 @@ public class DataScopeApplicationServiceImpl implements DataScopeApplicationServ
         }
         boolean allowed = targetDepartment == null || departments.contains(targetDepartment);
         return new DataScopeContext(allowed,
-                "DEPT_AND_CHILD".equals(permission.dataScope())
+                "DEPT_AND_CHILD".equals(effectiveScope)
                         ? "DEPARTMENT_AND_DESCENDANTS" : "DEPARTMENT",
                 roots, departments, permission.permissionVersion(), allowed ? null : "OUT_OF_SCOPE");
     }
@@ -87,6 +97,17 @@ public class DataScopeApplicationServiceImpl implements DataScopeApplicationServ
 
     private DataScopeContext denied(int version, String reason) {
         return new DataScopeContext(false, "NONE", Set.of(), Set.of(), version, reason);
+    }
+
+    private String effectiveScope(Long userId, String permissionCode) {
+        List<String> precedence = List.of("ALL_PLATFORM", "ALL_EMPLOYEE", "SALARY_RELATED",
+                "DEPT_AND_CHILD", "DEPT_ONLY", "SELF");
+        return roleMapper.selectEnabledByUserIdAndPermissionCode(userId, permissionCode).stream()
+                .map(SysRole::getDataScope)
+                .min(Comparator.comparingInt(scope -> {
+                    int index = precedence.indexOf(scope);
+                    return index < 0 ? Integer.MAX_VALUE : index;
+                })).orElse("NONE");
     }
 
     private void validate(DataScopeResolveRequest request) {
