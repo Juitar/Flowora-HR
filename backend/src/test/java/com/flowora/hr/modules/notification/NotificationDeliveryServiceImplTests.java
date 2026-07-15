@@ -74,6 +74,22 @@ class NotificationDeliveryServiceImplTests {
     }
 
     @Test
+    void doesNotSendAnEmailForADeletedMessage() {
+        NotificationSendLog log = pendingLog(3L, 0);
+        NotificationMessage deleted = new NotificationMessage();
+        deleted.setIsDeleted(1);
+        when(lock.tryLock()).thenReturn(true);
+        when(logs.selectList(any())).thenReturn(List.of(log));
+        when(messages.selectById(3L)).thenReturn(deleted);
+
+        service.retryPendingEmails();
+
+        assertEquals("DEAD", log.getSendStatus());
+        verifyNoInteractions(recipients, mailSenders);
+        verify(logs).updateById(log);
+    }
+
+    @Test
     void doesNotQueryOrSendWhenAnotherNodeOwnsTheRetryLock() {
         when(lock.tryLock()).thenReturn(false);
 

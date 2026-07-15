@@ -5,6 +5,8 @@ import com.flowora.hr.common.exception.BusinessException;
 import com.flowora.hr.common.exception.ErrorCodes;
 import com.flowora.hr.common.security.PermissionGuard;
 import com.flowora.hr.modules.system.controller.SystemManagementController;
+import com.flowora.hr.modules.system.controller.SystemApiModels;
+import com.flowora.hr.modules.system.entity.SysLoginLog;
 import com.flowora.hr.modules.system.mapper.*;
 import com.flowora.hr.modules.system.service.DictionaryQueryService;
 import com.flowora.hr.modules.system.service.SystemConfigService;
@@ -19,6 +21,7 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -49,5 +52,16 @@ class SystemManagementControllerMvcTests {
                 .andExpect(jsonPath("$.code").value(ErrorCodes.FORBIDDEN));
 
         verifyNoInteractions(configs);
+    }
+
+    @Test
+    void exposesEmployeeNumberForLoginLogs() {
+        SysLoginLog loginLog = new SysLoginLog();
+        loginLog.setId(9L);
+        loginLog.setEmployeeNo("E20260001");
+
+        SystemApiModels.LoginLogView result = SystemApiModels.login(loginLog);
+
+        assertEquals("E20260001", result.employeeNo());
     }
 }

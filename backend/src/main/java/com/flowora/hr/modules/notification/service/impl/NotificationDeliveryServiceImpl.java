@@ -38,6 +38,7 @@ public class NotificationDeliveryServiceImpl implements NotificationDeliveryServ
             List<NotificationSendLog> pending = logs.selectList(new LambdaQueryWrapper<NotificationSendLog>()
                     .eq(NotificationSendLog::getChannel, "EMAIL")
                     .in(NotificationSendLog::getSendStatus, List.of("PENDING", "FAILED"))
+                    .eq(NotificationSendLog::getIsDeleted, 0)
                     .le(NotificationSendLog::getNextRetryTime, LocalDateTime.now())
                     .last("LIMIT 100"));
             pending.forEach(this::deliver);
@@ -49,6 +50,12 @@ public class NotificationDeliveryServiceImpl implements NotificationDeliveryServ
     private void deliver(NotificationSendLog log) {
         try {
             NotificationMessage message = messages.selectById(log.getMessageId());
+            if (message == null || Integer.valueOf(1).equals(message.getIsDeleted())) {
+                log.setSendStatus("DEAD");
+                log.setErrorMessage("关联站内信已删除或不存在");
+                logs.updateById(log);
+                return;
+            }
             String address = recipients.emailOf(log.getReceiverUserId()).orElseThrow(() -> new IllegalStateException("接收人没有可用邮箱"));
             SimpleMailMessage mail = new SimpleMailMessage();
             mail.setTo(address); mail.setSubject(message.getTitle()); mail.setText(message.getContent());
