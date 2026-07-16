@@ -35,6 +35,8 @@ export default function DashboardPage() {
   const notifications = useNotifications(true)
   const canCheckin = permissions.includes('att:record:checkin')
   const canReadTodos = permissions.includes('ai:assistant:todo:view')
+  const allowedPaths = useMemo(() => flattenPaths(menus), [menus])
+  const canOpenAttendanceRecords = allowedPaths.some((path) => path === '/attendance/records' || path.startsWith('/attendance/records/'))
   const todayCheckins = useMemo(() => todayCheckinTypes(dashboard), [dashboard])
   const completedTypes = useMemo(() => new Set([...todayCheckins, ...(lastCheckin?.result.checkRequired ? [lastCheckin.type] : [])]), [lastCheckin, todayCheckins])
   const nextCheckinType = completedTypes.has('OFF_DUTY') ? null : completedTypes.has('ON_DUTY') ? 'OFF_DUTY' : 'ON_DUTY'
@@ -79,7 +81,7 @@ export default function DashboardPage() {
         <div className="dashboard-hero-copy"><span className="dashboard-kicker"><BulbOutlined /> FLOWORA TODAY</span><Typography.Title level={1}>你好，{user?.realName ?? user?.employeeNo ?? '同事'}</Typography.Title><Typography.Paragraph>从今天的出勤、待办和已授权工作入口开始。</Typography.Paragraph><div className="dashboard-hero-metrics"><span><CalendarOutlined /> {dayjs().format('M 月 D 日 dddd')}</span><span><BellOutlined /> {notifications.unreadCount} 条未读消息</span></div><Space wrap><Button type="primary" className="dashboard-hero-action" onClick={() => window.dispatchEvent(new CustomEvent('trigger-flora', { detail: '帮我梳理今天的计划' }))}>与 AI 规划今天 <ArrowRightOutlined /></Button><Button icon={<BellOutlined />} onClick={() => window.dispatchEvent(new Event('open-notifications'))}>查看通知</Button></Space></div>
         <div className="dashboard-hero-art" aria-hidden="true"><HeroArtwork className="hero-artwork" /><LeafBlue className="hero-leaf leaf-blue" /><LeafPurple className="hero-leaf leaf-purple" /></div>
       </section>
-      <CheckinCard canCheckin={canCheckin} hasData={Boolean(asRecord(dashboard?.attendance))} nextType={nextCheckinType} completed={completedTypes} complete={checkinComplete} pending={checkinPending} result={lastCheckin?.result} onCheckin={checkin} onOpenAttendance={() => navigate('/attendance/records')} />
+      <CheckinCard canCheckin={canCheckin} hasData={Boolean(asRecord(dashboard?.attendance))} nextType={nextCheckinType} completed={completedTypes} complete={checkinComplete} pending={checkinPending} result={lastCheckin?.result} onCheckin={checkin} onOpenAttendance={() => navigate(canOpenAttendanceRecords ? '/attendance/records' : '/profile/attendance')} />
     </section>
     {error && <Alert showIcon type="error" message="个人摘要加载失败" description={error} action={<Button size="small" icon={<ReloadOutlined />} onClick={() => void reload()}>重试</Button>} />}
     <section className="today-workbench-grid">
@@ -95,7 +97,7 @@ export default function DashboardPage() {
 function CheckinCard({ canCheckin, hasData, nextType, completed, complete, pending, result, onCheckin, onOpenAttendance }: { canCheckin: boolean; hasData: boolean; nextType: 'ON_DUTY' | 'OFF_DUTY' | null; completed: Set<'ON_DUTY' | 'OFF_DUTY'>; complete: boolean; pending: boolean; result?: CheckinResult; onCheckin: () => Promise<void>; onOpenAttendance: () => void }) {
   const actionText = complete ? '今日无需打卡' : !nextType ? '今日打卡已完成' : nextType === 'ON_DUTY' ? '上班打卡' : '下班打卡'
   const summary = !hasData ? '暂未取得今日打卡记录，可按实际状态完成打卡' : result?.checkRequired === false ? result.reason || '当前无需打卡' : nextType === 'OFF_DUTY' ? '已完成上班打卡，等待下班打卡' : nextType ? '请完成今天的首次打卡' : '今日上下班已完成'
-  return <Card className="glass-card checkin-status-card" bordered={false}><div className="dashboard-card-heading"><span className="dashboard-card-icon checkin"><ClockCircleOutlined /></span><div><Typography.Text strong>今日考勤</Typography.Text><Typography.Text type="secondary">{summary}</Typography.Text></div></div><div className="checkin-timeline"><CheckinStep label="上班" done={completed.has('ON_DUTY')} active={nextType === 'ON_DUTY'} /><span /><CheckinStep label="下班" done={completed.has('OFF_DUTY')} active={nextType === 'OFF_DUTY'} /></div><div className="checkin-card-footer">{canCheckin ? <Button type="primary" loading={pending} disabled={!nextType || complete} onClick={() => void onCheckin()}>{actionText}</Button> : <Typography.Text type="secondary">暂无本人打卡权限</Typography.Text>}<Button type="link" onClick={onOpenAttendance}>考勤明细</Button></div></Card>
+  return <Card className="glass-card checkin-status-card" bordered={false}><div className="dashboard-card-heading"><span className="dashboard-card-icon checkin"><ClockCircleOutlined /></span><div><Typography.Text strong>今日考勤</Typography.Text><Typography.Text type="secondary">{summary}</Typography.Text></div></div><div className="checkin-timeline"><CheckinStep label="上班" done={completed.has('ON_DUTY')} active={nextType === 'ON_DUTY'} /><span /><CheckinStep label="下班" done={completed.has('OFF_DUTY')} active={nextType === 'OFF_DUTY'} /></div><div className="checkin-card-footer">{canCheckin ? <Button type="primary" loading={pending} disabled={!nextType || complete} onClick={() => void onCheckin()}>{actionText}</Button> : <Typography.Text type="secondary">暂无本人打卡权限</Typography.Text>}<Button type="link" onClick={onOpenAttendance}>我的考勤</Button></div></Card>
 }
 
 function CheckinStep({ label, done, active }: { label: string; done: boolean; active: boolean }) { return <div className={done ? 'is-done' : active ? 'is-active' : ''}>{done ? <CheckCircleFilled /> : <i />}{label}</div> }
@@ -116,6 +118,7 @@ function asRecord(value: unknown): Record<string, unknown> | undefined { return 
 function arrayValue(value: Record<string, unknown>, key: string): unknown[] { return Array.isArray(value[key]) ? value[key] : [] }
 function stringValue(value: Record<string, unknown> | undefined, key: string): string | undefined { const item = value?.[key]; return typeof item === 'string' || typeof item === 'number' ? String(item) : undefined }
 function flattenMenus(menus: PermissionMenu[]): PermissionMenu[] { return menus.flatMap((menu) => [...(menu.path ? [menu] : []), ...flattenMenus(menu.children)]) }
+function flattenPaths(menus: PermissionMenu[]): string[] { return flattenMenus(menus).flatMap((menu) => menu.path ? [menu.path] : []) }
 function todayCheckinTypes(dashboard: Record<string, unknown> | null): Array<'ON_DUTY' | 'OFF_DUTY'> { const attendance = asRecord(dashboard?.attendance); const records = arrayValue(attendance ?? {}, 'records'); const today = dayjs().format('YYYY-MM-DD'); return records.flatMap((record) => { const value = asRecord(record); const checkType = stringValue(value, 'checkType'); return stringValue(value, 'workDate') === today && (checkType === 'ON_DUTY' || checkType === 'OFF_DUTY') ? [checkType] : [] }) }
 function formatTime(value?: string): string { return value ? dayjs(value).format('MM-DD HH:mm') : '等待处理' }
 const deviceStorageKey = 'flowora-attendance-device-id'
