@@ -7,8 +7,9 @@ describe('attendance permission contract', () => {
     expect(hasAnyAttendancePermission(['att:record:view'], [])).toBe(false)
   })
 
-  it('allows any matching read permission but not unrelated permissions', () => {
-    expect(hasAnyAttendancePermission(['att:record:view'], attendancePermissions.calendarView)).toBe(true)
+  it('keeps configuration pages behind manage permission', () => {
+    expect(hasAnyAttendancePermission(['att:record:view'], attendancePermissions.calendarView)).toBe(false)
+    expect(hasAnyAttendancePermission(['att:group:manage'], attendancePermissions.calendarView)).toBe(true)
     expect(hasAnyAttendancePermission(['att:summary:review'], attendancePermissions.monthlyView)).toBe(true)
     expect(hasAnyAttendancePermission(['report:attendance:view'], attendancePermissions.recordView)).toBe(false)
   })

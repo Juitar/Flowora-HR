@@ -34,4 +34,15 @@ class WorkCalendarQueryServiceTests {
         assertEquals("HOLIDAY", new WorkCalendarQueryServiceImpl(mapper)
                 .resolveDayType(LocalDate.of(2026, 7, 14)));
     }
+
+    @Test
+    void adjustedWorkdayIsTreatedAsWorkday() {
+        WorkCalendarMapper mapper = mock(WorkCalendarMapper.class);
+        WorkCalendar calendar = new WorkCalendar();
+        calendar.setDayType("ADJUSTED_WORKDAY");
+        when(mapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(calendar);
+
+        assertEquals(true, new WorkCalendarQueryServiceImpl(mapper)
+                .isWorkday(LocalDate.of(2026, 7, 12)));
+    }
 }

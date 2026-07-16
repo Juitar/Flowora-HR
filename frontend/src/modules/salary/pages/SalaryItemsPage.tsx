@@ -66,7 +66,7 @@ export default function SalaryItemsPage() {
   }
   return <SalaryShell title="薪资项配置" description="维护当前账套下的应发、扣减、个税与实发项，公式白名单由后端校验。" extra={<Space><Button icon={<ArrowLeftOutlined />}><Link to={canReturnToAccounts ? '/salary/accounts' : '/salary'}>{canReturnToAccounts ? '返回账套' : '返回总览'}</Link></Button><Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>新建薪资项</Button></Space>}>
     <section className="salary-workspace-card">
-      <Alert className="salary-inline-notice" showIcon type="info" message={`当前账套 ID：${accountId}`} description="TAX 和 NET 由后端系统生成，不允许配置公式、固定金额或人工调整。" />
+      <Alert className="salary-inline-notice" showIcon type="info" message={`当前账套 ID：${accountId}`} description="TAX 和 NET 由后端系统生成。薪资项停用后不参与后续计算，历史批次仍保留原薪资项，因此不提供删除操作。" />
       <div className="salary-toolbar"><Space wrap><Input allowClear prefix={<SearchOutlined />} value={keyword} placeholder="搜索编码或名称" onChange={(event) => setKeyword(event.target.value)} onPressEnter={() => { setPage(1); setSubmittedKeyword(keyword.trim()) }} /><Select allowClear placeholder="状态" value={status} onChange={(value) => { setStatus(value); setPage(1) }} options={[{ value: 'ENABLED', label: '启用' }, { value: 'DISABLED', label: '停用' }]} /><Button onClick={() => { setPage(1); setSubmittedKeyword(keyword.trim()) }}>查询</Button></Space><Button icon={<ReloadOutlined />} onClick={query.retry} /></div>
       <SalaryState status={query.state.status} message={query.state.message} onRetry={query.retry}><Table<SalaryItem> rowKey={(row) => String(row.id)} dataSource={query.state.data?.records ?? []} columns={[
         { title: '顺序', dataIndex: 'sortOrder', width: 76 },

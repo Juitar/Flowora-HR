@@ -7,6 +7,7 @@ public interface WorkCalendarQueryService {
     String resolveDayType(LocalDate date);
 
     default boolean isWorkday(LocalDate date) {
-        return "WORKDAY".equals(resolveDayType(date));
+        String dayType = resolveDayType(date);
+        return "WORKDAY".equals(dayType) || "ADJUSTED_WORKDAY".equals(dayType);
     }
 }

@@ -7,7 +7,7 @@ export interface SalaryAccount {
   accountName: string
   description?: string | null
   scopeType: string
-  scopeValues: string
+  scopeValues: string[]
   effectiveDate: string
   status: string
   createTime: string

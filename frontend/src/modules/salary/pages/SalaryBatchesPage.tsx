@@ -10,6 +10,7 @@ import { useSalaryQuery } from '../hooks/useSalaryQuery'
 import type { SalaryBatch } from '../types/salary'
 import { useAuthStore } from '../../auth/store'
 import { hasAnySalaryPermission, salaryPermissions } from '../permissions'
+import { SensitiveAmount } from '../components/AmountPrivacy'
 
 export const batchStatusMeta: Record<string, { label: string; color: string }> = {
   DRAFT: { label: '草稿', color: 'default' }, CALCULATING: { label: '计算中', color: 'processing' }, RETRYING: { label: '自动重试', color: 'processing' },
@@ -33,8 +34,8 @@ export default function SalaryBatchesPage() {
       { title: '薪资月份', dataIndex: 'salaryMonth' },
       { title: '员工范围', dataIndex: 'employeeScope', ellipsis: true },
       { title: '状态', dataIndex: 'status', render: (value) => <Tag color={batchStatusMeta[value]?.color}>{batchStatusMeta[value]?.label ?? value}</Tag> },
-      { title: '应发合计', dataIndex: 'totalGrossSalary', align: 'right', render: money },
-      { title: '实发合计', dataIndex: 'totalNetSalary', align: 'right', render: money },
+      { title: '应发合计', dataIndex: 'totalGrossSalary', align: 'right', render: (value) => <SensitiveAmount value={value} formatter={money} /> },
+      { title: '实发合计', dataIndex: 'totalNetSalary', align: 'right', render: (value) => <SensitiveAmount value={value} formatter={money} /> },
       { title: '重试', dataIndex: 'retryCount', render: (value) => `${value ?? 0} 次` },
       { title: '操作', fixed: 'right', render: (_, row) => <Button type="link"><Link to={`/salary/batches/${row.id}`}>查看详情</Link></Button> },
     ]} pagination={{ current: page, pageSize: 20, total: query.state.data?.total ?? 0, showSizeChanger: false, onChange: setPage }} scroll={{ x: 1150 }} /></SalaryState></section>

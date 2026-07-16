@@ -9,6 +9,19 @@ export interface PageResult<T> {
   records: T[]
 }
 
+export interface AttendanceOverview {
+  summaryMonth: string
+  monthlyEmployeeCount: number
+  actualWorkDays: number
+  lateCount: number
+  earlyLeaveCount: number
+  absenceDays: number
+  leaveDays: number
+  overtimeHours: number
+  statusDistribution: Array<{ status: string; value: number }>
+  anomalyTrend: Array<{ date: string; value: number }>
+}
+
 export interface AttendanceGroupScope {
   scopeType: string
   scopeId: Identifier
@@ -144,6 +157,7 @@ export interface GroupFormValues {
   lateThresholdMinutes: number
   earlyLeaveThresholdMinutes: number
   needGps: boolean
+  points: AttendancePoint[]
   status: string
 }
 

@@ -33,6 +33,7 @@ import org.springframework.stereotype.Service;
 
 import java.time.YearMonth;
 import java.util.List;
+import static com.flowora.hr.modules.salary.support.SalaryAccountScopeCodec.decode;
 
 @Service
 public class SalaryQueryServiceImpl implements SalaryQueryService {
@@ -90,7 +91,7 @@ public class SalaryQueryServiceImpl implements SalaryQueryService {
         Page<SalaryAccount> result = accountMapper.selectPage(Page.of(page, size), query);
         return new PageResult<>(result.getTotal(), page, size, result.getRecords().stream().map(item ->
                 new SalaryAccountView(item.getId(), item.getAccountName(), item.getDescription(), item.getScopeType(),
-                        item.getScopeValues(), item.getEffectiveDate(), item.getStatus(), item.getCreateTime(),
+                        decode(item.getScopeValues()), item.getEffectiveDate(), item.getStatus(), item.getCreateTime(),
                         item.getUpdateTime())).toList());
     }
 
