@@ -1,7 +1,7 @@
-import { BellOutlined, MenuFoldOutlined, MenuUnfoldOutlined, MoonOutlined, SearchOutlined, SunOutlined } from '@ant-design/icons'
-import { Avatar, Badge, Button, ConfigProvider, Input, Layout, Menu, Tooltip, Typography, theme } from 'antd'
+import { BellOutlined, LogoutOutlined, MenuFoldOutlined, MenuUnfoldOutlined, MoonOutlined, SearchOutlined, SunOutlined } from '@ant-design/icons'
+import { Avatar, Badge, Button, ConfigProvider, Empty, Input, Layout, Menu, Tooltip, Typography, theme } from 'antd'
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { navigationGroups, pages } from '../app/pageRegistry'
 import { useThemeStore } from '../shared/utils/themeStore'
 import { FloraAgent } from '../shared/components/FloraAgent'
@@ -12,6 +12,7 @@ import SidebarDecor3 from '../assets/illustrations/sidebars/sidebar-bottom-r1-c3
 import sidebarDecor1Light from '../assets/illustrations/sidebars/sidebar-bottom-r1-c1.svg?url'
 import sidebarDecor2Light from '../assets/illustrations/sidebars/sidebar-bottom-r1-c2.svg?url'
 import sidebarDecor3Light from '../assets/illustrations/sidebars/sidebar-bottom-r1-c3.svg?url'
+import { useAuthStore } from '../modules/auth/store'
 
 
 const { Header, Sider, Content } = Layout
@@ -89,6 +90,7 @@ function getPermissionBadgeText(pathname: string): string | null {
 export function AppLayout() {
   const [collapsed, setCollapsed] = useState(false)
   const { themeMode, toggleTheme } = useThemeStore()
+  const { menus, user, roles, logout } = useAuthStore()
   const [floraOpen, setFloraOpen] = useState(false)
   const [floraState, setFloraState] = useState<FloraState>('idle')
   const [messages, setMessages] = useState<{ sender: 'bot' | 'user'; text: string }[]>([
@@ -98,6 +100,16 @@ export function AppLayout() {
 
   const navigate = useNavigate()
   const location = useLocation()
+  const allowedPaths = useMemo(() => menus.flatMap(function flatten(menu): string[] {
+    return [...(menu.path ? [menu.path] : []), ...menu.children.flatMap(flatten)]
+  }), [menus])
+  const permittedNavigationGroups = useMemo(() => navigationGroups
+    .map((group) => ({
+      ...group,
+      items: group.items.filter((item) => allowedPaths.some((path) =>
+        item.key === path || path.startsWith(`${item.key}/`))),
+    }))
+    .filter((group) => group.items.length > 0), [allowedPaths])
 
   useEffect(() => {
     const handleTriggerFlora = (e: Event) => {
@@ -121,13 +133,13 @@ export function AppLayout() {
       window.removeEventListener('trigger-flora', handleTriggerFlora)
     }
   }, [])
-  const selectedKey = navigationGroups
+  const selectedKey = permittedNavigationGroups
     .flatMap((group) => group.items)
     .map((item) => item.key)
     .sort((a, b) => b.length - a.length)
     .find((item) => location.pathname.startsWith(item))
 
-  const activeGroupIndex = navigationGroups.findIndex(group => 
+  const activeGroupIndex = permittedNavigationGroups.findIndex(group =>
     group.items.some(item => item.key === selectedKey)
   )
 
@@ -164,7 +176,10 @@ export function AppLayout() {
               {!collapsed && <span className="brand-name">Flowora HR</span>}
             </div>
             <div className="nav-caption">以人为本 · 让成长更有温度</div>
-            {navigationGroups.map((group) => (
+            {permittedNavigationGroups.length === 0 && !collapsed && (
+              <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无菜单权限" />
+            )}
+            {permittedNavigationGroups.map((group) => (
               <div className="nav-group" key={group.label}>
                 <span>{!collapsed && group.label}</span>
                 <Menu
@@ -216,8 +231,20 @@ export function AppLayout() {
                     <Button type="text" shape="circle" icon={<BellOutlined />} />
                   </Badge>
                 </Tooltip>
-                <Avatar className="user-avatar">林</Avatar>
-                <div className="user-meta"><strong>林夏</strong><span>产品设计师</span></div>
+                <Avatar className="user-avatar">{user?.realName?.slice(0, 1) ?? '用'}</Avatar>
+                <div className="user-meta"><strong>{user?.realName ?? user?.employeeNo}</strong><span>{roles.join(' / ')}</span></div>
+                <Tooltip title="退出登录">
+                  <Button
+                    type="text"
+                    shape="circle"
+                    icon={<LogoutOutlined />}
+                    aria-label="退出登录"
+                    onClick={async () => {
+                      await logout()
+                      navigate('/login', { replace: true })
+                    }}
+                  />
+                </Tooltip>
               </div>
             </Header>
             <Content className="page-content">
