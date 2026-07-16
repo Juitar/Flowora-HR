@@ -136,6 +136,12 @@ export function AppLayout() {
       window.removeEventListener('trigger-flora', handleTriggerFlora)
     }
   }, [])
+
+  useEffect(() => {
+    const openNotifications = () => setNotificationOpen(true)
+    window.addEventListener('open-notifications', openNotifications)
+    return () => window.removeEventListener('open-notifications', openNotifications)
+  }, [])
   const selectedKey = permittedNavigationGroups
     .flatMap((group) => group.items)
     .map((item) => item.key)

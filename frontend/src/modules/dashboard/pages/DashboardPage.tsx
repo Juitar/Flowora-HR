@@ -1,129 +1,69 @@
-import {
-  ArrowRightOutlined,
-  BulbOutlined,
-  CalendarOutlined,
-  CheckCircleOutlined,
-  HeartFilled,
-  RightOutlined,
-} from '@ant-design/icons'
-import { Avatar, Button, Card, Typography } from 'antd'
+import { ArrowRightOutlined, BellOutlined, BulbOutlined, ReloadOutlined } from '@ant-design/icons'
+import { Alert, Button, Card, Empty, Skeleton, Space, Tag, Typography } from 'antd'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import HeroArtwork from '../../../assets/illustrations/heroes/hero_main.svg?react'
 import LeafBlue from '../../../assets/illustrations/elements/leaf-variants/leaf-blue.svg?react'
 import LeafPurple from '../../../assets/illustrations/elements/leaf-variants/leaf-purple.svg?react'
-
-const upcomingItems = [
-  { time: '10:00', title: '待办与日程', detail: '日程服务接入后展示', tone: 'sky' },
-  { time: '14:00', title: '团队协作', detail: '待同步团队日程', tone: 'mint' },
-  { time: '09:30', title: '成长提醒', detail: '等待个人成长数据', tone: 'peach' },
-]
-
-const recommendations = [
-  { title: '高效沟通工作坊', detail: '推荐内容等待同步', tone: 'yellow' },
-  { title: '产品思维入门', detail: '推荐内容等待同步', tone: 'violet' },
-  { title: '时间管理摘要', detail: '推荐内容等待同步', tone: 'mint' },
-]
+import { useAuthStore } from '../../auth/store'
+import { useNotifications } from '../../notification/hooks/useNotifications'
+import { profileApi } from '../../profile/api'
 
 export default function DashboardPage() {
-  const handleAskFlora = () => {
-    window.dispatchEvent(new CustomEvent('trigger-flora', { detail: '帮我梳理今天的计划' }))
-  }
+  const navigate = useNavigate()
+  const user = useAuthStore((state) => state.user)
+  const menus = useAuthStore((state) => state.menus)
+  const [dashboard, setDashboard] = useState<Record<string, unknown> | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const notifications = useNotifications(true)
+  const canOpenProfile = useMemo(() => flattenPaths(menus).some((path) => path === '/profile' || path.startsWith('/profile/')), [menus])
 
-  return (
-    <main className="dashboard-page" aria-label="今日人事工作台">
-      <section className="dashboard-hero glass-card">
-        <div className="dashboard-hero-copy">
-          <span className="dashboard-kicker"><BulbOutlined /> FLOWORA TODAY</span>
-          <Typography.Title level={1}>早安，林夏 <span className="hero-status" aria-label="今日状态良好" /></Typography.Title>
-          <Typography.Paragraph>今天的节奏，刚刚好。</Typography.Paragraph>
-          <p className="dashboard-ai-copy">AI 洞察：你的个人工作摘要将在服务接入后展示。</p>
-          <Button type="primary" className="dashboard-hero-action" onClick={handleAskFlora}>
-            与 AI 聊聊今天的计划 <ArrowRightOutlined />
-          </Button>
-        </div>
-        <div className="dashboard-hero-art" aria-hidden="true">
-          <i className="hero-glass-orb orb-mint" />
-          <i className="hero-glass-orb orb-violet" />
-          <i className="hero-glass-orb orb-sky" />
-          <HeroArtwork className="hero-artwork" />
-          <LeafBlue className="hero-leaf leaf-blue" />
-          <LeafPurple className="hero-leaf leaf-purple" />
-        </div>
-      </section>
+  const reload = useCallback(async () => {
+    setLoading(true)
+    setError(null)
+    try { setDashboard(await profileApi.dashboard()) } catch (error) { setError(error instanceof Error ? error.message : '个人摘要加载失败') } finally { setLoading(false) }
+  }, [])
 
-      <section className="dashboard-grid" aria-label="今日摘要">
-        <Card className="glass-card dashboard-card mood-card" bordered={false}>
-          <DashboardCardLabel title="团队心情" subtitle="整体氛围" />
-          <div className="mood-state">
-            <div className="mood-aura"><span>●‿●</span></div>
-            <div>
-              <strong>等待同步</strong>
-              <span>团队心情服务未接入</span>
-            </div>
-          </div>
-          <div className="avatar-line" aria-label="团队成员占位">
-            {['林', '周', '陈', '苏'].map((initial, index) => <Avatar size={25} key={initial} className={`team-avatar team-avatar-${index}`}>{initial}</Avatar>)}
-            <span>+12</span>
-          </div>
-        </Card>
+  useEffect(() => { void reload() }, [reload])
 
-        <Card className="glass-card dashboard-card agenda-card" bordered={false}>
-          <DashboardCardLabel title="即将到来" subtitle="TODAY'S RHYTHM" />
-          <div className="agenda-list">
-            {upcomingItems.map((item) => (
-              <div className="agenda-item" key={item.title}>
-                <span className={`agenda-icon ${item.tone}`}><CalendarOutlined /></span>
-                <div><strong>{item.time} · {item.title}</strong><small>{item.detail}</small></div>
-              </div>
-            ))}
-          </div>
-          <button className="text-link" type="button">查看完整日历 <RightOutlined /></button>
-        </Card>
-
-        <Card className="glass-card dashboard-card spotlight-card" bordered={false}>
-          <DashboardCardLabel title="本周之星" subtitle="PEOPLE SPOTLIGHT" />
-          <div className="spotlight-person"><Avatar size={62}>周</Avatar><strong>等待同步</strong><span>员工信息接入后展示</span></div>
-          <p>每一份认真与善意，都值得被温柔地看见。</p>
-          <HeartFilled className="spotlight-heart" />
-        </Card>
-
-        <Card className="glass-card dashboard-card growth-card" bordered={false}>
-          <DashboardCardLabel title="成长趋势" subtitle="学习时长（小时）" />
-          <div className="growth-summary"><strong>—</strong><span>等待个人成长数据</span></div>
-          <div className="growth-chart" aria-label="成长趋势占位图">
-            <i /><i /><i /><i /><i />
-            <svg viewBox="0 0 260 86" preserveAspectRatio="none" aria-hidden="true"><path d="M0 73 C24 68 35 39 56 43 S88 75 110 53 S139 23 162 42 S193 65 217 30 S244 25 260 10" /></svg>
-          </div>
-          <div className="growth-axis"><span>本周</span><span>下周</span><span>待同步</span></div>
-        </Card>
-
-        <Card className="glass-card dashboard-card recommendation-card" bordered={false}>
-          <DashboardCardLabel title="为你推荐" subtitle="GROW AT YOUR OWN PACE" />
-          <div className="recommendation-list">
-            {recommendations.map((item) => (
-              <button type="button" key={item.title}>
-                <span className={`recommendation-icon ${item.tone}`}><CheckCircleOutlined /></span>
-                <span><strong>{item.title}</strong><small>{item.detail}</small></span><RightOutlined />
-              </button>
-            ))}
-          </div>
-        </Card>
-
-        <Card className="glass-card dashboard-card quote-card" bordered={false}>
-          <DashboardCardLabel title="每日灵感" subtitle="A QUIET MOMENT" />
-          <blockquote>“把每个微小的进步，连缀成更大的可能。”</blockquote>
-          <span className="quote-author">— Flowora</span>
-          <div className="quote-vessels" aria-hidden="true"><i /><i /></div>
-        </Card>
-      </section>
-
-      <section className="company-ribbon glass-card" aria-label="公司动态">
-        <div><span className="ribbon-label">公司动态</span><i /> <span>公告内容将在通知服务接入后展示</span></div>
-        <button type="button">查看详情 <ArrowRightOutlined /></button>
-      </section>
-    </main>
-  )
+  return <main className="dashboard-page" aria-label="今日人事工作台">
+    <section className="dashboard-hero glass-card">
+      <div className="dashboard-hero-copy">
+        <span className="dashboard-kicker"><BulbOutlined /> FLOWORA TODAY</span>
+        <Typography.Title level={1}>你好，{user?.realName ?? user?.employeeNo ?? '同事'}</Typography.Title>
+        <Typography.Paragraph>从你的个人摘要、通知和已授权入口开始今天的工作。</Typography.Paragraph>
+        <Space wrap>
+          <Button type="primary" className="dashboard-hero-action" onClick={() => window.dispatchEvent(new CustomEvent('trigger-flora', { detail: '帮我梳理今天的计划' }))}>与 AI 聊聊今天的计划 <ArrowRightOutlined /></Button>
+          <Button icon={<BellOutlined />} onClick={() => window.dispatchEvent(new Event('open-notifications'))}>查看通知</Button>
+        </Space>
+      </div>
+      <div className="dashboard-hero-art" aria-hidden="true"><HeroArtwork className="hero-artwork" /><LeafBlue className="hero-leaf leaf-blue" /><LeafPurple className="hero-leaf leaf-purple" /></div>
+    </section>
+    {error && <Alert showIcon type="error" message="个人摘要加载失败" description={error} action={<Button size="small" icon={<ReloadOutlined />} onClick={() => void reload()}>重试</Button>} />}
+    <section className="dashboard-grid dashboard-real-grid" aria-label="真实数据摘要">
+      <DashboardDataCard title="个人档案" loading={loading} data={asRecord(dashboard?.profile)} fallback="暂无可展示的档案摘要" action={canOpenProfile ? <Button type="link" onClick={() => navigate('/profile?tab=info')}>查看资料</Button> : undefined}>
+        {(value) => { const profile = asRecord(value); return <Space direction="vertical" size={4}><Typography.Text strong>{stringValue(asRecord(profile?.personalInfo), 'name') ?? user?.realName ?? '--'}</Typography.Text><Typography.Text type="secondary">工号：{stringValue(profile, 'employeeNo') ?? '--'}</Typography.Text><Typography.Text type="secondary">入职日期：{stringValue(profile, 'hireDate') ?? '--'}</Typography.Text></Space> }}
+      </DashboardDataCard>
+      <DashboardDataCard title="本月考勤" loading={loading} data={asRecord(dashboard?.attendance)} fallback="考勤摘要暂不可用" action={canOpenProfile ? <Button type="link" onClick={() => navigate('/profile?tab=attendance')}>查看考勤</Button> : undefined}>
+        {(value) => { const attendance = asRecord(value); return <Space direction="vertical" size={4}><Typography.Text strong>{stringValue(attendance, 'month') ?? '--'}</Typography.Text><Typography.Text type="secondary">本月记录：{attendance ? arrayValue(attendance, 'records').length : 0} 条</Typography.Text><Typography.Text type="secondary">假期余额：{attendance ? arrayValue(attendance, 'leaveBalances').length : 0} 类</Typography.Text></Space> }}
+      </DashboardDataCard>
+      <DashboardDataCard title="我的工资条" loading={loading} data={dashboard?.payslips} fallback="暂无可查看工资条" action={canOpenProfile ? <Button type="link" onClick={() => navigate('/profile?tab=payslips')}>查看工资条</Button> : undefined}>
+        {(payslips) => <Space direction="vertical" size={4}><Typography.Text strong>本年可查看：{Array.isArray(payslips) ? payslips.length : 0} 份</Typography.Text><Typography.Text type="secondary">明细与金额需在个人中心完成二次验证后查看。</Typography.Text></Space>}
+      </DashboardDataCard>
+      <Card className="glass-card dashboard-card" bordered={false} title="通知摘要" extra={<Button type="link" onClick={() => window.dispatchEvent(new Event('open-notifications'))}>查看全部</Button>}>
+        {notifications.loading ? <Skeleton active paragraph={{ rows: 3 }} /> : notifications.error ? <Alert type="error" showIcon message="通知加载失败" action={<Button size="small" onClick={() => void notifications.reload()}>重试</Button>} /> : notifications.messages.length ? <div className="dashboard-notification-list">{notifications.messages.slice(0, 3).map((item) => <div key={item.id}><Typography.Text strong={item.readStatus === 'UNREAD'}>{item.title}</Typography.Text>{item.readStatus === 'UNREAD' && <Tag color="processing">未读</Tag>}</div>)}</div> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无通知" />}
+      </Card>
+    </section>
+  </main>
 }
 
-function DashboardCardLabel({ title, subtitle }: { title: string; subtitle: string }) {
-  return <div className="dashboard-card-label"><h2>{title}</h2><span>{subtitle}</span></div>
+function DashboardDataCard({ title, loading, data, fallback, action, children }: { title: string; loading: boolean; data: unknown; fallback: string; action?: React.ReactNode; children: (data: Record<string, unknown> | unknown[]) => React.ReactNode }) {
+  const isPresent = Array.isArray(data) ? data.length > 0 : Boolean(data && typeof data === 'object')
+  return <Card className="glass-card dashboard-card" bordered={false} title={title} extra={action}>{loading ? <Skeleton active paragraph={{ rows: 3 }} /> : isPresent ? children(data as Record<string, unknown> | unknown[]) : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={fallback} />}</Card>
 }
+
+function asRecord(value: unknown): Record<string, unknown> | undefined { return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : undefined }
+function arrayValue(value: Record<string, unknown>, key: string): unknown[] { return Array.isArray(value[key]) ? value[key] : [] }
+function stringValue(value: Record<string, unknown> | undefined, key: string): string | undefined { const item = value?.[key]; return typeof item === 'string' || typeof item === 'number' ? String(item) : undefined }
+function flattenPaths(menus: ReturnType<typeof useAuthStore.getState>['menus']): string[] { return menus.flatMap((menu) => [...(menu.path ? [menu.path] : []), ...flattenPaths(menu.children)]) }

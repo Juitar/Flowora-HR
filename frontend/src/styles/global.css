@@ -6243,6 +6243,22 @@ body {
   width: 100%;
 }
 
+.dashboard-real-grid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.dashboard-notification-list {
+  display: grid;
+  gap: 14px;
+}
+
+.dashboard-notification-list > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
 @media (max-width: 760px) {
   .profile-hero {
     min-height: 0;
@@ -6252,6 +6268,10 @@ body {
   }
 
   .profile-content-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .dashboard-real-grid {
     grid-template-columns: minmax(0, 1fr);
   }
 }
