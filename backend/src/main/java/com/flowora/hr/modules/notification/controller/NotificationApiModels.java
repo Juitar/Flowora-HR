@@ -1,11 +1,17 @@
 package com.flowora.hr.modules.notification.controller;
 
+import com.fasterxml.jackson.databind.annotation.JsonSerialize;
+import com.fasterxml.jackson.databind.ser.std.ToStringSerializer;
 import com.flowora.hr.modules.notification.entity.*;
 import java.time.LocalDateTime;
 
 public final class NotificationApiModels {
     private NotificationApiModels() {}
-    public record MessageView(Long id, String businessType, Long businessId, String templateCode, String title, String content, String linkUrl, String priority, String readStatus, LocalDateTime readTime) {}
+    public record MessageView(@JsonSerialize(using = ToStringSerializer.class) Long id,
+                              String businessType,
+                              @JsonSerialize(using = ToStringSerializer.class) Long businessId,
+                              String templateCode, String title, String content, String linkUrl,
+                              String priority, String readStatus, LocalDateTime readTime) {}
     public record TemplateView(Long id, String templateCode, String templateName, String channel, String titleTemplate, String contentTemplate, String variablesSchema, Boolean enabled) {}
     public record TemplateRequest(String templateCode, String templateName, String channel, String titleTemplate, String contentTemplate, String variablesSchema, Boolean enabled) {}
     public record SendLogView(Long id, Long messageId, Long receiverUserId, String channel, String targetAddress, String sendStatus, Integer retryCount, LocalDateTime nextRetryTime, String errorMessage, LocalDateTime sentTime) {}

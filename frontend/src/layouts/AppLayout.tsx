@@ -14,7 +14,7 @@ import sidebarDecor2Light from '../assets/illustrations/sidebars/sidebar-bottom-
 import sidebarDecor3Light from '../assets/illustrations/sidebars/sidebar-bottom-r1-c3.svg?url'
 import { useAuthStore } from '../modules/auth/store'
 import { NotificationDrawer } from '../modules/notification/components/NotificationDrawer'
-import { useNotificationUnreadCount } from '../modules/notification/hooks/useNotifications'
+import { useNotifications } from '../modules/notification/hooks/useNotifications'
 import { AssistantPanel } from '../modules/ai/components/AssistantPanel'
 import { AppErrorBoundary } from '../shared/components/AppErrorBoundary'
 import { FloworaEmptyState, renderFloworaEmpty } from '../shared/components/FloworaEmptyState'
@@ -98,7 +98,7 @@ export function AppLayout() {
   const { menus, user, roles, permissions, logout } = useAuthStore()
   const [floraOpen, setFloraOpen] = useState(false)
   const [notificationOpen, setNotificationOpen] = useState(false)
-  const notifications = useNotificationUnreadCount(true)
+  const notifications = useNotifications(true)
   const [floraState, setFloraState] = useState<FloraState>('idle')
 
   const navigate = useNavigate()
@@ -246,7 +246,7 @@ export function AppLayout() {
           </Layout>
         </Layout>
 
-        <NotificationDrawer open={notificationOpen} onClose={() => setNotificationOpen(false)} onUnreadCountChange={notifications.setUnreadCount} />
+        <NotificationDrawer open={notificationOpen} onClose={() => setNotificationOpen(false)} notifications={notifications} />
 
         {/* 全局固定 AI 助手 (Flora) */}
         {!floraOpen && <div

@@ -1,6 +1,6 @@
 import { ExclamationCircleOutlined, ReloadOutlined } from '@ant-design/icons'
 import { Alert, Button, Drawer, List, Modal, Space, Spin, Tag, Typography, message } from 'antd'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import type { NotificationMessage } from '../types'
 import { useNotifications } from '../hooks/useNotifications'
@@ -9,28 +9,24 @@ import { FloworaEmptyState } from '../../../shared/components/FloworaEmptyState'
 type NotificationDrawerProps = {
   open: boolean
   onClose: () => void
-  onUnreadCountChange: (count: number) => void
+  notifications: ReturnType<typeof useNotifications>
 }
 
-export function NotificationDrawer({ open, onClose, onUnreadCountChange }: NotificationDrawerProps) {
-  const notifications = useNotifications(true)
+export function NotificationDrawer({ open, onClose, notifications }: NotificationDrawerProps) {
   const navigate = useNavigate()
   const [selected, setSelected] = useState<NotificationMessage | null>(null)
   const [markingAll, setMarkingAll] = useState(false)
 
-  useEffect(() => {
-    onUnreadCountChange(notifications.unreadCount)
-  }, [notifications.unreadCount, onUnreadCountChange])
-
   const openMessage = async (item: NotificationMessage) => {
+    let markedRead = item.readStatus === 'READ'
     if (item.readStatus === 'UNREAD') {
       try {
-        await notifications.markRead(item)
+        markedRead = await notifications.markRead(item)
       } catch {
         message.warning('已读状态同步失败，不影响查看消息')
       }
     }
-    setSelected(item)
+    setSelected(markedRead ? { ...item, readStatus: 'READ' } : item)
   }
 
   const markAllRead = async () => {

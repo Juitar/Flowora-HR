@@ -3,6 +3,7 @@ package com.flowora.hr.common.result;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.flowora.hr.modules.attendance.vo.WorkCalendarView;
+import com.flowora.hr.modules.notification.controller.NotificationApiModels.MessageView;
 import com.flowora.hr.modules.report.vo.ReportExportTaskView;
 import com.flowora.hr.modules.salary.vo.SalaryBatchView;
 import org.junit.jupiter.api.Test;
@@ -24,10 +25,14 @@ class PersonCJsonContractTests {
                 0, null, null, null, null, null, null, null, 0));
         JsonNode report = mapper.valueToTree(new ReportExportTaskView(SNOWFLAKE_ID, "COST_ANALYSIS",
                 "PENDING", SNOWFLAKE_ID, null, null, null, null, null, null));
+        JsonNode notification = mapper.valueToTree(new MessageView(SNOWFLAKE_ID, "SYSTEM", SNOWFLAKE_ID,
+                null, "测试通知", "内容", null, "NORMAL", "UNREAD", null));
 
         assertEquals(Long.toString(SNOWFLAKE_ID), attendance.get("id").textValue());
         assertEquals(Long.toString(SNOWFLAKE_ID), salary.get("id").textValue());
         assertEquals(Long.toString(SNOWFLAKE_ID), report.get("id").textValue());
         assertEquals(Long.toString(SNOWFLAKE_ID), report.get("fileId").textValue());
+        assertEquals(Long.toString(SNOWFLAKE_ID), notification.get("id").textValue());
+        assertEquals(Long.toString(SNOWFLAKE_ID), notification.get("businessId").textValue());
     }
 }
