@@ -31,6 +31,14 @@ public final class SalaryAccountScopeCodec {
         }
     }
 
+    public static List<String> decodeOrEmpty(String value) {
+        try {
+            return decode(value);
+        } catch (BusinessException exception) {
+            return List.of();
+        }
+    }
+
     private static BusinessException invalid() {
         return new BusinessException(2_08_001, "薪资账套适用范围数据损坏");
     }

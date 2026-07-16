@@ -20,4 +20,10 @@ class SalaryAccountScopeCodecTests {
         assertThrows(BusinessException.class, () -> SalaryAccountScopeCodec.decode("[\"not-an-id\"]"));
         assertThrows(BusinessException.class, () -> SalaryAccountScopeCodec.decode("{}"));
     }
+
+    @Test
+    void malformedHistoricalScopeDoesNotBreakAccountList() {
+        assertEquals(List.of(), SalaryAccountScopeCodec.decodeOrEmpty("{}"));
+        assertEquals(List.of(), SalaryAccountScopeCodec.decodeOrEmpty(null));
+    }
 }
