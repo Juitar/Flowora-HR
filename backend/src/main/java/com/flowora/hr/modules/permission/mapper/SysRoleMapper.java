@@ -31,6 +31,22 @@ public interface SysRoleMapper extends BaseMapper<SysRole> {
             """)
     List<Long> selectUserIdsByEnabledRoleCode(@Param("roleCode") String roleCode);
 
+    @Select("""
+            SELECT DISTINCT ur.user_id
+            FROM sys_user_role ur
+            JOIN sys_role r ON r.id = ur.role_id
+            JOIN sys_role_permission rp ON rp.role_id = r.id AND rp.is_deleted = 0
+            JOIN sys_permission p ON p.id = rp.permission_id
+            WHERE p.permission_code = #{permissionCode}
+              AND p.status = 1
+              AND p.is_deleted = 0
+              AND r.status = 1
+              AND r.is_deleted = 0
+              AND ur.is_deleted = 0
+            ORDER BY ur.user_id
+            """)
+    List<Long> selectUserIdsByEnabledPermissionCode(@Param("permissionCode") String permissionCode);
+
     @Select("SELECT user_id FROM sys_user_role WHERE role_id=#{roleId} AND is_deleted=0 ORDER BY user_id")
     List<Long> selectUserIdsByRoleId(@Param("roleId") Long roleId);
 
