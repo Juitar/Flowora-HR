@@ -54,6 +54,16 @@ class ProcessAttachmentAccessServiceImplTests {
     }
 
     @Test
+    void historicalAssigneeWithoutInstanceViewCannotListOrDownloadAttachments() {
+        CurrentUser fileOnlyUser = new CurrentUser(30L, 300L, "E30", Set.of("file:download"));
+
+        assertThat(service.canAccess(fileOnlyUser, 1L, "view")).isFalse();
+        assertThat(service.canAccess(fileOnlyUser, 1L, "download")).isFalse();
+
+        verifyNoInteractions(instances, tasks, permissions, dataScopes);
+    }
+
+    @Test
     void hrReadRequiresAnAllowedDataScope() {
         when(instances.selectById(1L)).thenReturn(instance("RUNNING"));
         when(permissions.getPermissionContext(40L)).thenReturn(context(40L, 400L, "HR_SPECIALIST"));
@@ -104,7 +114,7 @@ class ProcessAttachmentAccessServiceImplTests {
     }
 
     private CurrentUser user(Long userId, Long employeeId) {
-        return new CurrentUser(userId, employeeId, "E" + userId, Set.of());
+        return new CurrentUser(userId, employeeId, "E" + userId, Set.of("process:instance:view"));
     }
 
     private PermissionContext context(Long userId, Long employeeId, String role) {

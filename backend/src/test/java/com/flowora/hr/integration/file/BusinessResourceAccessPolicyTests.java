@@ -21,7 +21,8 @@ class BusinessResourceAccessPolicyTests {
         ProcessBusinessResourceAccessPolicy policy = new ProcessBusinessResourceAccessPolicy(processes);
 
         assertThat(policy.businessTypes()).containsExactly("PROCESS_INSTANCE");
-        assertThat(policy.canAccess(user(Set.of()), "PROCESS_INSTANCE", 15L, "view")).isTrue();
+        assertThat(policy.canAccess(user(Set.of("process:instance:view")),
+                "PROCESS_INSTANCE", 15L, "view")).isTrue();
         assertThat(policy.canAccess(user(Set.of()), "REPORT_EXPORT", 15L, "view")).isFalse();
         verify(processes).canAccess(any(CurrentUser.class), eq(15L), eq("view"));
     }

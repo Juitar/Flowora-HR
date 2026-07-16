@@ -43,6 +43,7 @@ public class ProcessAttachmentAccessServiceImpl implements ProcessAttachmentAcce
         if (user == null || user.userId() == null || processInstanceId == null || action == null) return false;
         String normalizedAction = action.trim().toLowerCase();
         if (!READ_ACTIONS.contains(normalizedAction) && !OWNER_WRITE_ACTIONS.contains(normalizedAction)) return false;
+        if (!user.hasAuthority("process:instance:view")) return false;
 
         ProcessInstance instance = instances.selectById(processInstanceId);
         if (instance == null || Boolean.TRUE.equals(instance.getIsDeleted())) return false;
