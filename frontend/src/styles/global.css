@@ -6355,6 +6355,33 @@ body {
   grid-column: 1 / -1;
 }
 
+.profile-home-hero,
+.profile-subpage-header {
+  min-height: 170px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 30px 32px;
+}
+
+.profile-home-hero h1.ant-typography,
+.profile-subpage-header h2.ant-typography { margin: 6px 0; }
+.profile-entry-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.profile-entry-card { min-height: 126px; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 14px; border: 1px solid var(--border-light); border-radius: 14px; padding: 18px; background: var(--surface-light); color: var(--text-primary-light); cursor: pointer; text-align: left; transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease; }
+.profile-entry-card:hover, .profile-entry-card:focus-visible { transform: translateY(-2px); border-color: color-mix(in srgb, var(--accent-blue) 45%, var(--border-light)); box-shadow: var(--shadow-soft); outline: none; }
+.profile-entry-card > span:nth-child(2) { display: grid; gap: 5px; }
+.profile-entry-card small { color: var(--text-secondary-light); line-height: 1.55; }
+.profile-entry-icon { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 12px; background: color-mix(in srgb, var(--accent-blue) 12%, transparent); color: var(--accent-blue); font-size: 18px; }
+.profile-workspace-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr); gap: 18px; }
+.profile-workspace-wide { grid-column: 1 / -1; }
+.attendance-calendar-dot { min-height: 18px; display: grid; place-items: center; }
+.attendance-calendar-dot small { width: 6px; height: 6px; overflow: hidden; border-radius: 50%; background: var(--text-secondary-light); color: transparent; }
+.attendance-calendar-dot.is-normal small { background: var(--accent-mint); }
+.attendance-calendar-dot.is-abnormal small { background: var(--ant-color-error, #ff7875); }
+.profile-payslip-list .ant-list-item { padding: 16px 10px; border-radius: 12px; transition: background .18s ease; }
+.profile-payslip-list .ant-list-item:hover { background: color-mix(in srgb, var(--accent-blue) 7%, transparent); }
+
 .profile-edit-form {
   margin-top: 20px;
 }
@@ -6403,6 +6430,12 @@ body {
   .profile-content-grid {
     grid-template-columns: minmax(0, 1fr);
   }
+
+  .profile-home-hero,
+  .profile-subpage-header { min-height: 0; padding: 24px; align-items: flex-start; flex-direction: column; }
+  .profile-entry-grid,
+  .profile-workspace-grid { grid-template-columns: minmax(0, 1fr); }
+  .profile-workspace-wide { grid-column: auto; }
 
   .dashboard-real-grid {
     grid-template-columns: minmax(0, 1fr);

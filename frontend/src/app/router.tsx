@@ -96,7 +96,7 @@ export function AppRouter() {
             <Route path="/attendance/*" element={<MenuProtectedPage path="/attendance"><AttendancePage /></MenuProtectedPage>} />
             <Route path="/salary/*" element={<MenuProtectedPage path="/salary"><SalaryPage /></MenuProtectedPage>} />
             <Route path="/reports" element={<MenuProtectedPage path="/reports"><ReportPage /></MenuProtectedPage>} />
-            <Route path="/profile" element={<MenuProtectedPage path="/profile"><ProfilePage /></MenuProtectedPage>} />
+            <Route path="/profile/*" element={<MenuProtectedPage path="/profile"><ProfilePage /></MenuProtectedPage>} />
             <Route path="/system" element={<MenuProtectedPage path="/system"><SystemManagementPage /></MenuProtectedPage>} />
             <Route path="/approvals" element={<ApprovalRoute />} />
             <Route path="/approvals/outbox" element={<ProcessOutboxManagementRoute />} />
