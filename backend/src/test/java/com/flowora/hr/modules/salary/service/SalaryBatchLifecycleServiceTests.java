@@ -5,8 +5,10 @@ import com.flowora.hr.modules.salary.entity.Payslip;
 import com.flowora.hr.modules.salary.entity.SalaryBatch;
 import com.flowora.hr.modules.salary.mapper.PayslipMapper;
 import com.flowora.hr.modules.salary.mapper.SalaryBatchMapper;
+import com.flowora.hr.modules.salary.integration.SalaryNotificationGateway;
 import com.flowora.hr.modules.salary.service.impl.SalaryBatchLifecycleServiceImpl;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.ObjectProvider;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -14,6 +16,8 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -22,8 +26,9 @@ import static org.mockito.Mockito.when;
 class SalaryBatchLifecycleServiceTests {
     private final SalaryBatchMapper batchMapper = mock(SalaryBatchMapper.class);
     private final PayslipMapper payslipMapper = mock(PayslipMapper.class);
+    private final ObjectProvider<SalaryNotificationGateway> notificationProvider = mock(ObjectProvider.class);
     private final SalaryBatchLifecycleService service = new SalaryBatchLifecycleServiceImpl(
-            batchMapper, payslipMapper, new SalaryBatchStateMachine());
+            batchMapper, payslipMapper, new SalaryBatchStateMachine(), notificationProvider);
 
     @Test
     void publishesDraftPayslipsAndBatchInOneLifecycleOperation() {
@@ -31,6 +36,8 @@ class SalaryBatchLifecycleServiceTests {
         Payslip payslip = new Payslip();
         payslip.setId(20L);
         payslip.setBatchId(1L);
+        payslip.setEmployeeId(100L);
+        payslip.setSalaryMonth("2026-07");
         payslip.setPublishStatus("DRAFT");
         when(batchMapper.selectById(1L)).thenReturn(batch);
         when(payslipMapper.selectList(any())).thenReturn(List.of(payslip));
@@ -48,11 +55,42 @@ class SalaryBatchLifecycleServiceTests {
     @Test
     void duplicatePublishIsIdempotent() {
         SalaryBatch batch = batch("PUBLISHED", 3);
+        Payslip payslip = new Payslip();
+        payslip.setId(20L);
+        payslip.setEmployeeId(100L);
+        payslip.setSalaryMonth("2026-07");
         when(batchMapper.selectById(1L)).thenReturn(batch);
+        when(payslipMapper.selectList(any())).thenReturn(List.of(payslip));
 
         assertEquals("PUBLISHED", service.publish(1L, 2, LocalDateTime.now()).getStatus());
-        verify(payslipMapper, never()).selectList(any());
+        verify(payslipMapper).selectList(any());
         verify(batchMapper, never()).updateById(any(SalaryBatch.class));
+    }
+
+    @Test
+    void sendsPublishedNotificationsAfterTheLifecycleOperation() {
+        SalaryNotificationGateway gateway = mock(SalaryNotificationGateway.class);
+        when(notificationProvider.getIfAvailable()).thenReturn(gateway);
+        SalaryBatch batch = batch("APPROVED", 2);
+        Payslip payslip = new Payslip();
+        payslip.setId(20L);
+        payslip.setBatchId(1L);
+        payslip.setEmployeeId(100L);
+        payslip.setSalaryMonth("2026-07");
+        payslip.setPublishStatus("DRAFT");
+        when(batchMapper.selectById(1L)).thenReturn(batch);
+        when(payslipMapper.selectList(any())).thenReturn(List.of(payslip));
+        when(payslipMapper.updateById(payslip)).thenReturn(1);
+        when(batchMapper.updateById(batch)).thenReturn(1);
+
+        service.publish(1L, 2, LocalDateTime.now());
+
+        verify(gateway).sendPayslipsPublished(eq(1L), argThat(recipients -> {
+            var recipient = recipients.iterator().next();
+            return recipient.payslipId().equals(20L)
+                    && recipient.employeeId().equals(100L)
+                    && recipient.salaryMonth().equals("2026-07");
+        }));
     }
 
     @Test

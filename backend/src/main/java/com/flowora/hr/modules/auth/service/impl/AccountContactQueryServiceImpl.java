@@ -24,4 +24,16 @@ public class AccountContactQueryServiceImpl implements AccountContactQueryServic
         return Optional.of(new AccountContact(
                 user.getId(), user.getEmail(), user.getMobile(), user.getStatus()));
     }
+
+    @Override
+    public Optional<AccountContact> findByEmployeeId(Long employeeId) {
+        if (employeeId == null || employeeId <= 0) return Optional.empty();
+        return toContact(users.selectByEmployeeId(employeeId));
+    }
+
+    private Optional<AccountContact> toContact(SysUser user) {
+        if (user == null || Boolean.TRUE.equals(user.getIsDeleted())) return Optional.empty();
+        return Optional.of(new AccountContact(
+                user.getId(), user.getEmail(), user.getMobile(), user.getStatus()));
+    }
 }

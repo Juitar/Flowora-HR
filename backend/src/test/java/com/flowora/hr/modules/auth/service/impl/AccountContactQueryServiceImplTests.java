@@ -27,4 +27,21 @@ class AccountContactQueryServiceImplTests {
         assertThat(contact.mobile()).isEqualTo("13800000000");
         assertThat(contact.accountStatus()).isEqualTo("ACTIVE");
     }
+
+    @Test
+    void resolvesTheAccountByEmployeeWithoutExposingTheEntity() {
+        SysUserMapper users = mock(SysUserMapper.class);
+        SysUser user = new SysUser();
+        user.setId(10L);
+        user.setEmployeeId(100L);
+        user.setEmail("employee@example.com");
+        user.setStatus("ACTIVE");
+        user.setIsDeleted(false);
+        when(users.selectByEmployeeId(100L)).thenReturn(user);
+
+        var contact = new AccountContactQueryServiceImpl(users).findByEmployeeId(100L).orElseThrow();
+
+        assertThat(contact.userId()).isEqualTo(10L);
+        assertThat(contact.accountStatus()).isEqualTo("ACTIVE");
+    }
 }

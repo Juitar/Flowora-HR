@@ -4,12 +4,18 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.flowora.hr.common.exception.BusinessException;
 import com.flowora.hr.modules.salary.entity.Payslip;
 import com.flowora.hr.modules.salary.entity.SalaryBatch;
+import com.flowora.hr.modules.salary.integration.SalaryNotificationGateway;
 import com.flowora.hr.modules.salary.mapper.PayslipMapper;
 import com.flowora.hr.modules.salary.mapper.SalaryBatchMapper;
 import com.flowora.hr.modules.salary.service.SalaryBatchLifecycleService;
 import com.flowora.hr.modules.salary.service.SalaryBatchStateMachine;
 import org.springframework.stereotype.Service;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -17,15 +23,19 @@ import java.util.Objects;
 
 @Service
 public class SalaryBatchLifecycleServiceImpl implements SalaryBatchLifecycleService {
+    private static final Logger LOG = LoggerFactory.getLogger(SalaryBatchLifecycleServiceImpl.class);
     private final SalaryBatchMapper batchMapper;
     private final PayslipMapper payslipMapper;
     private final SalaryBatchStateMachine stateMachine;
+    private final ObjectProvider<SalaryNotificationGateway> notificationGatewayProvider;
 
     public SalaryBatchLifecycleServiceImpl(SalaryBatchMapper batchMapper, PayslipMapper payslipMapper,
-                                           SalaryBatchStateMachine stateMachine) {
+                                           SalaryBatchStateMachine stateMachine,
+                                           ObjectProvider<SalaryNotificationGateway> notificationGatewayProvider) {
         this.batchMapper = batchMapper;
         this.payslipMapper = payslipMapper;
         this.stateMachine = stateMachine;
+        this.notificationGatewayProvider = notificationGatewayProvider;
     }
 
     @Override
@@ -33,12 +43,12 @@ public class SalaryBatchLifecycleServiceImpl implements SalaryBatchLifecycleServ
     public SalaryBatch publish(Long batchId, Integer expectedVersion, LocalDateTime now) {
         SalaryBatch batch = requiredBatch(batchId);
         if ("PUBLISHED".equals(batch.getStatus())) {
+            schedulePublishedNotifications(batchId, payslips(batchId));
             return batch;
         }
         checkVersion(batch, expectedVersion);
         String targetStatus = stateMachine.transition(batch.getStatus(), "PUBLISH");
-        List<Payslip> payslips = payslipMapper.selectList(new LambdaQueryWrapper<Payslip>()
-                .eq(Payslip::getBatchId, batchId));
+        List<Payslip> payslips = payslips(batchId);
         if (payslips.isEmpty()) {
             throw new BusinessException(2_08_001, "薪资批次没有可发布的工资条");
         }
@@ -60,6 +70,7 @@ public class SalaryBatchLifecycleServiceImpl implements SalaryBatchLifecycleServ
         batch.setStatus(targetStatus);
         batch.setPublishTime(now);
         updateBatch(batch);
+        schedulePublishedNotifications(batchId, payslips);
         return batch;
     }
 
@@ -111,5 +122,37 @@ public class SalaryBatchLifecycleServiceImpl implements SalaryBatchLifecycleServ
         if (batchMapper.updateById(batch) != 1) {
             throw new BusinessException(2_08_001, "薪资批次已被其他操作更新");
         }
+    }
+
+    private List<Payslip> payslips(Long batchId) {
+        return payslipMapper.selectList(new LambdaQueryWrapper<Payslip>()
+                .eq(Payslip::getBatchId, batchId)
+                .eq(Payslip::getIsDeleted, 0));
+    }
+
+    private void schedulePublishedNotifications(Long batchId, List<Payslip> payslips) {
+        Runnable action = () -> {
+            SalaryNotificationGateway gateway = notificationGatewayProvider.getIfAvailable();
+            if (gateway == null) return;
+            try {
+                gateway.sendPayslipsPublished(batchId, payslips.stream()
+                        .map(payslip -> new SalaryNotificationGateway.PayslipPublishedRecipient(
+                                payslip.getId(), payslip.getEmployeeId(), payslip.getSalaryMonth()))
+                        .toList());
+            } catch (RuntimeException exception) {
+                LOG.warn("工资条发布通知失败，batchId={}, failureType={}",
+                        batchId, exception.getClass().getSimpleName());
+            }
+        };
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            action.run();
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                action.run();
+            }
+        });
     }
 }
