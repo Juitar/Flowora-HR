@@ -30,6 +30,8 @@ import com.flowora.hr.modules.salary.service.SalaryQueryService;
 import com.flowora.hr.modules.salary.service.SalaryReportQueryService;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -49,6 +51,7 @@ import java.util.UUID;
 
 @Service
 public class ReportDashboardServiceImpl implements ReportDashboardService {
+    private static final Logger LOG = LoggerFactory.getLogger(ReportDashboardServiceImpl.class);
     private static final Set<String> ACTIVE_STATUSES = Set.of("PROBATION", "REGULAR", "PENDING_LEAVE");
     private static final Set<String> EMPLOYEE_FIELDS = Set.of("departmentId", "employmentStatus", "entryDate");
     private static final int QUERY_CHUNK_SIZE = 500;
@@ -255,6 +258,8 @@ public class ReportDashboardServiceImpl implements ReportDashboardService {
             abnormalBatches = salaryReportQueryService.countAbnormalBatches(SalaryReportQuery.builder()
                     .salaryMonth(month).caliber("ACTUAL").employeeIds(decisionEmployees).build());
         } catch (RuntimeException exception) {
+            LOG.warn("Decision dashboard abnormal salary batch query failed, requesterId={}, month={}, failureType={}",
+                    requesterId, month, exception.getClass().getSimpleName());
             return new ReportQualityResponse<>(null, "INVALID", LocalDateTime.now(),
                     Math.max(1, departments.qualityIssueCount()), false,
                     "决策看板异常薪资批次统计失败");

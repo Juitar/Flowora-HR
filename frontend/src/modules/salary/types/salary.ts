@@ -2,12 +2,15 @@ export type Identifier = string | number
 
 export interface PageResult<T> { total: number; page: number; pageSize: number; records: T[] }
 
+export interface SalaryEmployeeCandidate { employeeId: Identifier; employeeNo: string; name: string; departmentId: Identifier; departmentName: string; status: number }
+export interface SalaryDepartmentCandidate { departmentId: Identifier; departmentName: string; status: string }
+
 export interface SalaryAccount {
   id: Identifier
   accountName: string
   description?: string | null
   scopeType: string
-  scopeValues: string
+  scopeValues: string[]
   effectiveDate: string
   status: string
   createTime: string

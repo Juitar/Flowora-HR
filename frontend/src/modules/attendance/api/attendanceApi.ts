@@ -3,11 +3,16 @@ import { ApiBusinessError, httpClient } from '../../../shared/http/client'
 import type { Result } from '../../../shared/types/api'
 import type {
   AttendanceGroup,
+  AttendanceDepartmentCandidate,
+  AttendanceEmployeeCandidate,
+  AttendanceEmployeeSummary,
+  AttendanceOverview,
   AttendanceGroupPayload,
   AttendanceRecord,
   CheckinPayload,
   CheckinResult,
   EmployeeShift,
+  EmployeeShiftPayload,
   Identifier,
   MonthlySummary,
   PageResult,
@@ -49,6 +54,18 @@ async function unwrap<T>(request: Promise<{ data: Result<T> }>): Promise<T> {
 }
 
 export const attendanceApi = {
+  employeeCandidates(params: { keyword?: string; departmentIds?: Identifier[]; page: number; pageSize: number }, signal?: AbortSignal) {
+    return unwrap(httpClient.get<Result<PageResult<AttendanceEmployeeCandidate>>>('/attendance/candidates/employees', { params, signal }))
+  },
+  departmentCandidates(params: { keyword?: string; departmentIds?: Identifier[]; page: number; pageSize: number }, signal?: AbortSignal) {
+    return unwrap(httpClient.get<Result<PageResult<AttendanceDepartmentCandidate>>>('/attendance/candidates/departments', { params, signal }))
+  },
+  employeeSummaries(employeeIds: Identifier[], signal?: AbortSignal) {
+    return unwrap(httpClient.get<Result<AttendanceEmployeeSummary[]>>('/attendance/candidates/employee-summaries', { params: { employeeIds }, signal }))
+  },
+  overview(month: string, signal?: AbortSignal) {
+    return unwrap(httpClient.get<Result<AttendanceOverview>>('/attendance/overview', { params: { month }, signal }))
+  },
   checkin(payload: CheckinPayload) {
     return unwrap(httpClient.post<Result<CheckinResult>>('/attendance/checkin', payload))
   },
@@ -57,6 +74,9 @@ export const attendanceApi = {
   },
   updateGroup(id: Identifier, payload: AttendanceGroupPayload) {
     return unwrap(httpClient.put<Result<AttendanceGroup>>(`/attendance/groups/${id}`, payload))
+  },
+  createGroup(payload: AttendanceGroupPayload) {
+    return unwrap(httpClient.post<Result<AttendanceGroup>>('/attendance/groups', payload))
   },
   calendar(month: string, signal?: AbortSignal) {
     return unwrap(httpClient.get<Result<WorkCalendarDay[]>>('/attendance/work-calendar', { params: { month }, signal }))
@@ -69,6 +89,12 @@ export const attendanceApi = {
   },
   shifts(params: { month: string; page: number; size: number }, signal?: AbortSignal) {
     return unwrap(httpClient.get<Result<PageResult<EmployeeShift>>>('/attendance/employee-shifts', { params, signal }))
+  },
+  createShift(payload: EmployeeShiftPayload) {
+    return unwrap(httpClient.post<Result<EmployeeShift>>('/attendance/employee-shifts', payload))
+  },
+  updateShift(id: Identifier, payload: EmployeeShiftPayload) {
+    return unwrap(httpClient.put<Result<EmployeeShift>>(`/attendance/employee-shifts/${id}`, payload))
   },
   records(params: { month: string; page: number; size: number }, signal?: AbortSignal) {
     return unwrap(httpClient.get<Result<PageResult<AttendanceRecord>>>('/attendance/records', { params, signal }))

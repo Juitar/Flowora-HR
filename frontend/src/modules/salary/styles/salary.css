@@ -10,10 +10,12 @@
 .salary-hero nav { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 24px; }
 .salary-hero nav .ant-btn { border-radius: var(--radius-pill); }
 .salary-hero nav a { color: inherit; }
-.salary-hero nav .ant-btn-primary { border: 1px solid rgba(169, 139, 255, .22); background: rgba(169, 139, 255, .12); color: #8263dc; box-shadow: 0 8px 20px rgba(124, 99, 216, .1); }
-.salary-hero nav .ant-btn-primary:hover { border-color: rgba(169, 139, 255, .34); background: rgba(169, 139, 255, .16); color: #7656d1; }
+.salary-hero nav .ant-btn-primary { border: 1px solid rgba(141, 111, 225, .28); background: rgba(169, 139, 255, .16); color: #4d397e; box-shadow: 0 8px 20px rgba(124, 99, 216, .1); font-weight: 700; }
+.salary-hero nav .ant-btn-primary:hover { border-color: rgba(141, 111, 225, .4); background: rgba(169, 139, 255, .22); color: #3f2c70; }
 .flowora-dark .salary-hero nav .ant-btn-primary { border-color: rgba(189, 170, 255, .22); background: rgba(123, 99, 216, .14); color: #d2c6ff; }
 .salary-hero-extra { position: absolute; z-index: 3; top: 24px; right: 28px; display: flex; justify-content: flex-end; }
+.salary-hero-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
+.sensitive-amount { font-variant-numeric: tabular-nums; letter-spacing: .02em; white-space: nowrap; }
 .salary-hero-art { position: absolute; z-index: 1; right: 22px; bottom: 18px; width: min(38%, 520px); opacity: .76; pointer-events: none; }
 .salary-hero-art > svg { display: block; width: 100%; height: auto; transform: translateY(39%); }
 .salary-overview-grid { display: grid; grid-template-columns: repeat(12,1fr); gap: 18px; }

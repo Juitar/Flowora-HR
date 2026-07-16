@@ -16,10 +16,20 @@ const reportOptions = [
   { value: 'SALARY_BANK_PAYMENT', label: '银行代发' },
 ]
 
+const optionValuesByView: Record<ReportView, string[]> = {
+  hr: ['HR_OVERVIEW'],
+  attendance: ['ATTENDANCE_MONTHLY'],
+  salary: ['COST_ANALYSIS', 'SALARY_DETAIL', 'SALARY_BANK_PAYMENT'],
+  department: [],
+  decision: [],
+}
+
+const reportTypeLabels = Object.fromEntries(reportOptions.map((option) => [option.value, option.label]))
+
 function defaultType(view: ReportView) {
-  if (view === 'hr' || view === 'department') return 'HR_OVERVIEW'
+  if (view === 'hr') return 'HR_OVERVIEW'
   if (view === 'attendance') return 'ATTENDANCE_MONTHLY'
-  if (view === 'salary' || view === 'decision') return 'COST_ANALYSIS'
+  if (view === 'salary') return 'COST_ANALYSIS'
   return 'ATTENDANCE_MONTHLY'
 }
 
@@ -36,6 +46,7 @@ export function ExportDrawer({ view, month, caliber, taskId, onTaskIdChange, onC
   const [creating, setCreating] = useState(false)
   const [task, setTask] = useState<ExportTask>()
   const [loadingTask, setLoadingTask] = useState(Boolean(taskId))
+  const visibleOptions = reportOptions.filter((option) => optionValuesByView[view].includes(option.value))
 
   useEffect(() => {
     setReportType(defaultType(view))
@@ -96,10 +107,9 @@ export function ExportDrawer({ view, month, caliber, taskId, onTaskIdChange, onC
   }
 
   const step = task?.status === 'SUCCESS' ? 2 : task?.status === 'FAILED' ? 1 : task?.status === 'RUNNING' ? 1 : 0
-  const dependencyUnavailable = task?.status === 'FAILED' && task.errorMessage?.includes('导出依赖服务暂不可用')
   return <Drawer title="异步报表导出" width={520} open onClose={onClose} extra={taskId ? <Button onClick={() => onTaskIdChange(undefined)}>新建任务</Button> : undefined}>
-    {!taskId && <section className="report-export-form"><label>报表类型</label><Select value={reportType} onChange={setReportType} options={reportOptions} /><label>数据月份</label><Tag>{month}</Tag>{['COST_ANALYSIS', 'SALARY_DETAIL'].includes(reportType) && <><label>成本口径</label><Tag>{caliber}</Tag></>}{reportType === 'SALARY_BANK_PAYMENT' && <><label>付款日期</label><DatePicker allowClear={false} value={paymentDate} onChange={(value) => value && setPaymentDate(value)} /><Alert showIcon type="warning" message="银行代发资料按付款日期取有效版本" description="任务创建时冻结付款日期与授权范围；任何银行资料缺失都会阻断整份文件。" /></>}<Button type="primary" loading={creating} onClick={create}>创建导出任务</Button></section>}
+    {!taskId && <section className="report-export-form"><label>报表类型</label><Select value={reportType} onChange={setReportType} options={visibleOptions} /><label>数据月份</label><Tag>{month}</Tag>{['COST_ANALYSIS', 'SALARY_DETAIL'].includes(reportType) && <><label>成本口径</label><Tag>{caliber}</Tag></>}{reportType === 'SALARY_BANK_PAYMENT' && <><label>付款日期</label><DatePicker allowClear={false} value={paymentDate} onChange={(value) => value && setPaymentDate(value)} /><Alert showIcon type="warning" message="银行代发资料按付款日期取有效版本" description="任务创建时冻结付款日期与授权范围；任何银行资料缺失都会阻断整份文件。" /></>}<Button type="primary" loading={creating} onClick={create}>创建导出任务</Button></section>}
     {taskId && loadingTask && <div className="report-export-loading"><Spin /><span>正在加载任务</span></div>}
-    {task && <section className="report-task-detail"><Steps current={step} status={task.status === 'FAILED' ? 'error' : 'process'} items={[{ title: '已创建' }, { title: '生成文件' }, { title: '已完成' }]} /><Descriptions column={1} size="small" items={[{ key: 'id', label: '任务 ID', children: String(task.id) }, { key: 'type', label: '报表类型', children: task.reportType }, { key: 'status', label: '任务状态', children: <Tag color={task.status === 'SUCCESS' ? 'success' : task.status === 'FAILED' ? 'error' : 'processing'}>{task.status}</Tag> }, { key: 'created', label: '创建时间', children: dayjs(task.createTime).format('YYYY-MM-DD HH:mm:ss') }, { key: 'expire', label: '过期时间', children: task.expireTime ? dayjs(task.expireTime).format('YYYY-MM-DD HH:mm:ss') : '--' }]} />{task.status === 'FAILED' && <Alert showIcon type="error" message={task.errorCode || '导出失败'} description={dependencyUnavailable ? '报表导出依赖服务尚未装配，请等待后端修复后重新创建任务。' : task.errorMessage || '任务未生成文件'} action={dependencyUnavailable ? undefined : <Button size="small" icon={<ReloadOutlined />} onClick={retry}>重试</Button>} />}{task.status === 'SUCCESS' && <Alert showIcon type="success" message="报表文件已生成" description={task.fileId ? `文件将通过后端签名地址下载，并在下载时再次校验权限。` : '当前任务未绑定文件。'} action={task.fileId ? <Button size="small" type="primary" icon={<DownloadOutlined />} onClick={() => void download()}>下载文件</Button> : undefined} />}</section>}
+    {task && <section className="report-task-detail"><Steps current={step} status={task.status === 'FAILED' ? 'error' : 'process'} items={[{ title: '已创建' }, { title: '生成文件' }, { title: '已完成' }]} /><Descriptions column={1} size="small" items={[{ key: 'id', label: '任务 ID', children: String(task.id) }, { key: 'type', label: '报表类型', children: reportTypeLabels[task.reportType] ?? task.reportType }, { key: 'status', label: '任务状态', children: <Tag color={task.status === 'SUCCESS' ? 'success' : task.status === 'FAILED' ? 'error' : 'processing'}>{task.status}</Tag> }, { key: 'created', label: '创建时间', children: dayjs(task.createTime).format('YYYY-MM-DD HH:mm:ss') }, { key: 'expire', label: '过期时间', children: task.expireTime ? dayjs(task.expireTime).format('YYYY-MM-DD HH:mm:ss') : '--' }]} />{task.status === 'FAILED' && <Alert showIcon type="error" message={task.errorCode || '导出失败'} description={task.errorMessage || '任务未生成文件'} action={<Button size="small" icon={<ReloadOutlined />} onClick={retry}>重试</Button>} />}{task.status === 'SUCCESS' && <Alert showIcon type="success" message="报表文件已生成" description={task.fileId ? '文件将通过后端签名地址下载，并在下载时再次校验权限。' : '当前任务未绑定文件。'} action={task.fileId ? <Button size="small" type="primary" icon={<DownloadOutlined />} onClick={() => void download()}>下载文件</Button> : undefined} />}</section>}
   </Drawer>
 }

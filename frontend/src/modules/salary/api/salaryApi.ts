@@ -1,7 +1,7 @@
 import axios from 'axios'
 import { ApiBusinessError, httpClient } from '../../../shared/http/client'
 import type { Result } from '../../../shared/types/api'
-import type { Identifier, PageResult, SalaryAccount, SalaryAccountPayload, SalaryBatch, SalaryBatchDetails, SalaryItem, SalaryItemPayload } from '../types/salary'
+import type { Identifier, PageResult, SalaryAccount, SalaryAccountPayload, SalaryBatch, SalaryBatchDetails, SalaryDepartmentCandidate, SalaryEmployeeCandidate, SalaryItem, SalaryItemPayload } from '../types/salary'
 
 export class SalaryApiError extends Error {
   constructor(message: string, public readonly kind: 'forbidden' | 'unavailable' | 'conflict' | 'business') { super(message) }
@@ -32,12 +32,15 @@ async function unwrap<T>(request: Promise<{ data: Result<T> }>): Promise<T> {
 const requestId = () => crypto.randomUUID()
 
 export const salaryApi = {
+  employeeCandidates(params: { keyword?: string; page: number; pageSize: number }, signal?: AbortSignal) { return unwrap(httpClient.get<Result<PageResult<SalaryEmployeeCandidate>>>('/salary/candidates/employees', { params, signal })) },
+  departmentCandidates(params: { keyword?: string; page: number; pageSize: number }, signal?: AbortSignal) { return unwrap(httpClient.get<Result<PageResult<SalaryDepartmentCandidate>>>('/salary/candidates/departments', { params, signal })) },
   accounts(params: { page: number; size: number; status?: string; keyword?: string }, signal?: AbortSignal) {
     return unwrap(httpClient.get<Result<PageResult<SalaryAccount>>>('/salary/accounts', { params, signal }))
   },
   updateAccount(id: Identifier, payload: SalaryAccountPayload) {
     return unwrap(httpClient.put<Result<SalaryAccount>>(`/salary/accounts/${id}`, payload))
   },
+  createAccount(payload: SalaryAccountPayload) { return unwrap(httpClient.post<Result<SalaryAccount>>('/salary/accounts', payload)) },
   items(params: { accountId: Identifier; page: number; size: number; status?: string; keyword?: string }, signal?: AbortSignal) {
     return unwrap(httpClient.get<Result<PageResult<SalaryItem>>>('/salary/items', { params, signal }))
   },

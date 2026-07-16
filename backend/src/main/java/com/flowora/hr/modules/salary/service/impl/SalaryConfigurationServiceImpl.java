@@ -14,6 +14,8 @@ import com.flowora.hr.modules.salary.service.SalaryFormulaEngine;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.beans.factory.annotation.Autowired;
+import com.flowora.hr.modules.salary.service.SalaryAccountScopeValidator;
 
 import java.time.LocalDateTime;
 import java.util.HashSet;
@@ -21,6 +23,8 @@ import java.util.Set;
 
 @Service
 public class SalaryConfigurationServiceImpl implements SalaryConfigurationService {
+    @Autowired(required = false)
+    private SalaryAccountScopeValidator scopeValidator;
     private static final Set<String> SCOPE_TYPES = Set.of("DEPT", "POSITION", "LEVEL", "EMPLOYEE");
     private static final Set<String> STATUSES = Set.of("ENABLED", "DISABLED");
     private static final Set<String> ITEM_TYPES = Set.of("EARNING", "DEDUCTION", "TAX", "NET");
@@ -135,6 +139,7 @@ public class SalaryConfigurationServiceImpl implements SalaryConfigurationServic
                 || command.operatorId() == null) {
             throw business("薪资账套配置不合法");
         }
+        if (scopeValidator != null) scopeValidator.validate(command.scopeType(), command.scopeValues());
     }
 
     private void validateItem(SalaryItemCommand command, Long itemId) {

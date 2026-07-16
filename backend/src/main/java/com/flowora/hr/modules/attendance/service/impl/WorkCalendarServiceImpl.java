@@ -18,7 +18,7 @@ import java.util.Set;
 
 @Service
 public class WorkCalendarServiceImpl implements WorkCalendarService {
-    private static final Set<String> DAY_TYPES = Set.of("WORKDAY", "REST_DAY", "HOLIDAY");
+    private static final Set<String> DAY_TYPES = Set.of("WORKDAY", "ADJUSTED_WORKDAY", "REST_DAY", "HOLIDAY");
     private final WorkCalendarMapper mapper;
 
     public WorkCalendarServiceImpl(WorkCalendarMapper mapper) {

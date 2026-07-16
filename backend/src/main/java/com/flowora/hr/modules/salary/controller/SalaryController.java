@@ -49,6 +49,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import static com.flowora.hr.modules.salary.support.SalaryAccountScopeCodec.decode;
 
 @RestController
 @RequestMapping("/api/salary")
@@ -272,7 +273,7 @@ public class SalaryController {
 
     private SalaryAccountView toView(SalaryAccount item) {
         return new SalaryAccountView(item.getId(), item.getAccountName(), item.getDescription(), item.getScopeType(),
-                item.getScopeValues(), item.getEffectiveDate(), item.getStatus(), item.getCreateTime(), item.getUpdateTime());
+                decode(item.getScopeValues()), item.getEffectiveDate(), item.getStatus(), item.getCreateTime(), item.getUpdateTime());
     }
 
     private SalaryItemView toView(SalaryItem item) {
