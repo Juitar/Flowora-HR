@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
 import { Alert, Button, DatePicker, Descriptions, Drawer, message, Select, Space, Spin, Steps, Tag } from 'antd'
-import { ReloadOutlined } from '@ant-design/icons'
+import { DownloadOutlined, ReloadOutlined } from '@ant-design/icons'
 import dayjs, { type Dayjs } from 'dayjs'
 import axios from 'axios'
 import { reportApi, ReportApiError } from '../api/reportApi'
 import type { ExportTask, Identifier, ReportView } from '../types/report'
+import { fileApi } from '../../../shared/files/fileApi'
 
 const running = new Set(['PENDING', 'RUNNING'])
 const reportOptions = [
@@ -79,10 +80,26 @@ export function ExportDrawer({ view, month, caliber, taskId, onTaskIdChange, onC
     catch (error) { message.error(error instanceof ReportApiError ? error.message : '重试失败') }
   }
 
+  const download = async () => {
+    if (!task?.fileId) return
+    try {
+      const url = await fileApi.downloadUrl(String(task.fileId))
+      const link = document.createElement('a')
+      link.href = url
+      link.rel = 'noopener'
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+    } catch (error) {
+      message.error(error instanceof Error ? error.message : '下载链接获取失败')
+    }
+  }
+
   const step = task?.status === 'SUCCESS' ? 2 : task?.status === 'FAILED' ? 1 : task?.status === 'RUNNING' ? 1 : 0
+  const dependencyUnavailable = task?.status === 'FAILED' && task.errorMessage?.includes('导出依赖服务暂不可用')
   return <Drawer title="异步报表导出" width={520} open onClose={onClose} extra={taskId ? <Button onClick={() => onTaskIdChange(undefined)}>新建任务</Button> : undefined}>
     {!taskId && <section className="report-export-form"><label>报表类型</label><Select value={reportType} onChange={setReportType} options={reportOptions} /><label>数据月份</label><Tag>{month}</Tag>{['COST_ANALYSIS', 'SALARY_DETAIL'].includes(reportType) && <><label>成本口径</label><Tag>{caliber}</Tag></>}{reportType === 'SALARY_BANK_PAYMENT' && <><label>付款日期</label><DatePicker allowClear={false} value={paymentDate} onChange={(value) => value && setPaymentDate(value)} /><Alert showIcon type="warning" message="银行代发资料按付款日期取有效版本" description="任务创建时冻结付款日期与授权范围；任何银行资料缺失都会阻断整份文件。" /></>}<Button type="primary" loading={creating} onClick={create}>创建导出任务</Button></section>}
     {taskId && loadingTask && <div className="report-export-loading"><Spin /><span>正在加载任务</span></div>}
-    {task && <section className="report-task-detail"><Steps current={step} status={task.status === 'FAILED' ? 'error' : 'process'} items={[{ title: '已创建' }, { title: '生成文件' }, { title: '已完成' }]} /><Descriptions column={1} size="small" items={[{ key: 'id', label: '任务 ID', children: String(task.id) }, { key: 'type', label: '报表类型', children: task.reportType }, { key: 'status', label: '任务状态', children: <Tag color={task.status === 'SUCCESS' ? 'success' : task.status === 'FAILED' ? 'error' : 'processing'}>{task.status}</Tag> }, { key: 'created', label: '创建时间', children: dayjs(task.createTime).format('YYYY-MM-DD HH:mm:ss') }, { key: 'expire', label: '过期时间', children: task.expireTime ? dayjs(task.expireTime).format('YYYY-MM-DD HH:mm:ss') : '--' }]} />{task.status === 'FAILED' && <Alert showIcon type="error" message={task.errorCode || '导出失败'} description={task.errorMessage || '任务未生成文件'} action={<Button size="small" icon={<ReloadOutlined />} onClick={retry}>重试</Button>} />}{task.status === 'SUCCESS' && <Alert showIcon type="success" message="报表文件已生成" description={task.fileId ? `文件 ID：${task.fileId}。受控下载适配器尚未冻结，当前不会伪造下载链接。` : '当前任务未绑定文件。'} />}</section>}
+    {task && <section className="report-task-detail"><Steps current={step} status={task.status === 'FAILED' ? 'error' : 'process'} items={[{ title: '已创建' }, { title: '生成文件' }, { title: '已完成' }]} /><Descriptions column={1} size="small" items={[{ key: 'id', label: '任务 ID', children: String(task.id) }, { key: 'type', label: '报表类型', children: task.reportType }, { key: 'status', label: '任务状态', children: <Tag color={task.status === 'SUCCESS' ? 'success' : task.status === 'FAILED' ? 'error' : 'processing'}>{task.status}</Tag> }, { key: 'created', label: '创建时间', children: dayjs(task.createTime).format('YYYY-MM-DD HH:mm:ss') }, { key: 'expire', label: '过期时间', children: task.expireTime ? dayjs(task.expireTime).format('YYYY-MM-DD HH:mm:ss') : '--' }]} />{task.status === 'FAILED' && <Alert showIcon type="error" message={task.errorCode || '导出失败'} description={dependencyUnavailable ? '报表导出依赖服务尚未装配，请等待后端修复后重新创建任务。' : task.errorMessage || '任务未生成文件'} action={dependencyUnavailable ? undefined : <Button size="small" icon={<ReloadOutlined />} onClick={retry}>重试</Button>} />}{task.status === 'SUCCESS' && <Alert showIcon type="success" message="报表文件已生成" description={task.fileId ? `文件将通过后端签名地址下载，并在下载时再次校验权限。` : '当前任务未绑定文件。'} action={task.fileId ? <Button size="small" type="primary" icon={<DownloadOutlined />} onClick={() => void download()}>下载文件</Button> : undefined} />}</section>}
   </Drawer>
 }
