@@ -15,6 +15,7 @@ const AttendancePage = lazy(() => import('../modules/attendance/pages/Attendance
 const SalaryPage = lazy(() => import('../modules/salary/pages/SalaryPage'))
 const ReportPage = lazy(() => import('../modules/report/pages/ReportPage'))
 const OrganizationPage = lazy(() => import('../modules/organization-employee/OrganizationPage'))
+const TransferPage = lazy(() => import('../modules/transfer/TransferPage'))
 const MyResignationIntentsPage = lazy(() => import('../modules/transfer/pages/ResignationIntentsPages').then((module) => ({ default: module.MyResignationIntentsPage })))
 const PendingResignationIntentsPage = lazy(() => import('../modules/transfer/pages/ResignationIntentsPages').then((module) => ({ default: module.PendingResignationIntentsPage })))
 
@@ -74,8 +75,8 @@ export function AppRouter() {
             <Route path="/organization/*" element={<MenuProtectedPage path="/organization"><OrganizationPage /></MenuProtectedPage>} />
             <Route path="/me/resignation-intents" element={<MenuProtectedPage path="/me/resignation-intents"><MyResignationIntentsPage /></MenuProtectedPage>} />
             <Route path="/hr/resignation-intents" element={<MenuProtectedPage path="/hr/resignation-intents"><PendingResignationIntentsPage /></MenuProtectedPage>} />
-            {Object.keys(pages).filter((path) => path !== '/dashboard' && !path.startsWith('/attendance') && !path.startsWith('/salary') && path !== '/reports' && !path.startsWith('/organization') && path !== '/me/resignation-intents' && path !== '/hr/resignation-intents').map((path) => <Route key={path} path={path} element={<PageRoute path={path} />} />)}
-            <Route path="/hr/flows/:processId" element={<DynamicPageRoute type="flowDetail" />} />
+            <Route path="/hr/flows/*" element={<MenuProtectedPage path="/hr/flows"><TransferPage /></MenuProtectedPage>} />
+            {Object.keys(pages).filter((path) => path !== '/dashboard' && !path.startsWith('/attendance') && !path.startsWith('/salary') && path !== '/reports' && !path.startsWith('/organization') && !path.startsWith('/hr/flows') && path !== '/me/resignation-intents' && path !== '/hr/resignation-intents').map((path) => <Route key={path} path={path} element={<PageRoute path={path} />} />)}
             <Route path="/system/roles/:roleId" element={<DynamicPageRoute type="roleDetail" />} />
             <Route path="/approval" element={<Navigate to="/approvals" replace />} />
             <Route path="/organization-employees" element={<Navigate to="/organization" replace />} />
