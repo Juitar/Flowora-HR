@@ -14,6 +14,9 @@ const ForceChangePasswordPage = lazy(() => import('../modules/auth/pages/ForceCh
 const AttendancePage = lazy(() => import('../modules/attendance/pages/AttendancePage'))
 const SalaryPage = lazy(() => import('../modules/salary/pages/SalaryPage'))
 const ReportPage = lazy(() => import('../modules/report/pages/ReportPage'))
+const OrganizationPage = lazy(() => import('../modules/organization-employee/OrganizationPage'))
+const MyResignationIntentsPage = lazy(() => import('../modules/transfer/pages/ResignationIntentsPages').then((module) => ({ default: module.MyResignationIntentsPage })))
+const PendingResignationIntentsPage = lazy(() => import('../modules/transfer/pages/ResignationIntentsPages').then((module) => ({ default: module.PendingResignationIntentsPage })))
 
 function PageRoute({ path }: { path: string }) {
   const menus = useAuthStore((state) => state.menus)
@@ -68,7 +71,10 @@ export function AppRouter() {
             <Route path="/attendance/*" element={<MenuProtectedPage path="/attendance"><AttendancePage /></MenuProtectedPage>} />
             <Route path="/salary/*" element={<MenuProtectedPage path="/salary"><SalaryPage /></MenuProtectedPage>} />
             <Route path="/reports" element={<MenuProtectedPage path="/reports"><ReportPage /></MenuProtectedPage>} />
-            {Object.keys(pages).filter((path) => path !== '/dashboard' && !path.startsWith('/attendance') && !path.startsWith('/salary') && path !== '/reports').map((path) => <Route key={path} path={path} element={<PageRoute path={path} />} />)}
+            <Route path="/organization/*" element={<MenuProtectedPage path="/organization"><OrganizationPage /></MenuProtectedPage>} />
+            <Route path="/me/resignation-intents" element={<MenuProtectedPage path="/me/resignation-intents"><MyResignationIntentsPage /></MenuProtectedPage>} />
+            <Route path="/hr/resignation-intents" element={<MenuProtectedPage path="/hr/resignation-intents"><PendingResignationIntentsPage /></MenuProtectedPage>} />
+            {Object.keys(pages).filter((path) => path !== '/dashboard' && !path.startsWith('/attendance') && !path.startsWith('/salary') && path !== '/reports' && !path.startsWith('/organization') && path !== '/me/resignation-intents' && path !== '/hr/resignation-intents').map((path) => <Route key={path} path={path} element={<PageRoute path={path} />} />)}
             <Route path="/hr/flows/:processId" element={<DynamicPageRoute type="flowDetail" />} />
             <Route path="/system/roles/:roleId" element={<DynamicPageRoute type="roleDetail" />} />
             <Route path="/approval" element={<Navigate to="/approvals" replace />} />
