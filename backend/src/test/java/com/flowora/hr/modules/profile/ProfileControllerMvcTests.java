@@ -17,7 +17,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import java.util.Map;
 
 import static org.mockito.ArgumentMatchers.anyMap;
-import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -58,12 +58,22 @@ class ProfileControllerMvcTests {
     @WithMockUser(username = "employee-10")
     void returnsBusinessErrorForLockedProfileFields() throws Exception {
         doThrow(new BusinessException(ErrorCodes.FORBIDDEN, "包含不可修改字段"))
-                .when(profiles).updateEditable(anyMap(), isNull());
+                .when(profiles).updateEditable(anyMap(), eq(1));
 
         mvc.perform(put("/api/profile/me/editable-info")
+                        .param("version", "1")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"departmentId\":2}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(ErrorCodes.FORBIDDEN));
+    }
+
+    @Test
+    @WithMockUser(username = "employee-10")
+    void requiresProfileVersionForEditableUpdates() throws Exception {
+        mvc.perform(put("/api/profile/me/editable-info")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"employee@example.com\"}"))
+                .andExpect(status().isBadRequest());
     }
 }

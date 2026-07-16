@@ -118,6 +118,27 @@ class ProfileServiceImplTests {
     }
 
     @Test
+    void forwardsOnlyDocumentedEditableFieldsWithTheExpectedVersion() {
+        Map<String, Object> fields = Map.of(
+                "email", "employee@example.com",
+                "currentAddress", "杭州市西湖区",
+                "birthday", "1995-05-20",
+                "emergencyContact", "张先生",
+                "emergencyPhone", "13800000000");
+
+        service.updateEditable(fields, 3);
+
+        verify(data).updateEditableInfo(100L, fields, 3);
+    }
+
+    @Test
+    void rejectsLegacyAddressAlias() {
+        assertThrows(BusinessException.class,
+                () -> service.updateEditable(Map.of("address", "legacy"), 1));
+        verify(data, never()).updateEditableInfo(anyLong(), anyMap(), any());
+    }
+
+    @Test
     void rejectsStalePreferenceVersion() {
         SysUserPreference stored = new SysUserPreference();
         stored.setUserId(10L); stored.setVersion(2); stored.setIsDeleted(0);
