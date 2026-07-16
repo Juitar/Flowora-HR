@@ -92,11 +92,13 @@ function getPermissionBadgeText(pathname: string): string | null {
 export function AppLayout() {
   const [collapsed, setCollapsed] = useState(false)
   const { themeMode, toggleTheme } = useThemeStore()
-  const { menus, user, roles, logout } = useAuthStore()
+  const { menus, user, roles, permissions, logout } = useAuthStore()
   const [floraOpen, setFloraOpen] = useState(false)
   const [notificationOpen, setNotificationOpen] = useState(false)
   const [unreadCount, setUnreadCount] = useState(0)
   const [floraState, setFloraState] = useState<FloraState>('idle')
+  const canViewNotifications = permissions.includes('notify:message:view')
+  const canMarkNotificationsRead = permissions.includes('notify:message:read')
 
   const navigate = useNavigate()
   const location = useLocation()
@@ -134,6 +136,11 @@ export function AppLayout() {
     .sort((a, b) => b.length - a.length)
     .find((item) => location.pathname.startsWith(item))
 
+  const approvalTabKey = location.pathname === '/approvals'
+    ? `/approvals?tab=${new URLSearchParams(location.search).get('tab')
+      ?? (permissions.includes('process:task:approve') || permissions.includes('process:task:reject') ? 'pending' : 'mine')}`
+    : undefined
+
   const activeGroupIndex = permittedNavigationGroups.findIndex(group =>
     group.items.some(item => item.key === selectedKey)
   )
@@ -161,11 +168,17 @@ export function AppLayout() {
                 <Menu
                   theme={themeMode}
                   mode="inline"
-                  selectedKeys={selectedKey ? [selectedKey] : []}
+                  selectedKeys={approvalTabKey ? [approvalTabKey] : selectedKey ? [selectedKey] : []}
+                  defaultOpenKeys={['/approvals']}
                   items={group.items.map((item) => ({
                     key: item.key,
                     label: item.label,
                     icon: item.icon,
+                    ...(item.key === '/approvals' ? { children: [
+                      ...((permissions.includes('process:task:approve') || permissions.includes('process:task:reject'))
+                        ? [{ key: '/approvals?tab=pending', label: '我的待办' }] : []),
+                      { key: '/approvals?tab=mine', label: '我的申请' },
+                    ] } : {}),
                   }))}
                   onClick={({ key }) => navigate(key)}
                 />
@@ -192,7 +205,10 @@ export function AppLayout() {
                 {currentTitle}
                 {permissionBadge && <span className="permission-badge">{permissionBadge}</span>}
               </Typography.Title>
-              <Input className="global-search" prefix={<SearchOutlined />} placeholder="搜索成员、文档或功能" allowClear />
+              <Input className="global-search" prefix={<SearchOutlined />}
+                placeholder={location.pathname.startsWith('/approvals')
+                  ? '搜索成员、审批单号、流程名称或业务数据'
+                  : '搜索成员、文档或功能'} allowClear />
               <div className="topbar-actions">
                 <Button
                   type="text"
@@ -202,11 +218,11 @@ export function AppLayout() {
                   title={themeMode === 'light' ? '切换到深色模式' : '切换到浅色模式'}
                   className="theme-toggle-btn"
                 />
-                <Tooltip title="通知中心">
+                {canViewNotifications && <Tooltip title="通知中心">
                   <Badge count={unreadCount} size="small" overflowCount={99}>
                     <Button type="text" shape="circle" icon={<BellOutlined />} aria-label="打开通知中心" onClick={() => setNotificationOpen(true)} />
                   </Badge>
-                </Tooltip>
+                </Tooltip>}
                 <Avatar className="user-avatar">{user?.realName?.slice(0, 1) ?? '用'}</Avatar>
                 <div className="user-meta"><strong>{user?.realName ?? user?.employeeNo}</strong><span>{roles.join(' / ')}</span></div>
                 <Tooltip title="退出登录">
@@ -229,7 +245,9 @@ export function AppLayout() {
           </Layout>
         </Layout>
 
-        <NotificationDrawer open={notificationOpen} onClose={() => setNotificationOpen(false)} onUnreadCountChange={setUnreadCount} />
+        {canViewNotifications && <NotificationDrawer open={notificationOpen}
+          canMarkRead={canMarkNotificationsRead} onClose={() => setNotificationOpen(false)}
+          onUnreadCountChange={setUnreadCount} />}
 
         {/* 全局固定 AI 助手 (Flora) */}
         {!floraOpen && <div

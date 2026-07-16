@@ -7,10 +7,14 @@ import { ScaffoldPage } from '../shared/components/ScaffoldPage'
 import { AuthGuard } from '../modules/auth/components/AuthGuard'
 import { SessionActivityGuard } from '../modules/auth/components/SessionActivityGuard'
 import { useAuthStore } from '../modules/auth/store'
+import { AccessGuard } from '../shared/components/AccessGuard'
 
 const LoginPage = lazy(() => import('../modules/auth/pages/LoginPage'))
 const DashboardPage = lazy(() => import('../modules/dashboard/pages/DashboardPage'))
 const ForceChangePasswordPage = lazy(() => import('../modules/auth/pages/ForceChangePasswordPage'))
+const ApprovalPage = lazy(() => import('../modules/approval/pages/ApprovalPage'))
+const ProcessOutboxManagementPage = lazy(() => import('../modules/approval/pages/ProcessOutboxManagementPage'))
+const UserManagementPage = lazy(() => import('../modules/system/pages/UserManagementPage'))
 const AttendancePage = lazy(() => import('../modules/attendance/pages/AttendancePage'))
 const SalaryPage = lazy(() => import('../modules/salary/pages/SalaryPage'))
 const ReportPage = lazy(() => import('../modules/report/pages/ReportPage'))
@@ -36,6 +40,29 @@ function DynamicPageRoute({ type }: { type: keyof typeof dynamicPages }) {
 function MenuProtectedPage({ path, children }: { path: string; children: ReactNode }) {
   const menus = useAuthStore((state) => state.menus)
   return canAccess(path, menus) ? children : <PermissionDenied />
+}
+
+function DashboardRoute() {
+  const menus = useAuthStore((state) => state.menus)
+  if (!canAccess('/dashboard', menus)) {
+    return <ScaffoldPage page={{ title: '暂无菜单权限', eyebrow: '403', description: '请联系系统管理员分配角色和菜单权限。', kind: 'workspace' }} />
+  }
+  return <DashboardPage />
+}
+
+function ApprovalRoute() {
+  const menus = useAuthStore((state) => state.menus)
+  return canAccess('/approvals', menus) ? <ApprovalPage /> : <PermissionDenied />
+}
+
+function ProcessOutboxManagementRoute() {
+  const permissions = useAuthStore((state) => state.permissions)
+  return permissions.includes('process:outbox:manage') ? <ProcessOutboxManagementPage /> : <PermissionDenied />
+}
+
+function UserManagementRoute() {
+  const permissions = useAuthStore((state) => state.permissions)
+  return permissions.includes('sys:user:account') ? <UserManagementPage /> : <PermissionDenied />
 }
 
 function PermissionDenied() {
@@ -66,14 +93,22 @@ export function AppRouter() {
         <Route element={<AuthGuard />}>
           <Route path="/force-change-password" element={<><SessionActivityGuard /><ForceChangePasswordPage /></>} />
           <Route element={<><SessionActivityGuard /><AppLayout /></>}>
-            <Route path="/dashboard" element={<MenuProtectedPage path="/dashboard"><DashboardPage /></MenuProtectedPage>} />
-            <Route path="/attendance/*" element={<MenuProtectedPage path="/attendance"><AttendancePage /></MenuProtectedPage>} />
-            <Route path="/salary/*" element={<MenuProtectedPage path="/salary"><SalaryPage /></MenuProtectedPage>} />
-            <Route path="/reports" element={<MenuProtectedPage path="/reports"><ReportPage /></MenuProtectedPage>} />
+            <Route path="/dashboard" element={<DashboardRoute />} />
+            <Route path="/attendance/*" element={<AccessGuard menuPath="/attendance"><AttendancePage /></AccessGuard>} />
+            <Route path="/salary/*" element={<AccessGuard menuPath="/salary"><SalaryPage /></AccessGuard>} />
+            <Route path="/reports" element={<AccessGuard menuPath="/reports" anyOf={[
+              'report:hr:view', 'report:dept:view', 'report:attendance:export',
+              'report:salary:export', 'report:decision:view',
+            ]}><ReportPage /></AccessGuard>} />
             <Route path="/profile" element={<MenuProtectedPage path="/profile"><ProfilePage /></MenuProtectedPage>} />
             <Route path="/system" element={<MenuProtectedPage path="/system"><SystemManagementPage /></MenuProtectedPage>} />
-            {Object.keys(pages).filter((path) => path !== '/dashboard' && !path.startsWith('/attendance') && !path.startsWith('/salary') && path !== '/reports').map((path) => <Route key={path} path={path} element={<PageRoute path={path} />} />)}
+            <Route path="/approvals" element={<ApprovalRoute />} />
+            <Route path="/approvals/outbox" element={<ProcessOutboxManagementRoute />} />
+            <Route path="/system/users" element={<UserManagementRoute />} />
+            {Object.keys(pages).filter((path) => !['/dashboard', '/approvals', '/system', '/system/users', '/profile', '/reports'].includes(path) && !path.startsWith('/attendance') && !path.startsWith('/salary')).map((path) => <Route key={path} path={path} element={<PageRoute path={path} />} />)}
             <Route path="/hr/flows/:processId" element={<DynamicPageRoute type="flowDetail" />} />
+            <Route path="/salary/accounts/:accountId/items" element={<DynamicPageRoute type="salaryItems" />} />
+            <Route path="/salary/batches/:batchId" element={<DynamicPageRoute type="salaryBatchDetail" />} />
             <Route path="/system/roles/:roleId" element={<DynamicPageRoute type="roleDetail" />} />
             <Route path="/approval" element={<Navigate to="/approvals" replace />} />
             <Route path="/organization-employees" element={<Navigate to="/organization" replace />} />

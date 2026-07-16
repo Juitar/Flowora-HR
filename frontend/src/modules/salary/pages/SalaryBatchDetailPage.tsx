@@ -9,12 +9,18 @@ import { salaryApi, SalaryApiError } from '../api/salaryApi'
 import { useSalaryQuery } from '../hooks/useSalaryQuery'
 import type { SalaryAdjustment, SalaryAttempt, SalaryBatch, SalaryDetail } from '../types/salary'
 import { batchStatusMeta, money } from './SalaryBatchesPage'
+import { useAuthStore } from '../../auth/store'
 
 type Operation = 'CALCULATE' | 'SUBMIT' | 'PUBLISH' | 'PAID' | 'ARCHIVE' | 'CANCEL'
 
 const operationTitle: Record<Operation, string> = { CALCULATE: '计算/恢复批次', SUBMIT: '提交审批', PUBLISH: '发布工资条', PAID: '确认实发', ARCHIVE: '归档批次', CANCEL: '撤销批次' }
 
 export default function SalaryBatchDetailPage() {
+  const permissions = useAuthStore((state) => state.permissions)
+  const canCalculate = permissions.includes('salary:batch:calculate')
+  const canSubmit = permissions.includes('salary:batch:submit')
+  const canPublish = permissions.includes('salary:payslip:publish')
+  const canCancel = permissions.includes('salary:batch:create')
   const { batchId = '' } = useParams()
   const [operation, setOperation] = useState<Operation>()
   const [operationText, setOperationText] = useState('')
@@ -46,15 +52,15 @@ export default function SalaryBatchDetailPage() {
   const actionButtons = useMemo(() => {
     if (!batch) return null
     const buttons = []
-    if (['DRAFT', 'FAILED', 'BLOCKED', 'REJECTED'].includes(batch.status)) buttons.push(<Button key="calc" type="primary" onClick={() => setOperation('CALCULATE')}>{batch.status === 'DRAFT' ? '开始计算' : '人工恢复'}</Button>)
-    if (batch.status === 'CALCULATED') buttons.push(<Button key="submit" type="primary" onClick={() => setOperation('SUBMIT')}>提交审批</Button>)
-    if (batch.status === 'APPROVED') buttons.push(<Button key="publish" type="primary" onClick={() => setOperation('PUBLISH')}>发布工资条</Button>)
-    if (batch.status === 'PUBLISHED') buttons.push(<Button key="paid" type="primary" onClick={() => setOperation('PAID')}>确认实发</Button>)
-    if (batch.status === 'PAID') buttons.push(<Button key="archive" type="primary" onClick={() => setOperation('ARCHIVE')}>归档</Button>)
-    if (['DRAFT', 'FAILED', 'BLOCKED', 'CALCULATED', 'REJECTED'].includes(batch.status)) buttons.push(<Button key="cancel" danger onClick={() => setOperation('CANCEL')}>撤销批次</Button>)
-    if (batch.status === 'APPROVING') buttons.push(<Tooltip key="approval" title="需先在审批中心取消流程，待回调进入驳回状态后再撤销。"><Button disabled>正在审批</Button></Tooltip>)
+    if (canCalculate && ['DRAFT', 'FAILED', 'BLOCKED', 'REJECTED'].includes(batch.status)) buttons.push(<Button key="calc" type="primary" onClick={() => setOperation('CALCULATE')}>{batch.status === 'DRAFT' ? '开始计算' : '人工恢复'}</Button>)
+    if (canSubmit && batch.status === 'CALCULATED') buttons.push(<Button key="submit" type="primary" onClick={() => setOperation('SUBMIT')}>提交审批</Button>)
+    if (canPublish && batch.status === 'APPROVED') buttons.push(<Button key="publish" type="primary" onClick={() => setOperation('PUBLISH')}>发布工资条</Button>)
+    if (canPublish && batch.status === 'PUBLISHED') buttons.push(<Button key="paid" type="primary" onClick={() => setOperation('PAID')}>确认实发</Button>)
+    if (canPublish && batch.status === 'PAID') buttons.push(<Button key="archive" type="primary" onClick={() => setOperation('ARCHIVE')}>归档</Button>)
+    if (canCancel && ['DRAFT', 'FAILED', 'BLOCKED', 'CALCULATED', 'REJECTED'].includes(batch.status)) buttons.push(<Button key="cancel" danger onClick={() => setOperation('CANCEL')}>撤销批次</Button>)
+    if (canCancel && batch.status === 'APPROVING') buttons.push(<Tooltip key="approval" title="需先在审批中心取消流程，待回调进入驳回状态后再撤销。"><Button disabled>正在审批</Button></Tooltip>)
     return <Space wrap>{buttons}</Space>
-  }, [batch])
+  }, [batch, canCalculate, canSubmit, canPublish, canCancel])
 
   const deleteAdjustment = async (adjustment: SalaryAdjustment) => {
     if (!batch) return
@@ -72,7 +78,7 @@ export default function SalaryBatchDetailPage() {
         <section className="salary-workspace-card"><div className="salary-detail-header"><Descriptions column={{ xs: 1, sm: 2, lg: 4 }} size="small" items={[{ key: 'month', label: '薪资月份', children: batch.salaryMonth }, { key: 'code', label: '业务编码', children: batch.businessCode }, { key: 'scope', label: '员工范围', children: batch.employeeScope }, { key: 'version', label: '当前版本', children: batch.version }]} />{actionButtons}</div><Tabs items={[
           { key: 'details', label: `薪资明细 ${query.state.data?.details.length ?? 0}`, children: <Table<SalaryDetail> rowKey={(row) => String(row.id)} dataSource={query.state.data?.details ?? []} columns={[{ title: '员工 ID', dataIndex: 'employeeId', render: (value) => String(value) }, { title: '薪资项', render: (_, row) => <div><strong>{row.itemName}</strong><small className="salary-cell-note">{row.itemCode}</small></div> }, { title: '金额', dataIndex: 'amount', align: 'right', render: money }, { title: '来源', dataIndex: 'sourceType', render: (value) => <Tag>{value}</Tag> }, { title: '备注', dataIndex: 'remark', render: (value) => value || '--' }]} pagination={{ pageSize: 20 }} scroll={{ x: 820 }} /> },
           { key: 'attempts', label: `计算尝试 ${query.state.data?.attempts.length ?? 0}`, children: <Table<SalaryAttempt> rowKey={(row) => String(row.id)} dataSource={query.state.data?.attempts ?? []} columns={[{ title: '轮次', dataIndex: 'attemptNo' }, { title: '触发方式', dataIndex: 'triggerType' }, { title: '状态', dataIndex: 'status', render: (value) => <Tag color={value === 'SUCCESS' ? 'success' : value === 'FAILED' ? 'error' : 'processing'}>{value}</Tag> }, { title: '失败类型', dataIndex: 'failureType', render: (value) => value || '--' }, { title: '处理说明', dataIndex: 'handlingRemark', render: (value) => value || '--' }, { title: '开始时间', dataIndex: 'startedTime', render: (value) => value ? dayjs(value).format('MM-DD HH:mm:ss') : '--' }, { title: '结束时间', dataIndex: 'finishedTime', render: (value) => value ? dayjs(value).format('MM-DD HH:mm:ss') : '--' }]} pagination={false} scroll={{ x: 940 }} /> },
-          { key: 'adjustments', label: `人工调整 ${query.state.data?.adjustments.length ?? 0}`, children: <><div className="salary-tab-actions"><Tooltip title="需要员工账套与可编辑薪资项候选契约，当前不允许手填 ID。"><Button disabled icon={<PlusOutlined />}>新增调整</Button></Tooltip></div><Table<SalaryAdjustment> rowKey={(row) => String(row.id)} dataSource={query.state.data?.adjustments ?? []} columns={[{ title: '员工 ID', dataIndex: 'employeeId', render: (value) => String(value) }, { title: '薪资项', dataIndex: 'itemCode' }, { title: '调整前', dataIndex: 'beforeAmount', align: 'right', render: money }, { title: '调整后', dataIndex: 'afterAmount', align: 'right', render: money }, { title: '原因', dataIndex: 'reason' }, { title: '操作', render: (_, row) => ['CALCULATED', 'REJECTED'].includes(batch.status) ? <Popconfirm title="删除后批次将返回草稿，是否继续？" onConfirm={() => deleteAdjustment(row)}><Button danger type="link" icon={<DeleteOutlined />} loading={acting}>删除</Button></Popconfirm> : '--' }]} pagination={false} scroll={{ x: 900 }} /></> },
+          ...(canCalculate ? [{ key: 'adjustments', label: `人工调整 ${query.state.data?.adjustments.length ?? 0}`, children: <><div className="salary-tab-actions"><Tooltip title="需要员工账套与可编辑薪资项候选契约，当前不允许手填 ID。"><Button disabled icon={<PlusOutlined />}>新增调整</Button></Tooltip></div><Table<SalaryAdjustment> rowKey={(row) => String(row.id)} dataSource={query.state.data?.adjustments ?? []} columns={[{ title: '员工 ID', dataIndex: 'employeeId', render: (value) => String(value) }, { title: '薪资项', dataIndex: 'itemCode' }, { title: '调整前', dataIndex: 'beforeAmount', align: 'right', render: money }, { title: '调整后', dataIndex: 'afterAmount', align: 'right', render: money }, { title: '原因', dataIndex: 'reason' }, { title: '操作', render: (_: unknown, row: SalaryAdjustment) => ['CALCULATED', 'REJECTED'].includes(batch.status) ? <Popconfirm title="删除后批次将返回草稿，是否继续？" onConfirm={() => deleteAdjustment(row)}><Button danger type="link" icon={<DeleteOutlined />} loading={acting}>删除</Button></Popconfirm> : '--' }]} pagination={false} scroll={{ x: 900 }} /></> }] : []),
         ]} /></section>
       </>}
     </SalaryState>
