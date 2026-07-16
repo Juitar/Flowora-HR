@@ -9,6 +9,30 @@ export interface PageResult<T> {
   records: T[]
 }
 
+export interface AttendanceEmployeeCandidate {
+  employeeId: Identifier
+  employeeNo: string
+  name: string
+  departmentId: Identifier
+  departmentName: string
+  status: number
+}
+
+export interface AttendanceDepartmentCandidate {
+  departmentId: Identifier
+  departmentName: string
+  status: string
+}
+
+export interface AttendanceEmployeeSummary {
+  employeeId: Identifier
+  employeeNo: string
+  name: string
+  departmentId: Identifier
+  departmentName?: string | null
+  employmentStatus: string
+}
+
 export interface AttendanceOverview {
   summaryMonth: string
   monthlyEmployeeCount: number
@@ -99,6 +123,17 @@ export interface EmployeeShift {
   remark?: string | null
 }
 
+export interface EmployeeShiftPayload {
+  employeeId: Identifier
+  shiftDate: string
+  attendanceGroupId: Identifier
+  shiftType: string
+  onDutyTime?: string | null
+  offDutyTime?: string | null
+  status: string
+  remark?: string | null
+}
+
 export interface AttendanceRecord {
   id: Identifier
   employeeId: Identifier
@@ -159,6 +194,10 @@ export interface GroupFormValues {
   needGps: boolean
   points: AttendancePoint[]
   status: string
+  scopeType?: 'EMPLOYEE' | 'DEPARTMENT'
+  scopeIds?: Identifier[]
+  effectiveStartDate?: Dayjs
+  effectiveEndDate?: Dayjs
 }
 
 export type RemoteStatus = 'idle' | 'loading' | 'success' | 'empty' | 'forbidden' | 'unavailable' | 'error'
