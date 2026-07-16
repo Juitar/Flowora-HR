@@ -26,6 +26,7 @@ export const aiApi = {
   async updateSession(id: string, title: string, version: number): Promise<AiSession> { const response = await httpClient.patch<Result<AiSession>>(`/v1/ai/sessions/${id}`, { title, version }, aiResponseConfig); return response.data.data },
   async messages(id: string): Promise<AiMessage[]> { const response = await httpClient.get<Result<AiMessage[]>>(`/v1/ai/sessions/${id}/messages`, aiResponseConfig); return response.data.data },
   async cancel(id: string): Promise<void> { await httpClient.post<Result<null>>(`/v1/ai/messages/${id}/cancel`) },
+  async todos(): Promise<Record<string, unknown>> { const response = await httpClient.post<Result<Record<string, unknown>>>('/v1/ai/todos'); return response.data.data },
 }
 
 export async function streamAiMessage(input: { sessionId: string; question: string; route: string; onEvent: (name: string, event: AiStreamEvent) => void }): Promise<void> {
