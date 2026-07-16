@@ -1,6 +1,7 @@
 package com.flowora.hr.modules.employee.service;
 import com.flowora.hr.common.result.PageResult; import com.flowora.hr.modules.employee.dto.*; import com.flowora.hr.modules.employee.vo.*;
 import com.flowora.hr.modules.organization.integration.EmployeeSummary; import java.time.LocalDateTime; import java.util.*;
+import com.fasterxml.jackson.databind.annotation.JsonSerialize; import com.fasterxml.jackson.databind.ser.std.ToStringSerializer;
 public interface EmployeeQueryService {
  EmployeePageVO page(EmployeeListQuery query); EmployeeDetailVO detail(Long id); FieldPermissionsVO editableFields(Long id);
  PageResult<EmployeeChangeLogView> changeLogs(Long id,long page,long pageSize);
@@ -21,5 +22,5 @@ public interface EmployeeQueryService {
  EmployeeLifecycleSnapshot lifecycleSnapshot(Long employeeId);
  boolean phoneExists(String phone);
  List<SalaryProfileVO> batchSalaryProfiles(SalaryProfileBatchQuery query);
- record EmployeeChangeLogView(Long id,String fieldName,String fieldDesc,String oldValue,String newValue,String changeType,Long operatorId,LocalDateTime createTime) {}
+ record EmployeeChangeLogView(@JsonSerialize(using = ToStringSerializer.class) Long id,String fieldName,String fieldDesc,String oldValue,String newValue,String changeType,@JsonSerialize(using = ToStringSerializer.class) Long operatorId,LocalDateTime createTime) {}
 }

@@ -5,6 +5,7 @@ import com.flowora.hr.common.exception.GlobalExceptionHandler;
 import com.flowora.hr.modules.organization.service.OrganizationCommandService;
 import com.flowora.hr.modules.organization.service.OrganizationQueryService;
 import com.flowora.hr.modules.organization.vo.OrganizationTreeVO;
+import com.flowora.hr.modules.organization.vo.OrganizationNodeVO;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -39,6 +40,21 @@ class OrganizationControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))
                 .andExpect(jsonPath("$.data.dataVersion").value("org-8"));
+    }
+
+    @Test
+    @WithMockUser(authorities = "org:tree:view")
+    void serializesLargeOrganizationNodeIdsAsStrings() throws Exception {
+        long id = 310000000000000001L;
+        OrganizationNodeVO node = new OrganizationNodeVO(id, "DEPARTMENT", id, null, "总部", "HQ", null,
+                null, null, null, null, null, false, 0, 1, 1, false, 0, 0, 0, List.of());
+        when(queryService.tree(any(), any(Integer.class), any(Boolean.class), any(), any(), any()))
+                .thenReturn(new OrganizationTreeVO(List.of(node), "org-8"));
+
+        mockMvc.perform(get("/api/v1/organization/tree"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.nodes[0].nodeId").value(String.valueOf(id)))
+                .andExpect(jsonPath("$.data.nodes[0].businessId").value(String.valueOf(id)));
     }
 
     @Test

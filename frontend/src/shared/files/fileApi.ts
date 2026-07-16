@@ -11,7 +11,7 @@ export const fileApi = {
     const body = new FormData()
     body.append('file', file)
     if (scope.businessType) body.append('businessType', scope.businessType)
-    if (scope.businessId) body.append('businessId', scope.businessId)
+    if (scope.businessId) body.append('businessId', String(scope.businessId))
     body.append('visibility', scope.visibility ?? 'PRIVATE')
     return unwrap(httpClient.post<Result<AttachmentMeta>>('/files/upload', body, { headers: { 'X-Request-Id': crypto.randomUUID() } }))
   },
