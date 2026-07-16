@@ -232,7 +232,7 @@ export function AppLayout() {
         <NotificationDrawer open={notificationOpen} onClose={() => setNotificationOpen(false)} onUnreadCountChange={setUnreadCount} />
 
         {/* 全局固定 AI 助手 (Flora) */}
-        <div 
+        {!floraOpen && <div
           className={`global-flora-agent ${floraOpen ? 'active' : ''}`}
           onClick={() => {
             const nextOpen = !floraOpen
@@ -245,7 +245,7 @@ export function AppLayout() {
           <div className="flora-hover-bubble">
             需要我帮你配置系统吗？
           </div>
-        </div>
+        </div>}
 
         <AssistantPanel open={floraOpen} onClose={() => { setFloraOpen(false); setFloraState('idle') }} onStateChange={setFloraState} />
       </div>

@@ -2,6 +2,8 @@ import { CloseOutlined, FileTextOutlined, PlusOutlined, StopOutlined } from '@an
 import { Alert, Button, Collapse, Empty, Input, List, Skeleton, Space } from 'antd'
 import { useCallback, useEffect, useState } from 'react'
 import { useLocation } from 'react-router-dom'
+import ReactMarkdown from 'react-markdown'
+import remarkGfm from 'remark-gfm'
 import { FloraAgent, type FloraState } from '../../../shared/components/FloraAgent'
 import { aiApi, streamAiMessage, type AiMessage, type AiSession } from '../api'
 
@@ -61,7 +63,7 @@ export function AssistantPanel({ open, onClose, onStateChange }: { open: boolean
     <div className="flora-panel-header"><div className="flora-panel-title"><FloraAgent state={assistantId ? 'thinking' : 'listening'} size={28} /><h3>Flora 智能助手</h3></div><Button type="text" icon={<CloseOutlined />} aria-label="关闭智能助手" onClick={onClose} /></div>
     <div className="flora-session-bar"><Button icon={<PlusOutlined />} onClick={() => void createSession()}>新会话</Button><Button type="text" icon={<FileTextOutlined />} aria-label="草稿入口" disabled>草稿</Button></div>
     <div className="flora-session-list">{loading ? <Skeleton active paragraph={{ rows: 2 }} /> : sessions.length ? <List size="small" dataSource={sessions} renderItem={(item) => <List.Item className={item.id === activeSession?.id ? 'flora-session-active' : undefined} onClick={() => setActiveSession(item)}>{item.title || '未命名会话'}</List.Item>} /> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无会话" />}</div>
-    <div className="flora-panel-body">{error && <Alert type="error" showIcon message={error} action={lastQuestion ? <Button size="small" onClick={() => void send(lastQuestion)}>重新生成</Button> : undefined} />}{messages.map((item) => <div key={item.id} className={`flora-msg-bubble ${item.role === 'USER' ? 'user' : 'bot'}`}>{item.role === 'ASSISTANT' && item.thinking && <Collapse ghost size="small" items={[{ key: 'thinking', label: item.content ? '思考过程' : '正在思考', children: <div>{item.thinking}</div> }]} />}{messageContent(item)}</div>)}</div>
+    <div className="flora-panel-body">{error && <Alert type="error" showIcon message={error} action={lastQuestion ? <Button size="small" onClick={() => void send(lastQuestion)}>重新生成</Button> : undefined} />}{messages.map((item) => <div key={item.id} className={`flora-msg-bubble ${item.role === 'USER' ? 'user' : 'bot'}`}>{item.role === 'ASSISTANT' && item.thinking && <Collapse ghost size="small" items={[{ key: 'thinking', label: item.content ? '思考过程' : '正在思考', children: <div>{item.thinking}</div> }]} />}{item.role === 'ASSISTANT' && item.content ? <div className="flora-markdown"><ReactMarkdown remarkPlugins={[remarkGfm]} components={{ a: ({ href, children }) => <a href={href} target="_blank" rel="noopener noreferrer">{children}</a> }}>{item.content}</ReactMarkdown></div> : messageContent(item)}</div>)}</div>
     <div className="flora-panel-footer"><Space.Compact block><Input value={input} onChange={(event) => setInput(event.target.value)} onPressEnter={() => void send()} disabled={Boolean(assistantId)} placeholder="输入你的问题" /><Button type="primary" disabled={!input.trim() || Boolean(assistantId)} onClick={() => void send()}>发送</Button>{assistantId && <Button danger icon={<StopOutlined />} aria-label="停止生成" onClick={() => void cancel()} />}</Space.Compact></div>
   </aside>
 }

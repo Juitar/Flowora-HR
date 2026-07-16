@@ -6157,6 +6157,36 @@ body {
   box-shadow: 0 18px 50px rgb(40 58 110 / 12%);
 }
 
+.flora-markdown {
+  overflow-wrap: anywhere;
+}
+.flora-markdown > :first-child { margin-top: 0; }
+.flora-markdown > :last-child { margin-bottom: 0; }
+.flora-markdown p,
+.flora-markdown ul,
+.flora-markdown ol,
+.flora-markdown blockquote,
+.flora-markdown pre,
+.flora-markdown table { margin: 0 0 10px; }
+.flora-markdown ul,
+.flora-markdown ol { padding-left: 20px; }
+.flora-markdown h1,
+.flora-markdown h2,
+.flora-markdown h3,
+.flora-markdown h4 { margin: 14px 0 8px; font-size: 14px; line-height: 1.35; }
+.flora-markdown code { padding: 1px 4px; border-radius: 3px; font-family: Consolas, "Courier New", monospace; font-size: 0.92em; }
+.flora-markdown pre { overflow-x: auto; padding: 10px; border-radius: 4px; }
+.flora-markdown pre code { padding: 0; background: transparent; }
+.flora-markdown blockquote { margin-left: 0; padding-left: 10px; border-left: 3px solid var(--accent-blue); }
+.flora-markdown table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; }
+.flora-markdown th,
+.flora-markdown td { padding: 5px 7px; border: 1px solid rgba(113, 132, 166, 0.25); text-align: left; white-space: nowrap; }
+.flora-markdown a { color: var(--accent-blue); text-decoration: underline; }
+.flowora-light .flora-markdown code,
+.flowora-light .flora-markdown pre { background: rgba(104, 123, 255, 0.08); }
+.flowora-dark .flora-markdown code,
+.flowora-dark .flora-markdown pre { background: rgba(255, 255, 255, 0.08); }
+
 .notification-loading {
   min-height: 220px;
   display: grid;
