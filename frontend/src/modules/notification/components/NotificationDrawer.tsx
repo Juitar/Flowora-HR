@@ -1,6 +1,7 @@
 import { ExclamationCircleOutlined, ReloadOutlined } from '@ant-design/icons'
 import { Alert, Button, Drawer, Empty, List, Modal, Space, Spin, Tag, Typography, message } from 'antd'
 import { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import type { NotificationMessage } from '../types'
 import { useNotifications } from '../hooks/useNotifications'
 
@@ -12,6 +13,7 @@ type NotificationDrawerProps = {
 
 export function NotificationDrawer({ open, onClose, onUnreadCountChange }: NotificationDrawerProps) {
   const notifications = useNotifications(true)
+  const navigate = useNavigate()
   const [selected, setSelected] = useState<NotificationMessage | null>(null)
   const [markingAll, setMarkingAll] = useState(false)
 
@@ -68,8 +70,20 @@ export function NotificationDrawer({ open, onClose, onUnreadCountChange }: Notif
       {selected && <Space direction="vertical" size={16} className="notification-detail">
         <Space><Tag color={selected.priority === 'HIGH' ? 'error' : 'default'}>{selected.priority === 'HIGH' ? '重要通知' : '通知'}</Tag><Typography.Text type="secondary">{selected.readStatus === 'READ' ? '已读' : '未读'}</Typography.Text></Space>
         <Typography.Paragraph>{selected.content}</Typography.Paragraph>
-        {selected.linkUrl && <Alert showIcon type="info" icon={<ExclamationCircleOutlined />} message="关联业务入口" description="此通知的关联业务需在目标页面重新执行权限校验。" />}
+        {selected.linkUrl && resolveInternalTarget(selected.linkUrl) && <Alert showIcon type="info" icon={<ExclamationCircleOutlined />} message="关联业务入口" description="目标页面会继续执行路由和后端权限校验。" action={<Button size="small" onClick={() => { const target = resolveInternalTarget(selected.linkUrl); if (target) { setSelected(null); onClose(); navigate(target) } }}>前往查看</Button>} />}
       </Space>}
     </Modal>
   </>
+}
+
+function resolveInternalTarget(linkUrl?: string | null): string | null {
+  if (!linkUrl) return null
+  try {
+    const target = new URL(linkUrl, window.location.origin)
+    return target.origin === window.location.origin && target.pathname.startsWith('/')
+      ? `${target.pathname}${target.search}${target.hash}`
+      : null
+  } catch {
+    return null
+  }
 }

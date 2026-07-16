@@ -14,7 +14,9 @@ import sidebarDecor2Light from '../assets/illustrations/sidebars/sidebar-bottom-
 import sidebarDecor3Light from '../assets/illustrations/sidebars/sidebar-bottom-r1-c3.svg?url'
 import { useAuthStore } from '../modules/auth/store'
 import { NotificationDrawer } from '../modules/notification/components/NotificationDrawer'
+import { useNotificationUnreadCount } from '../modules/notification/hooks/useNotifications'
 import { AssistantPanel } from '../modules/ai/components/AssistantPanel'
+import { AppErrorBoundary } from '../shared/components/AppErrorBoundary'
 
 
 const { Header, Sider, Content } = Layout
@@ -95,7 +97,7 @@ export function AppLayout() {
   const { menus, user, roles, logout } = useAuthStore()
   const [floraOpen, setFloraOpen] = useState(false)
   const [notificationOpen, setNotificationOpen] = useState(false)
-  const [unreadCount, setUnreadCount] = useState(0)
+  const notifications = useNotificationUnreadCount(true)
   const [floraState, setFloraState] = useState<FloraState>('idle')
 
   const navigate = useNavigate()
@@ -203,7 +205,7 @@ export function AppLayout() {
                   className="theme-toggle-btn"
                 />
                 <Tooltip title="通知中心">
-                  <Badge count={unreadCount} size="small" overflowCount={99}>
+                  <Badge count={notifications.unreadCount} size="small" overflowCount={99}>
                     <Button type="text" shape="circle" icon={<BellOutlined />} aria-label="打开通知中心" onClick={() => setNotificationOpen(true)} />
                   </Badge>
                 </Tooltip>
@@ -224,12 +226,12 @@ export function AppLayout() {
               </div>
             </Header>
             <Content className="page-content">
-              <Outlet />
+              <AppErrorBoundary scope="page"><Outlet /></AppErrorBoundary>
             </Content>
           </Layout>
         </Layout>
 
-        <NotificationDrawer open={notificationOpen} onClose={() => setNotificationOpen(false)} onUnreadCountChange={setUnreadCount} />
+        <NotificationDrawer open={notificationOpen} onClose={() => setNotificationOpen(false)} onUnreadCountChange={notifications.setUnreadCount} />
 
         {/* 全局固定 AI 助手 (Flora) */}
         {!floraOpen && <div

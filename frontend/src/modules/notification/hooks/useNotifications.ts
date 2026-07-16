@@ -80,3 +80,21 @@ export function useNotifications(enabled: boolean) {
 
   return { ...state, reload, markRead, markAllRead }
 }
+
+export function useNotificationUnreadCount(enabled: boolean) {
+  const [unreadCount, setUnreadCount] = useState(0)
+
+  const refreshUnreadCount = useCallback(async () => {
+    try {
+      setUnreadCount(await notificationApi.unreadCount())
+    } catch {
+      // The drawer preserves the actionable error state. A failed badge refresh must not block the shell.
+    }
+  }, [])
+
+  useEffect(() => {
+    if (enabled) void refreshUnreadCount()
+  }, [enabled, refreshUnreadCount])
+
+  return { unreadCount, setUnreadCount, refreshUnreadCount }
+}
