@@ -1,0 +1,7 @@
+import { ApartmentOutlined, TeamOutlined, UserOutlined } from '@ant-design/icons'
+import { Button } from 'antd'
+import type { ReactNode } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
+import HeroArtwork from '../../assets/illustrations/heroes/hero_main.svg?react'
+const links = [{ to: '/organization', label: '组织概览', icon: <TeamOutlined /> }, { to: '/organization/tree', label: '组织架构', icon: <ApartmentOutlined /> }, { to: '/organization/employees', label: '员工名录', icon: <UserOutlined /> }, { to: '/organization/positions', label: '职位管理', icon: <ApartmentOutlined /> }]
+export function OrganizationShell({ title, description, extra, children }: { title: string; description: string; extra?: ReactNode; children: ReactNode }) { const location = useLocation(); const navigate = useNavigate(); return <main className="organization-page"><section className="organization-hero"><div className="organization-hero-copy"><span>PEOPLE & ORGANIZATION</span><h1>{title}</h1><p>{description}</p><nav aria-label="组织与员工管理二级页面">{links.map((item) => <Button key={item.to} type={location.pathname === item.to ? 'primary' : 'text'} icon={item.icon} onClick={() => navigate(item.to)}>{item.label}</Button>)}</nav></div>{extra && <div className="organization-hero-extra">{extra}</div>}<div className="organization-hero-art" aria-hidden="true"><HeroArtwork /></div></section>{children}</main> }

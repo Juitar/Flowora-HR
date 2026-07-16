@@ -1,0 +1,122 @@
+import { DeleteOutlined, EditOutlined, MergeCellsOutlined, PlusOutlined, ReloadOutlined, RetweetOutlined } from '@ant-design/icons'
+import { Alert, Button, Drawer, Form, Input, InputNumber, Modal, Popconfirm, Select, Space, Tree, message } from 'antd'
+import type { DataNode } from 'antd/es/tree'
+import type { Key } from 'react'
+import { useMemo, useState } from 'react'
+import { useAuthStore } from '../../auth/store'
+import { organizationApi } from '../api'
+import { OrganizationShell } from '../OrganizationShell'
+import { OrganizationState } from '../OrganizationState'
+import { useOrganizationQuery } from '../useOrganizationQuery'
+import type { Department, OrganizationNode } from '../types'
+
+const toNode = (item: OrganizationNode): DataNode => ({
+  key: item.nodeId,
+  title: <span><strong>{item.name}</strong>{item.nodeType === 'EMPLOYEE' && <small> {item.positionName ?? '员工'}</small>}</span>,
+  isLeaf: item.nodeType === 'EMPLOYEE' || !item.hasChildren,
+  children: item.children?.map(toNode),
+})
+const flatten = (items: Department[], prefix = ''): Array<Department & { path: string }> => items.flatMap((item) => {
+  const path = prefix ? `${prefix} / ${item.name}` : item.name
+  return [{ ...item, path }, ...flatten(item.children ?? [], path)]
+})
+const flattenNodes = (items: OrganizationNode[]): OrganizationNode[] => items.flatMap((item) => [item, ...flattenNodes(item.children ?? [])])
+const replaceChildren = (items: OrganizationNode[], key: string, children: OrganizationNode[]): OrganizationNode[] => items.map((item) => item.nodeId === key ? { ...item, children } : { ...item, children: replaceChildren(item.children ?? [], key, children) })
+
+export default function OrganizationTreePage() {
+  const permissions = useAuthStore((state) => state.permissions)
+  const canManageDepartments = permissions.includes('org:dept:manage')
+  const canMoveDepartments = permissions.includes('org:department:move')
+  const canMergeDepartments = permissions.includes('org:dept:merge')
+  const treeQuery = useOrganizationQuery((signal) => organizationApi.tree(signal), [])
+  const departmentsQuery = useOrganizationQuery((signal) => organizationApi.departments(signal), [])
+  const [nodes, setNodes] = useState<OrganizationNode[]>()
+  const [departmentNodes, setDepartmentNodes] = useState<Department[]>()
+  const [selected, setSelected] = useState<OrganizationNode>()
+  const [expandedKeys, setExpandedKeys] = useState<Key[]>([])
+  const [loadedKeys, setLoadedKeys] = useState<Key[]>([])
+  const [drawer, setDrawer] = useState<'create' | 'edit' | 'move'>()
+  const [mergeOpen, setMergeOpen] = useState(false)
+  const [preview, setPreview] = useState<{ sourceDept: { id: string; name: string }; targetDept: { id: string; name: string }; affectedEmployeeCount: number; childDeptCount: number; warnings: string[] }>()
+  const [saving, setSaving] = useState(false)
+  const [form] = Form.useForm()
+  const [mergeForm] = Form.useForm()
+  const sourceNodes = nodes ?? treeQuery.state.data?.nodes ?? []
+  const departments = useMemo(() => flatten(departmentNodes ?? departmentsQuery.state.data ?? []), [departmentNodes, departmentsQuery.state.data])
+  const ready = treeQuery.state.status === 'success' && departmentsQuery.state.status === 'success'
+  const isDepartmentSelected = selected?.nodeType === 'DEPARTMENT'
+  const departmentOptions = departments.map((item) => ({ value: item.id, label: `${item.path} (${item.code})` }))
+
+  const reload = async () => {
+    const previousNodes = sourceNodes
+    const requestedExpanded = new Set(expandedKeys.map(String))
+    const previousSelectedId = selected?.nodeId
+    try {
+      const [tree, departmentTree] = await Promise.all([organizationApi.tree(), organizationApi.departments()])
+      let restored = tree.nodes
+      const previousById = new Map(flattenNodes(previousNodes).map((node) => [node.nodeId, node]))
+      const orderedExpanded = [...requestedExpanded]
+        .map((nodeId) => previousById.get(nodeId))
+        .filter((node): node is OrganizationNode => Boolean(node && node.nodeType === 'DEPARTMENT' && node.hasChildren))
+        .sort((left, right) => (left.parentNodeId ? 1 : 0) - (right.parentNodeId ? 1 : 0))
+      const restoredKeys: string[] = []
+      for (const previous of orderedExpanded) {
+        const current = flattenNodes(restored).find((node) => node.nodeId === previous.nodeId)
+        if (!current || current.nodeType !== 'DEPARTMENT' || !current.hasChildren) continue
+        const children = await organizationApi.children(current.nodeId)
+        restored = replaceChildren(restored, current.nodeId, children.records)
+        restoredKeys.push(current.nodeId)
+      }
+      setNodes(restored)
+      setDepartmentNodes(departmentTree)
+      setExpandedKeys(restoredKeys)
+      setLoadedKeys(restoredKeys)
+      setSelected(previousSelectedId ? flattenNodes(restored).find((node) => node.nodeId === previousSelectedId) : undefined)
+    } catch (error) {
+      message.error(error instanceof Error ? error.message : '刷新组织树失败')
+    }
+  }
+
+  const openDrawer = (type: 'create' | 'edit' | 'move') => {
+    form.resetFields()
+    setDrawer(type)
+    if (type === 'create') form.setFieldsValue({ parentId: isDepartmentSelected ? selected.businessId : undefined, sortOrder: 0 })
+    if (type === 'edit' && selected) form.setFieldsValue({ name: selected.name, sortOrder: selected.sortOrder ?? 0 })
+    if (type === 'move') form.setFieldsValue({ targetParentDepartmentId: undefined, sortOrder: selected?.sortOrder ?? 0 })
+  }
+  const saveDepartment = async () => {
+    const values = await form.validateFields()
+    setSaving(true)
+    try {
+      if (drawer === 'create') await organizationApi.createDepartment(values)
+      if (drawer === 'edit' && selected) await organizationApi.updateDepartment(selected.businessId, values)
+      if (drawer === 'move' && selected) await organizationApi.moveDepartment(selected.businessId, { ...values, version: treeQuery.state.data?.dataVersion ?? '' })
+      message.success('组织架构已更新')
+      setDrawer(undefined)
+      await reload()
+    } catch (error) { message.error(error instanceof Error ? error.message : '保存失败') } finally { setSaving(false) }
+  }
+  const loadChildren = async (node: DataNode) => {
+    const current = flattenNodes(sourceNodes).find((item) => item.nodeId === String(node.key))
+    if (!current || current.nodeType !== 'DEPARTMENT' || !current.hasChildren) return
+    try {
+      const children = await organizationApi.children(current.nodeId)
+      setNodes((value) => replaceChildren(value ?? sourceNodes, current.nodeId, children.records))
+    } catch (error) { message.error(error instanceof Error ? error.message : '加载子节点失败') }
+  }
+  const remove = async () => {
+    if (!isDepartmentSelected || !selected) return
+    try { await organizationApi.deleteDepartment(selected.businessId); message.success('部门已删除'); await reload() } catch (error) { message.error(error instanceof Error ? error.message : '删除失败') }
+  }
+  const previewMerge = async () => {
+    if (!selected) return
+    try { setPreview(await organizationApi.previewMerge(selected.businessId, (await mergeForm.validateFields()).targetId)) } catch (error) { message.error(error instanceof Error ? error.message : '无法预检合并') }
+  }
+  const confirmMerge = async () => {
+    if (!selected || !preview) return
+    setSaving(true)
+    try { await organizationApi.merge(selected.businessId, preview.targetDept.id); message.success('部门已合并'); setMergeOpen(false); setPreview(undefined); await reload() } catch (error) { message.error(error instanceof Error ? error.message : '部门合并失败') } finally { setSaving(false) }
+  }
+
+  return <OrganizationShell title="组织架构" description="部门层级和成员节点以服务端组织快照为准。" extra={<Button icon={<ReloadOutlined />} onClick={reload}>刷新组织树</Button>}><section className="organization-workspace"><div className="organization-toolbar"><Space wrap><Button type="primary" icon={<PlusOutlined />} disabled={!ready || !canManageDepartments} onClick={() => openDrawer('create')}>新增部门</Button><Button icon={<EditOutlined />} disabled={!ready || !canManageDepartments || !isDepartmentSelected} onClick={() => openDrawer('edit')}>编辑</Button><Button icon={<RetweetOutlined />} disabled={!ready || !canMoveDepartments || !isDepartmentSelected} onClick={() => openDrawer('move')}>移动</Button><Button icon={<MergeCellsOutlined />} disabled={!ready || !canMergeDepartments || !isDepartmentSelected} onClick={() => { mergeForm.resetFields(); setPreview(undefined); setMergeOpen(true) }}>合并</Button><Popconfirm title="确认删除当前部门？" onConfirm={remove}><Button danger icon={<DeleteOutlined />} disabled={!ready || !canManageDepartments || !isDepartmentSelected}>删除</Button></Popconfirm></Space><span>{selected ? `已选择：${selected.name}` : '选择一个部门节点以维护组织架构'}</span></div><OrganizationState status={treeQuery.state.status} message={treeQuery.state.message} onRetry={reload}><Tree showLine blockNode treeData={sourceNodes.map(toNode)} selectedKeys={selected ? [selected.nodeId] : []} expandedKeys={expandedKeys} loadedKeys={loadedKeys} onExpand={setExpandedKeys} onLoad={setLoadedKeys} onSelect={(_, info) => setSelected(flattenNodes(sourceNodes).find((item) => item.nodeId === String(info.node.key)))} loadData={loadChildren} /></OrganizationState></section><Drawer title={drawer === 'create' ? '新增部门' : drawer === 'move' ? '移动部门' : '编辑部门'} width={520} open={Boolean(drawer)} onClose={() => { form.resetFields(); setDrawer(undefined) }} extra={<Button type="primary" loading={saving} onClick={saveDepartment}>保存</Button>}><Form form={form} layout="vertical"><Form.Item name="name" label="部门名称" rules={[{ required: true, max: 64 }]}><Input /></Form.Item>{drawer === 'create' && <><Form.Item label="部门编码"><Input disabled value="保存后由系统自动生成" /></Form.Item><Form.Item name="parentId" label="上级部门"><Select allowClear showSearch optionFilterProp="label" options={departmentOptions} /></Form.Item></>}{drawer === 'move' && <Form.Item name="targetParentDepartmentId" label="目标上级部门"><Select allowClear showSearch optionFilterProp="label" options={departmentOptions.filter((item) => item.value !== selected?.businessId)} /></Form.Item>}<Form.Item name="sortOrder" label="排序值" rules={[{ required: true }]}><InputNumber min={0} max={1000000} /></Form.Item><Form.Item name="description" label="说明"><Input.TextArea rows={4} maxLength={256} /></Form.Item></Form></Drawer><Modal title="合并部门" open={mergeOpen} onCancel={() => setMergeOpen(false)} onOk={preview ? confirmMerge : previewMerge} confirmLoading={saving} okText={preview ? '确认合并' : '预检合并'}><Form form={mergeForm} layout="vertical"><Form.Item label="源部门"><Input disabled value={selected?.name} /></Form.Item><Form.Item name="targetId" label="目标部门" rules={[{ required: true, message: '请选择目标部门' }]}><Select showSearch optionFilterProp="label" options={departmentOptions.filter((item) => item.value !== selected?.businessId)} /></Form.Item></Form>{preview && <Alert type="warning" showIcon message={`将迁移 ${preview.affectedEmployeeCount} 名直属员工和 ${preview.childDeptCount} 个子部门`} description={preview.warnings.join('；') || `目标部门：${preview.targetDept.name}`} />}</Modal></OrganizationShell>
+}

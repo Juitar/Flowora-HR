@@ -34,6 +34,7 @@ import java.time.LocalDateTime;
 import java.time.Duration;
 import java.util.Collection;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -59,7 +60,6 @@ public class DepartmentServiceImpl implements DepartmentService {
     public DepartmentVO create(CreateDepartmentRequest request) {
         long operatorId = operatorProvider.operatorId();
         long revision = versionService.lockAndIncrement(operatorId);
-        ensureCodeUnique(request.code());
         if (request.managerId() != null) {
             employeeGateway.validateActiveManager(request.managerId(), LocalDateTime.now());
         }
@@ -69,10 +69,12 @@ public class DepartmentServiceImpl implements DepartmentService {
         }
 
         long departmentId = IdWorker.getId();
+        String code = generatedCode(departmentId);
+        ensureCodeUnique(code);
         Department department = new Department();
         department.setId(departmentId);
         department.setName(request.name().trim());
-        department.setCode(request.code().trim().toUpperCase());
+        department.setCode(code);
         department.setParentId(parent == null ? null : parent.getId());
         department.setLevel(parent == null ? 1 : parent.getLevel() + 1);
         department.setDeptPath((parent == null ? "/" : parent.getDeptPath()) + departmentId + "/");
@@ -369,6 +371,19 @@ public class DepartmentServiceImpl implements DepartmentService {
         if (count > 0) {
             throw new BusinessException(OrganizationErrorCode.DEPARTMENT_CODE_EXISTS, "部门编码已存在");
         }
+    }
+
+    private String generatedCode(long departmentId) {
+        long space = 78_364_164L;
+        long candidate = Math.floorMod(departmentId, space);
+        for (long offset = 0; offset < space; offset++) {
+            String suffix = Long.toString((candidate + offset) % space, 36).toUpperCase(Locale.ROOT);
+            String code = "D" + "0".repeat(7 - suffix.length()) + suffix;
+            if (departmentMapper.selectCount(new LambdaQueryWrapper<Department>().eq(Department::getCode, code)) == 0) {
+                return code;
+            }
+        }
+        throw new BusinessException(OrganizationErrorCode.DEPARTMENT_CODE_EXISTS, "部门编码已耗尽");
     }
 
     private Department requireDepartment(Long id, boolean parentMessage) {

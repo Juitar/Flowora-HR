@@ -112,7 +112,7 @@ public class OrganizationCommandServiceImpl implements OrganizationCommandServic
 
     @Override
     public MergeResultVO merge(MergeDepartmentRequest request) {
-        RLock lock = redissonClient.getLock("lock:dept:merge:" + request.sourceId());
+        RLock lock = redissonClient.getLock("lock:org:department-merge");
         final MergeResultVO[] result = new MergeResultVO[1];
         withLock(lock, () -> transactionTemplate.executeWithoutResult(status -> {
             long operatorId = operatorProvider.operatorId();
