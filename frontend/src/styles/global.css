@@ -6451,6 +6451,19 @@ body {
 .system-entry-card small,
 .role-list-card small { color: var(--text-secondary-light); line-height: 1.55; }
 .system-entry-icon { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 12px; background: color-mix(in srgb, var(--accent-blue) 12%, transparent); color: var(--accent-blue); font-size: 18px; }
+.flowora-dark .system-entry-card,
+.flowora-dark .role-list-card { background: var(--surface-dark); border-color: var(--border-dark); color: var(--text-primary-dark); box-shadow: 0 12px 30px rgba(0, 0, 0, 0.16); }
+.flowora-dark .system-entry-card small,
+.flowora-dark .role-list-card small,
+.flowora-dark .role-list-card > span { color: var(--text-secondary-dark); }
+.flowora-dark .system-entry-card:hover,
+.flowora-dark .system-entry-card:focus-visible,
+.flowora-dark .role-list-card:hover,
+.flowora-dark .role-list-card:focus-visible { border-color: color-mix(in srgb, var(--accent-mint) 48%, var(--border-dark)); background: rgba(20, 42, 62, 0.9); box-shadow: 0 18px 36px rgba(0, 0, 0, 0.28); }
+.flowora-dark .system-entry-icon { background: color-mix(in srgb, var(--accent-mint) 16%, transparent); color: var(--accent-mint); }
+.flowora-dark .system-summary-grid .ant-card { background: var(--surface-dark); border-color: var(--border-dark); }
+.flowora-dark .system-summary-grid .ant-statistic-title { color: var(--text-secondary-dark); }
+.flowora-dark .system-summary-grid .ant-statistic-content { color: var(--text-primary-dark); }
 .system-filter-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 16px; }
 .system-filter-bar .ant-input-affix-wrapper { width: min(320px, 100%); }
 .system-filter-bar .ant-select { min-width: 150px; }
@@ -6464,6 +6477,10 @@ body {
 .role-detail-hero h3.ant-typography { margin-top: 0; }
 .role-detail-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr); gap: 18px; }
 .role-detail-grid > :first-child { grid-row: span 2; }
+.permission-type-grid { display: grid; gap: 18px; }
+.permission-type-grid > section { display: grid; gap: 8px; }
+.permission-type-grid .ant-tree { max-height: 240px; overflow: auto; padding: 8px; border: 1px solid var(--border-light); border-radius: 10px; }
+.flowora-dark .permission-type-grid .ant-tree { border-color: var(--border-dark); background: rgba(8, 20, 33, 0.28); }
 .system-pending-card { display: grid; gap: 20px; }
 .system-empty-state { min-height: 180px; display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 6px; padding: 20px; }
 .system-empty-state svg { width: 132px; height: 96px; margin-bottom: 4px; }
