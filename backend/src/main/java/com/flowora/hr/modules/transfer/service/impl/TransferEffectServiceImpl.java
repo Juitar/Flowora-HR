@@ -20,6 +20,8 @@ import com.flowora.hr.modules.transfer.service.TransferApplicationService;
 import com.flowora.hr.modules.transfer.vo.ConfirmOnboardResult;
 import com.flowora.hr.modules.transfer.vo.TransferActionResult;
 import lombok.RequiredArgsConstructor;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -33,6 +35,7 @@ import java.util.*;
 @Service
 @RequiredArgsConstructor
 public class TransferEffectServiceImpl implements TransferEffectService {
+    private static final Logger LOG = LoggerFactory.getLogger(TransferEffectServiceImpl.class);
     private final ObjectProvider<TransferEffectServiceImpl> self;
     private final EmployeeCryptoService crypto;
     private final TransferProcessMapper processMapper;
@@ -52,22 +55,49 @@ public class TransferEffectServiceImpl implements TransferEffectService {
     private final ObjectMapper objectMapper;
 
     @Override
-    public ConfirmOnboardResult confirmOnboard(Long id, LocalDate actual, String request) {
+    public ConfirmOnboardResult confirmOnboard(Long id, LocalDate actual, String request, Integer expectedVersion) {
+        OnboardingCoreResult core;
         try {
-            return self.getObject().confirmOnboardTx(id, actual, request);
+            core = self.getObject().confirmOnboardTx(id, actual, request, expectedVersion);
         } catch (RuntimeException ex) {
             persistFailureAfterRollback(id, ex);
             throw ex;
         }
+        return provisionAccount(core, request);
     }
 
     @Transactional
-    public ConfirmOnboardResult confirmOnboardTx(Long id, LocalDate actual, String request) {
-        TransferProcess p = approved(id, TransferType.ONBOARDING);
+    public OnboardingCoreResult confirmOnboardTx(Long id, LocalDate actual, String request,
+                                                 Integer expectedVersion) {
+        TransferProcess p = processMapper.selectForUpdate(id);
+        if (p == null || !TransferType.ONBOARDING.name().equals(p.getTransferType())) {
+            throw new BusinessException(TransferErrorCode.STATE_INVALID, "当前流程不可确认入职");
+        }
+        if (p.getStatus() == TransferStatus.EFFECTIVE.code() && p.getEmployeeId() != null) {
+            TransferEffectExecution employeeStep = executionMapper.selectOne(
+                    new LambdaQueryWrapper<TransferEffectExecution>()
+                            .eq(TransferEffectExecution::getProcessId, id)
+                            .eq(TransferEffectExecution::getStepType, "EMPLOYEE_CREATE")
+                            .eq(TransferEffectExecution::getRequestId, request + "-employee"));
+            if (employeeStep == null) {
+                throw new BusinessException(TransferErrorCode.REQUEST_REPLAY_CONFLICT,
+                        "该入职流程已由其他请求完成");
+            }
+            TransferOnboarding form = onboarding(id);
+            var employee = employeeQuery.lifecycleSnapshot(p.getEmployeeId());
+            return new OnboardingCoreResult(id, employee.employeeId(), employee.employeeNo(),
+                    p.getOrganizationVersion(), form.getName(), form.getPhone(), form.getEmail(),
+                    employee.hireDate());
+        }
+        if (p.getStatus() != TransferStatus.APPROVED.code()) {
+            throw new BusinessException(TransferErrorCode.STATE_INVALID, "当前流程不可确认入职");
+        }
+        if (!Objects.equals(p.getVersion(), expectedVersion)) {
+            throw new BusinessException(TransferErrorCode.VERSION_CONFLICT, "流程版本已变化，请刷新后重试");
+        }
         p.setEffectStatus(EffectStatus.PROCESSING.name());
         processMapper.updateById(p);
-        TransferOnboarding f = onboardingMapper.selectOne(new LambdaQueryWrapper<TransferOnboarding>()
-                .eq(TransferOnboarding::getProcessId, id));
+        TransferOnboarding f = onboarding(id);
         var created = employeeService.createEmployee(new CreateEmployeeCommand(
                 f.getName(), f.getGender(), f.getPhone(), f.getEmail(), crypto.decrypt(f.getIdCard()), actual,
                 f.getDepartmentId(), f.getPositionId(), f.getJobLevel(), f.getDirectReportId(), f.getWorkLocation(),
@@ -77,24 +107,59 @@ public class TransferEffectServiceImpl implements TransferEffectService {
                 f.getBankAccount() == null ? null : crypto.decrypt(f.getBankAccount()), f.getBankName(),
                 String.valueOf(id), p.getProcessNo(), request + "-employee"));
         recordStep(id, "EMPLOYEE_CREATE", request + "-employee", created);
-        var account = accounts.create(new AccountLifecycleGateway.AccountCreateCommand(
-                created.id(), created.employeeNo(), f.getPhone(), f.getEmail(), actual.atStartOfDay(),
-                request + "-account"));
-        if (!account.processed()) throw unavailable("账号创建失败");
-        employeeService.syncAccount(new EmployeeAccountSyncCommand(created.id(), account.userId(),
-                account.accountStatus(), request + "-account-sync"));
-        recordStep(id, "ACCOUNT_CREATE", request + "-account", account);
         p.setEmployeeId(created.id());
         complete(p, created.organizationVersion());
         outbox(p, created.organizationVersion(), created.affectedDepartmentIds());
+        return new OnboardingCoreResult(id, created.id(), created.employeeNo(), created.organizationVersion(),
+                f.getName(), f.getPhone(), f.getEmail(), actual);
+    }
+
+    private ConfirmOnboardResult provisionAccount(OnboardingCoreResult core, String request) {
+        AccountLifecycleGateway.AccountResult account;
         try {
-            notifications.send("ONBOARD_WELCOME", List.of(account.userId()), id,
-                    Map.of("employeeName", f.getName(), "employeeNo", created.employeeNo()), request + "-welcome");
-        } catch (RuntimeException ignored) {
-            // Notification is non-core and must not roll back completed onboarding.
+            account = accounts.create(new AccountLifecycleGateway.AccountCreateCommand(
+                    core.employeeId(), core.employeeNo(), core.phone(), core.email(),
+                    core.actualHireDate().atStartOfDay(), request + "-account"));
+        } catch (RuntimeException exception) {
+            LOG.warn("入职账号创建待补偿，employeeId={}, failureType={}",
+                    core.employeeId(), exception.getClass().getSimpleName());
+            return accountPending(core, null, "PENDING");
         }
-        return new ConfirmOnboardResult(created.id(), created.employeeNo(), account.userId(), account.accountStatus(),
-                true, created.organizationVersion(), "入职生效已完成，工号已生成，账号已创建", false);
+        if (!account.processed()) {
+            return accountPending(core, account.userId(), account.accountStatus());
+        }
+        try {
+            self.getObject().finalizeOnboardingAccount(core.processId(), core.employeeId(), account, request);
+        } catch (RuntimeException exception) {
+            LOG.warn("入职账号绑定待补偿，employeeId={}, failureType={}",
+                    core.employeeId(), exception.getClass().getSimpleName());
+            return accountPending(core, account.userId(), account.accountStatus());
+        }
+        try {
+            notifications.send("ONBOARD_WELCOME", List.of(account.userId()), core.processId(),
+                    Map.of("employeeName", core.employeeName(), "employeeNo", core.employeeNo()),
+                    request + "-welcome");
+        } catch (RuntimeException exception) {
+            LOG.warn("入职欢迎通知发送失败，employeeId={}, failureType={}",
+                    core.employeeId(), exception.getClass().getSimpleName());
+        }
+        return new ConfirmOnboardResult(core.employeeId(), core.employeeNo(), account.userId(),
+                account.accountStatus(), true, core.organizationVersion(),
+                "入职生效已完成，工号已生成，账号已创建", false);
+    }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void finalizeOnboardingAccount(Long processId, Long employeeId,
+                                          AccountLifecycleGateway.AccountResult account, String request) {
+        employeeService.syncAccount(new EmployeeAccountSyncCommand(employeeId, account.userId(),
+                account.accountStatus(), request + "-account-sync"));
+        recordStep(processId, "ACCOUNT_CREATE", request + "-account", account);
+    }
+
+    private ConfirmOnboardResult accountPending(OnboardingCoreResult core, Long userId, String accountStatus) {
+        return new ConfirmOnboardResult(core.employeeId(), core.employeeNo(), userId,
+                accountStatus == null ? "PENDING" : accountStatus, false, core.organizationVersion(),
+                "入职生效已完成，账号开通待处理", false);
     }
 
     @Override
@@ -320,6 +385,13 @@ public class TransferEffectServiceImpl implements TransferEffectService {
         return f;
     }
 
+    private TransferOnboarding onboarding(Long id) {
+        TransferOnboarding form = onboardingMapper.selectOne(new LambdaQueryWrapper<TransferOnboarding>()
+                .eq(TransferOnboarding::getProcessId, id));
+        if (form == null) throw new BusinessException(TransferErrorCode.NOT_FOUND, "入职信息不存在");
+        return form;
+    }
+
     private TransferActionResult result(TransferProcess p) {
         return new TransferActionResult(p.getId(), p.getStatus(), TransferStatus.of(p.getStatus()).description(),
                 p.getEffectStatus(), p.getVersion(), false);
@@ -348,5 +420,10 @@ public class TransferEffectServiceImpl implements TransferEffectService {
 
     private BusinessException unavailable(String message) {
         return new BusinessException(TransferErrorCode.INTEGRATION_UNAVAILABLE, message);
+    }
+
+    public record OnboardingCoreResult(Long processId, Long employeeId, String employeeNo,
+                                       String organizationVersion, String employeeName,
+                                       String phone, String email, LocalDate actualHireDate) {
     }
 }
