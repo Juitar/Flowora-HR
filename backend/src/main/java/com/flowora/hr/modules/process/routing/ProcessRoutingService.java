@@ -36,7 +36,7 @@ public class ProcessRoutingService {
         ResolvedApprovalActor actor = resolver.resolve(instance, node);
         if (actor == null || actor.userId() == null || actor.employeeId() == null) {
             throw new BusinessException(ProcessErrorCode.APPROVER_NOT_FOUND,
-                    "审批节点未找到具备完整账号和员工身份的审批人：" + node.name(), HttpStatus.CONFLICT);
+                    "审批节点缺少有效审批人，请配置对应的部门主管、直属上级或角色账号：" + node.name(), HttpStatus.CONFLICT);
         }
         if (actor.userId().equals(instance.getApplicantUserId())) {
             throw new BusinessException(ProcessErrorCode.OPERATION_FORBIDDEN,

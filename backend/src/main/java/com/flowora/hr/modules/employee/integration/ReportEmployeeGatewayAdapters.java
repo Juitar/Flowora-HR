@@ -16,7 +16,7 @@ class ReportEmployeeDimensionGatewayAdapter implements ReportEmployeeDimensionGa
     @Override public List<ReportEmployeeDimensionSource> query(ReportEmployeeDimensionQuery query) {
         if (query.requesterId() == null) throw new IllegalStateException("Report caller is required");
         return employees.batchSummary(new EmployeeSummaryBatchQuery(query.employeeIds(), query.fields(), query.effectiveTime())).records().stream()
-                .map(e -> new ReportEmployeeDimensionSource(e.employeeId(), e.employeeNo(), e.name(), e.departmentId(), e.employmentStatus(), null, null)).toList();
+                .map(e -> new ReportEmployeeDimensionSource(e.employeeId(), e.employeeNo(), e.name(), e.departmentId(), e.employmentStatus(), e.entryDate(), e.version())).toList();
     }
 }
 @Component @RequiredArgsConstructor
