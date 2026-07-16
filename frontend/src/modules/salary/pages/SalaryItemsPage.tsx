@@ -7,6 +7,8 @@ import { SalaryState } from '../components/SalaryState'
 import { salaryApi, SalaryApiError } from '../api/salaryApi'
 import { useSalaryQuery } from '../hooks/useSalaryQuery'
 import type { SalaryItem, SalaryItemPayload } from '../types/salary'
+import { useAuthStore } from '../../auth/store'
+import { hasAnySalaryPermission, salaryPermissions } from '../permissions'
 
 interface ItemFormValues {
   itemCode: string
@@ -22,6 +24,8 @@ interface ItemFormValues {
 const typeLabel: Record<string, string> = { EARNING: '应发', DEDUCTION: '扣减', TAX: '个税', NET: '实发' }
 
 export default function SalaryItemsPage() {
+  const permissions = useAuthStore((state) => state.permissions)
+  const canReturnToAccounts = hasAnySalaryPermission(permissions, salaryPermissions.accountManage)
   const { accountId = '' } = useParams()
   const [page, setPage] = useState(1)
   const [keyword, setKeyword] = useState('')
@@ -60,7 +64,7 @@ export default function SalaryItemsPage() {
     } catch (error) { message.error(error instanceof SalaryApiError ? error.message : '保存失败') }
     finally { setSaving(false) }
   }
-  return <SalaryShell title="薪资项配置" description="维护当前账套下的应发、扣减、个税与实发项，公式白名单由后端校验。" extra={<Space><Button icon={<ArrowLeftOutlined />}><Link to="/salary/accounts">返回账套</Link></Button><Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>新建薪资项</Button></Space>}>
+  return <SalaryShell title="薪资项配置" description="维护当前账套下的应发、扣减、个税与实发项，公式白名单由后端校验。" extra={<Space><Button icon={<ArrowLeftOutlined />}><Link to={canReturnToAccounts ? '/salary/accounts' : '/salary'}>{canReturnToAccounts ? '返回账套' : '返回总览'}</Link></Button><Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>新建薪资项</Button></Space>}>
     <section className="salary-workspace-card">
       <Alert className="salary-inline-notice" showIcon type="info" message={`当前账套 ID：${accountId}`} description="TAX 和 NET 由后端系统生成，不允许配置公式、固定金额或人工调整。" />
       <div className="salary-toolbar"><Space wrap><Input allowClear prefix={<SearchOutlined />} value={keyword} placeholder="搜索编码或名称" onChange={(event) => setKeyword(event.target.value)} onPressEnter={() => { setPage(1); setSubmittedKeyword(keyword.trim()) }} /><Select allowClear placeholder="状态" value={status} onChange={(value) => { setStatus(value); setPage(1) }} options={[{ value: 'ENABLED', label: '启用' }, { value: 'DISABLED', label: '停用' }]} /><Button onClick={() => { setPage(1); setSubmittedKeyword(keyword.trim()) }}>查询</Button></Space><Button icon={<ReloadOutlined />} onClick={query.retry} /></div>
