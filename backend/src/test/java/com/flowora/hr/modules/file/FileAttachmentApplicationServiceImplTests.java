@@ -121,6 +121,33 @@ class FileAttachmentApplicationServiceImplTests {
     }
 
     @Test
+    void allowsOnlyTheUploaderToReadAnUnboundAttachment() {
+        FileAttachment attachment = attachment(8L, 10L, "AVAILABLE");
+        attachment.setBusinessType(null);
+        attachment.setBusinessId(null);
+        when(attachments.selectById(8L)).thenReturn(attachment);
+
+        assertSame(attachment, service.get(8L));
+        verifyNoInteractions(authorization);
+
+        when(users.currentUser()).thenReturn(new CurrentUser(11L, 101L, "employee-11", Set.of()));
+        assertThrows(BusinessException.class, () -> service.get(8L));
+    }
+
+    @Test
+    void refusesToBindAnotherUsersUnboundAttachment() {
+        FileAttachment attachment = attachment(9L, 11L, "AVAILABLE");
+        attachment.setBusinessType(null);
+        attachment.setBusinessId(null);
+        when(attachments.selectById(9L)).thenReturn(attachment);
+
+        assertThrows(BusinessException.class, () -> service.bind(9L, "REPORT_EXPORT", 5L));
+
+        verifyNoInteractions(authorization);
+        verify(attachments, never()).updateById(any(FileAttachment.class));
+    }
+
+    @Test
     void rejectsPartialBusinessReferenceBeforeCallingObjectStorage() {
         assertThrows(BusinessException.class,
                 () -> service.upload("request-invalid-reference", validFile(), "LEAVE_PROOF", null, "PRIVATE"));
