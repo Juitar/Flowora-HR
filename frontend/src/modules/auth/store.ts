@@ -82,8 +82,10 @@ export const useAuthStore = create<AuthState>((set) => ({
     }
   },
   changePassword: async (request) => {
-    try { await authApi.changePassword(request) }
-    finally { tokenStorage.clear(); set({ initialized: true, ...emptyState }); broadcastLogout() }
+    await authApi.changePassword(request)
+    tokenStorage.clear()
+    set({ initialized: true, ...emptyState })
+    broadcastLogout()
   },
   clear: () => {
     tokenStorage.clear()
