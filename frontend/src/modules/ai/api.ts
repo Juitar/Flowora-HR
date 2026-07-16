@@ -6,10 +6,24 @@ export type AiSession = { id: string; title: string; status: string; version: nu
 export type AiMessage = { id: string; role: 'USER' | 'ASSISTANT' | string; contentSummary: string; status: string; errorCode?: string }
 export type AiStreamEvent = { messageId: string; userMessageId?: string; sessionId?: string; sequence: number; status: string; delta?: string; errorCode?: string }
 
+const aiIdFields = '(?:id|sessionId|messageId|userMessageId|parentMessageId)'
+
+function parseAiJson<T>(raw: string): T {
+  // Spring serializes Long IDs as JSON numbers. Preserve snowflake IDs before JSON.parse rounds them.
+  const lossless = raw.replace(new RegExp(`"(${aiIdFields})"\\s*:\\s*(-?\\d{16,})`, 'g'), '"$1":"$2"')
+  return JSON.parse(lossless) as T
+}
+
+function transformAiResponse(data: unknown): unknown {
+  return typeof data === 'string' && data ? parseAiJson(data) : data
+}
+
+const aiResponseConfig = { transformResponse: [transformAiResponse] }
+
 export const aiApi = {
-  async sessions(): Promise<AiSession[]> { const response = await httpClient.get<Result<AiSession[]>>('/v1/ai/sessions'); return response.data.data },
-  async createSession(title: string, route: string): Promise<AiSession> { const response = await httpClient.post<Result<AiSession>>('/v1/ai/sessions', { title, route }, { headers: { 'X-Request-Id': crypto.randomUUID() } }); return response.data.data },
-  async messages(id: string): Promise<AiMessage[]> { const response = await httpClient.get<Result<AiMessage[]>>(`/v1/ai/sessions/${id}/messages`); return response.data.data },
+  async sessions(): Promise<AiSession[]> { const response = await httpClient.get<Result<AiSession[]>>('/v1/ai/sessions', aiResponseConfig); return response.data.data },
+  async createSession(title: string, route: string): Promise<AiSession> { const response = await httpClient.post<Result<AiSession>>('/v1/ai/sessions', { title, route }, { ...aiResponseConfig, headers: { 'X-Request-Id': crypto.randomUUID() } }); return response.data.data },
+  async messages(id: string): Promise<AiMessage[]> { const response = await httpClient.get<Result<AiMessage[]>>(`/v1/ai/sessions/${id}/messages`, aiResponseConfig); return response.data.data },
   async cancel(id: string): Promise<void> { await httpClient.post<Result<null>>(`/v1/ai/messages/${id}/cancel`) },
 }
 
@@ -36,7 +50,7 @@ export async function streamAiMessage(input: { sessionId: string; question: stri
       buffer = buffer.slice(boundary + 2)
       const name = block.match(/^event:\s*(.+)$/m)?.[1]
       const data = block.match(/^data:\s*(.+)$/m)?.[1]
-      if (name && data) input.onEvent(name, JSON.parse(data) as AiStreamEvent)
+      if (name && data) input.onEvent(name, parseAiJson<AiStreamEvent>(data))
       boundary = buffer.indexOf('\n\n')
     }
   }
