@@ -3,6 +3,7 @@ package com.flowora.hr.modules.profile;
 import com.flowora.hr.common.config.SecurityConfig;
 import com.flowora.hr.common.exception.BusinessException;
 import com.flowora.hr.common.exception.ErrorCodes;
+import com.flowora.hr.common.security.PermissionGuard;
 import com.flowora.hr.modules.profile.controller.ProfileController;
 import com.flowora.hr.modules.profile.service.ProfileService;
 import org.junit.jupiter.api.Test;
@@ -34,6 +35,9 @@ class ProfileControllerMvcTests {
 
     @MockitoBean
     private ProfileService profiles;
+
+    @MockitoBean
+    private PermissionGuard permissions;
 
     @Test
     void rejectsAnonymousProfileRequest() throws Exception {

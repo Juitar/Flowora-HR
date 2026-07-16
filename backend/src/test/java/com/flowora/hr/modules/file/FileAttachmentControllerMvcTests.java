@@ -1,6 +1,7 @@
 package com.flowora.hr.modules.file;
 
 import com.flowora.hr.common.config.SecurityConfig;
+import com.flowora.hr.common.security.PermissionGuard;
 import com.flowora.hr.modules.file.controller.FileAttachmentController;
 import com.flowora.hr.modules.file.entity.FileAttachment;
 import com.flowora.hr.modules.file.service.FileAttachmentApplicationService;
@@ -29,6 +30,9 @@ class FileAttachmentControllerMvcTests {
 
     @MockitoBean
     private FileAttachmentApplicationService files;
+
+    @MockitoBean
+    private PermissionGuard permissions;
 
     @Test
     void rejectsAnonymousDownloadRequest() throws Exception {
