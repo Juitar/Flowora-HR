@@ -7,6 +7,7 @@ import { ScaffoldPage } from '../shared/components/ScaffoldPage'
 import { AuthGuard } from '../modules/auth/components/AuthGuard'
 import { SessionActivityGuard } from '../modules/auth/components/SessionActivityGuard'
 import { useAuthStore } from '../modules/auth/store'
+import { transferFlowRoute } from './routePaths'
 
 const LoginPage = lazy(() => import('../modules/auth/pages/LoginPage'))
 const DashboardPage = lazy(() => import('../modules/dashboard/pages/DashboardPage'))
@@ -97,8 +98,7 @@ export function AppRouter() {
             <Route path="/organization/*" element={<MenuProtectedPage path="/organization"><OrganizationPage /></MenuProtectedPage>} />
             <Route path="/me/resignation-intents" element={<MenuProtectedPage path="/me/resignation-intents"><MyResignationIntentsPage /></MenuProtectedPage>} />
             <Route path="/hr/resignation-intents" element={<MenuProtectedPage path="/hr/resignation-intents"><PendingResignationIntentsPage /></MenuProtectedPage>} />
-            <Route path="/hr/flows/:processId" element={<DynamicPageRoute type="flowDetail" />} />
-            <Route path="/hr/flows/*" element={<MenuProtectedPage path="/hr/flows"><TransferPage /></MenuProtectedPage>} />
+            <Route path={transferFlowRoute} element={<MenuProtectedPage path="/hr/flows"><TransferPage /></MenuProtectedPage>} />
             <Route path="/profile" element={<MenuProtectedPage path="/profile"><ProfilePage /></MenuProtectedPage>} />
             <Route path="/system" element={<MenuProtectedPage path="/system"><SystemManagementPage /></MenuProtectedPage>} />
             <Route path="/approvals" element={<ApprovalRoute />} />
