@@ -63,19 +63,12 @@ class AiAssistantServiceImplTests {
     }
 
     @Test
-    void reusesTheDefaultTitledSessionWhenTheClientOmitsTheTitle() {
-        AiSession existing = session(1L, 10L);
-        existing.setTitle("新会话");
-        when(sessions.selectOne(any())).thenAnswer(invocation -> {
-            LambdaQueryWrapper<AiSession> query = invocation.getArgument(0);
-            query.getSqlSegment();
-            return query.getParamNameValuePairs().containsValue("新会话") ? existing : null;
-        });
-
+    void createsANewDefaultTitledSessionWhenTheClientOmitsTheTitle() {
         AiSession result = service.createSession("request-1", null, "/dashboard");
 
-        assertSame(existing, result);
-        verify(sessions, never()).insert(any(AiSession.class));
+        assertEquals("新会话", result.getTitle());
+        verify(sessions).insert(result);
+        verify(sessions, never()).selectOne(any());
     }
 
     @Test

@@ -23,6 +23,7 @@ const aiResponseConfig = { transformResponse: [transformAiResponse] }
 export const aiApi = {
   async sessions(): Promise<AiSession[]> { const response = await httpClient.get<Result<AiSession[]>>('/v1/ai/sessions', aiResponseConfig); return response.data.data },
   async createSession(title: string, route: string): Promise<AiSession> { const response = await httpClient.post<Result<AiSession>>('/v1/ai/sessions', { title, route }, { ...aiResponseConfig, headers: { 'X-Request-Id': crypto.randomUUID() } }); return response.data.data },
+  async updateSession(id: string, title: string, version: number): Promise<AiSession> { const response = await httpClient.patch<Result<AiSession>>(`/v1/ai/sessions/${id}`, { title, version }, aiResponseConfig); return response.data.data },
   async messages(id: string): Promise<AiMessage[]> { const response = await httpClient.get<Result<AiMessage[]>>(`/v1/ai/sessions/${id}/messages`, aiResponseConfig); return response.data.data },
   async cancel(id: string): Promise<void> { await httpClient.post<Result<null>>(`/v1/ai/messages/${id}/cancel`) },
 }
