@@ -6157,6 +6157,53 @@ body {
   box-shadow: 0 18px 50px rgb(40 58 110 / 12%);
 }
 
+.flora-session-list {
+  min-height: 64px;
+  padding: 10px 12px;
+  border-bottom: 1px solid rgba(113, 132, 166, 0.12);
+}
+.flora-session-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 6px 5px;
+  color: var(--text-secondary-light);
+  font-size: 12px;
+  font-weight: 600;
+}
+.flora-session-heading .ant-btn { padding-inline: 4px; }
+.flora-session-item {
+  min-height: 34px;
+  margin: 2px 0;
+  padding: 7px 9px !important;
+  overflow: hidden;
+  border-left: 2px solid transparent !important;
+  border-radius: 4px;
+  color: inherit;
+  cursor: pointer;
+  transition: background-color 160ms ease, border-color 160ms ease, transform 160ms ease;
+}
+.flora-session-item:hover {
+  background: rgba(104, 123, 255, 0.09);
+  border-left-color: rgba(104, 123, 255, 0.55) !important;
+  transform: translateX(2px);
+}
+.flora-session-item:focus-visible {
+  outline: 2px solid var(--accent-blue);
+  outline-offset: 1px;
+}
+.flora-session-item.flora-session-active {
+  background: rgba(104, 123, 255, 0.14);
+  border-left-color: var(--accent-blue) !important;
+  color: var(--accent-blue);
+  font-weight: 600;
+}
+.flora-history-modal .ant-modal-body {
+  max-height: min(60vh, 520px);
+  overflow-y: auto;
+}
+.flowora-dark .flora-session-heading { color: var(--text-secondary-dark); }
+
 .flora-markdown {
   overflow-wrap: anywhere;
 }

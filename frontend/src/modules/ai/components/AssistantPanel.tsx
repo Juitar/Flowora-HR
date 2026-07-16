@@ -1,6 +1,6 @@
 import { CloseOutlined, FileTextOutlined, PlusOutlined, StopOutlined } from '@ant-design/icons'
-import { Alert, Button, Collapse, Empty, Input, List, Skeleton, Space } from 'antd'
-import { useCallback, useEffect, useState } from 'react'
+import { Alert, Button, Collapse, Empty, Input, List, Modal, Skeleton, Space } from 'antd'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
@@ -19,17 +19,25 @@ export function AssistantPanel({ open, onClose, onStateChange }: { open: boolean
   const [error, setError] = useState<string | null>(null)
   const [assistantId, setAssistantId] = useState<string | null>(null)
   const [lastQuestion, setLastQuestion] = useState<string | null>(null)
+  const [historyOpen, setHistoryOpen] = useState(false)
+  const skipMessageLoadFor = useRef<string | null>(null)
 
   const loadSessions = useCallback(async () => {
     setLoading(true); setError(null)
-    try { const next = await aiApi.sessions(); setSessions(next); setActiveSession((current) => current && next.some((item) => item.id === current.id) ? current : next[0] ?? null) }
+    try { const next = await aiApi.sessions(); setSessions(next); setActiveSession((current) => current ? next.find((item) => item.id === current.id) ?? null : null) }
     catch (error) { setError(error instanceof Error ? error.message : 'AI 会话加载失败') } finally { setLoading(false) }
   }, [])
   useEffect(() => { if (open) void loadSessions() }, [loadSessions, open])
-  useEffect(() => { if (!activeSession) { setMessages([]); return } void aiApi.messages(activeSession.id).then((items) => setMessages(items.map(toRenderMessage))).catch((error) => setError(error instanceof Error ? error.message : '消息加载失败')) }, [activeSession])
+  useEffect(() => {
+    if (!activeSession) { setMessages([]); return }
+    if (skipMessageLoadFor.current === activeSession.id) { skipMessageLoadFor.current = null; return }
+    let cancelled = false
+    void aiApi.messages(activeSession.id).then((items) => { if (!cancelled) setMessages(items.map(toRenderMessage)) }).catch((error) => { if (!cancelled) setError(error instanceof Error ? error.message : '消息加载失败') })
+    return () => { cancelled = true }
+  }, [activeSession])
 
   const createSession = async (): Promise<AiSession | undefined> => {
-    try { const created = await aiApi.createSession('新会话', location.pathname); setSessions((current) => [created, ...current]); setActiveSession(created); setMessages([]); return created }
+    try { const created = await aiApi.createSession('新会话', location.pathname); skipMessageLoadFor.current = created.id; setSessions((current) => [created, ...current]); setActiveSession(created); setMessages([]); return created }
     catch (error) { setError(error instanceof Error ? error.message : '创建会话失败'); return undefined }
   }
   const send = async (question = input.trim()) => {
@@ -40,7 +48,6 @@ export function AssistantPanel({ open, onClose, onStateChange }: { open: boolean
       try {
         const renamed = await aiApi.updateSession(session.id, question.replace(/\s+/g, ' ').trim().slice(0, 24), session.version)
         session = renamed
-        setActiveSession(renamed)
         setSessions((current) => current.map((item) => item.id === renamed.id ? renamed : item))
       } catch (error) {
         // A title update conflict must not prevent the user's question from being sent.
@@ -59,13 +66,16 @@ export function AssistantPanel({ open, onClose, onStateChange }: { open: boolean
     } catch (error) { setError(error instanceof Error ? error.message : 'AI 请求失败'); setAssistantId(null); onStateChange('concerned') }
   }
   const cancel = async () => { if (!assistantId) return; try { await aiApi.cancel(assistantId) } catch (error) { setError(error instanceof Error ? error.message : '停止生成失败') } }
+  const selectSession = (session: AiSession) => { setActiveSession(session); setHistoryOpen(false) }
+  const sessionItems = (items: AiSession[]) => <List size="small" split={false} dataSource={items} renderItem={(item) => <List.Item className={`flora-session-item ${item.id === activeSession?.id ? 'flora-session-active' : ''}`} role="button" tabIndex={0} aria-current={item.id === activeSession?.id ? 'page' : undefined} onClick={() => selectSession(item)} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); selectSession(item) } }}>{item.title || '未命名会话'}</List.Item>} />
 
   return <aside className={`flora-sliding-panel ${open ? 'open' : ''}`} aria-hidden={!open}>
     <div className="flora-panel-header"><div className="flora-panel-title"><FloraAgent state={assistantId ? 'thinking' : 'listening'} size={28} /><h3>Flora 智能助手</h3></div><Button type="text" icon={<CloseOutlined />} aria-label="关闭智能助手" onClick={onClose} /></div>
     <div className="flora-session-bar"><Button icon={<PlusOutlined />} onClick={() => void createSession()}>新会话</Button><Button type="text" icon={<FileTextOutlined />} aria-label="草稿入口" disabled>草稿</Button></div>
-    <div className="flora-session-list">{loading ? <Skeleton active paragraph={{ rows: 2 }} /> : sessions.length ? <List size="small" dataSource={sessions} renderItem={(item) => <List.Item className={item.id === activeSession?.id ? 'flora-session-active' : undefined} onClick={() => setActiveSession(item)}>{item.title || '未命名会话'}</List.Item>} /> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无会话" />}</div>
+    <div className="flora-session-list">{loading ? <Skeleton active paragraph={{ rows: 2 }} /> : sessions.length ? <><div className="flora-session-heading"><span>最近会话</span>{sessions.length > 3 && <Button type="link" size="small" onClick={() => setHistoryOpen(true)}>查看全部</Button>}</div>{sessionItems(sessions.slice(0, 3))}</> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无会话" />}</div>
     <div className="flora-panel-body">{error && <Alert type="error" showIcon message={error} action={lastQuestion ? <Button size="small" onClick={() => void send(lastQuestion)}>重新生成</Button> : undefined} />}{messages.map((item) => <div key={item.id} className={`flora-msg-bubble ${item.role === 'USER' ? 'user' : 'bot'}`}>{item.role === 'ASSISTANT' && item.thinking && <Collapse ghost size="small" items={[{ key: 'thinking', label: item.content ? '思考过程' : '正在思考', children: <div>{item.thinking}</div> }]} />}{item.role === 'ASSISTANT' && item.content ? <div className="flora-markdown"><ReactMarkdown remarkPlugins={[remarkGfm]} components={{ a: ({ href, children }) => <a href={href} target="_blank" rel="noopener noreferrer">{children}</a> }}>{item.content}</ReactMarkdown></div> : messageContent(item)}</div>)}</div>
     <div className="flora-panel-footer"><Space.Compact block><Input value={input} onChange={(event) => setInput(event.target.value)} onPressEnter={() => void send()} disabled={Boolean(assistantId)} placeholder="输入你的问题" /><Button type="primary" disabled={!input.trim() || Boolean(assistantId)} onClick={() => void send()}>发送</Button>{assistantId && <Button danger icon={<StopOutlined />} aria-label="停止生成" onClick={() => void cancel()} />}</Space.Compact></div>
+    <Modal className="flora-history-modal" title="全部会话" open={historyOpen} onCancel={() => setHistoryOpen(false)} footer={null} width={420}>{sessionItems(sessions)}</Modal>
   </aside>
 }
 
