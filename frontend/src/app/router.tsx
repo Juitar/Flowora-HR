@@ -50,7 +50,9 @@ function DashboardRoute() {
 
 function ApprovalRoute() {
   const menus = useAuthStore((state) => state.menus)
-  return canAccess('/approvals', menus) ? <ApprovalPage /> : <PermissionDenied />
+  const permissions = useAuthStore((state) => state.permissions)
+  const canQueryApproval = permissions.includes('process:instance:view')
+  return canAccess('/approvals', menus) && canQueryApproval ? <ApprovalPage /> : <PermissionDenied />
 }
 
 function ProcessOutboxManagementRoute() {

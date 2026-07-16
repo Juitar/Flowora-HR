@@ -22,6 +22,8 @@ public interface ProcessInstanceMapper extends BaseMapper<ProcessInstance> {
             <if test='processType != null'>AND process_type=#{processType}</if>
             <if test='status != null'>AND status=#{status}</if>
             <if test='keyword != null'>AND title LIKE CONCAT('%', #{keyword}, '%')</if>
+            <if test='submittedFrom != null'>AND submitted_at&gt;=#{submittedFrom}</if>
+            <if test='submittedBefore != null'>AND submitted_at&lt;#{submittedBefore}</if>
             ORDER BY submitted_at DESC LIMIT #{limit} OFFSET #{offset}
             </script>
             """)
@@ -29,6 +31,8 @@ public interface ProcessInstanceMapper extends BaseMapper<ProcessInstance> {
                                    @Param("processType") String processType,
                                    @Param("status") String status,
                                    @Param("keyword") String keyword,
+                                   @Param("submittedFrom") LocalDateTime submittedFrom,
+                                   @Param("submittedBefore") LocalDateTime submittedBefore,
                                    @Param("offset") long offset, @Param("limit") long limit);
 
     @Select("""
@@ -38,12 +42,16 @@ public interface ProcessInstanceMapper extends BaseMapper<ProcessInstance> {
             <if test='processType != null'>AND process_type=#{processType}</if>
             <if test='status != null'>AND status=#{status}</if>
             <if test='keyword != null'>AND title LIKE CONCAT('%', #{keyword}, '%')</if>
+            <if test='submittedFrom != null'>AND submitted_at&gt;=#{submittedFrom}</if>
+            <if test='submittedBefore != null'>AND submitted_at&lt;#{submittedBefore}</if>
             </script>
             """)
     long countMy(@Param("userId") Long userId,
                  @Param("processType") String processType,
                  @Param("status") String status,
-                 @Param("keyword") String keyword);
+                 @Param("keyword") String keyword,
+                 @Param("submittedFrom") LocalDateTime submittedFrom,
+                 @Param("submittedBefore") LocalDateTime submittedBefore);
 
     @Select("""
             SELECT COUNT(*) AS total,

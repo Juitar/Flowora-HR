@@ -23,6 +23,40 @@ class ProcessMapperAnnotationTests {
     }
 
     @Test
+    void listAndCountQueriesApplyTheSameSubmittedDateWindow() throws NoSuchMethodException {
+        String instanceList = String.join("\n", ProcessInstanceMapper.class.getMethod("selectMy",
+                Long.class, String.class, String.class, String.class, LocalDateTime.class,
+                LocalDateTime.class, long.class, long.class).getAnnotation(Select.class).value());
+        String instanceCount = String.join("\n", ProcessInstanceMapper.class.getMethod("countMy",
+                Long.class, String.class, String.class, String.class, LocalDateTime.class,
+                LocalDateTime.class).getAnnotation(Select.class).value());
+        String taskList = String.join("\n", ProcessTaskMapper.class.getMethod("selectPending",
+                Long.class, String.class, String.class, LocalDateTime.class, LocalDateTime.class,
+                long.class, long.class).getAnnotation(Select.class).value());
+        String taskCount = String.join("\n", ProcessTaskMapper.class.getMethod("countPending",
+                Long.class, String.class, String.class, LocalDateTime.class,
+                LocalDateTime.class).getAnnotation(Select.class).value());
+        String completedList = String.join("\n", ProcessTaskMapper.class.getMethod("selectCompleted",
+                Long.class, String.class, String.class, String.class, LocalDateTime.class,
+                LocalDateTime.class, long.class, long.class).getAnnotation(Select.class).value());
+        String completedCount = String.join("\n", ProcessTaskMapper.class.getMethod("countCompleted",
+                Long.class, String.class, String.class, String.class, LocalDateTime.class,
+                LocalDateTime.class).getAnnotation(Select.class).value());
+
+        assertDateWindow(instanceList, "submitted_at");
+        assertDateWindow(instanceCount, "submitted_at");
+        assertDateWindow(taskList, "i.submitted_at");
+        assertDateWindow(taskCount, "i.submitted_at");
+        assertDateWindow(completedList, "i.submitted_at");
+        assertDateWindow(completedCount, "i.submitted_at");
+    }
+
+    private void assertDateWindow(String sql, String column) {
+        assertThat(sql).contains(column + "&gt;=#{submittedFrom}")
+                .contains(column + "&lt;#{submittedBefore}");
+    }
+
+    @Test
     void timeoutPlainSqlAnnotationsUseNativeComparisonOperators() throws NoSuchMethodException {
         String selectSql = String.join("\n", ProcessTaskMapper.class
                 .getMethod("selectDueTaskIds", LocalDateTime.class, int.class)
