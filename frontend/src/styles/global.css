@@ -6195,3 +6195,63 @@ body {
 .notification-detail {
   width: 100%;
 }
+
+.profile-page {
+  display: grid;
+  gap: 18px;
+}
+
+.profile-hero {
+  min-height: 176px;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 24px;
+  padding: 32px;
+}
+
+.profile-hero h1.ant-typography {
+  margin: 6px 0;
+}
+
+.profile-kicker {
+  color: var(--text-secondary-light, #66738a);
+  font-size: 12px;
+  letter-spacing: 0;
+}
+
+.profile-tabs {
+  width: fit-content;
+  max-width: 100%;
+}
+
+.profile-content-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr);
+  gap: 18px;
+}
+
+.profile-content-grid > .ant-alert {
+  grid-column: 1 / -1;
+}
+
+.profile-edit-form {
+  margin-top: 20px;
+}
+
+.payslip-detail {
+  width: 100%;
+}
+
+@media (max-width: 760px) {
+  .profile-hero {
+    min-height: 0;
+    padding: 24px;
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .profile-content-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
