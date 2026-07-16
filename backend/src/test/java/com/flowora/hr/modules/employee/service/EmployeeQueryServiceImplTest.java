@@ -58,6 +58,8 @@ class EmployeeQueryServiceImplTest {
         employee.setId(1001L);
         employee.setEmployeeNo("E001");
         employee.setStatus(2);
+        employee.setHireDate(LocalDate.of(2024, 1, 8));
+        employee.setVersion(7);
         EmployeePersonalInfo personal = new EmployeePersonalInfo();
         personal.setEmployeeId(1001L);
         personal.setName("张三");
@@ -91,6 +93,50 @@ class EmployeeQueryServiceImplTest {
         assertEquals(100L, summary.positionId());
         assertEquals("P5", summary.jobLevel());
         assertEquals("PROBATION", summary.employmentStatus());
+        assertEquals(LocalDate.of(2024, 1, 8), summary.entryDate());
+        assertEquals(7L, summary.version());
+    }
+
+    @Test
+    void returnsACompleteSummaryForAResignedEmployeeAtHistoricalTime() {
+        Employee employee = new Employee();
+        employee.setId(1002L);
+        employee.setEmployeeNo("E002");
+        employee.setStatus(4);
+        employee.setHireDate(LocalDate.of(2023, 3, 1));
+        employee.setVersion(12);
+        EmployeePersonalInfo personal = new EmployeePersonalInfo();
+        personal.setEmployeeId(1002L);
+        personal.setName("Li Si");
+        EmployeeWorkInfo work = new EmployeeWorkInfo();
+        work.setEmployeeId(1002L);
+        work.setDepartmentId(20L);
+        work.setPositionId(200L);
+        work.setJobLevel("P6");
+        EmployeeChangeLog resignation = new EmployeeChangeLog();
+        resignation.setEmployeeId(1002L);
+        resignation.setFieldName("status");
+        resignation.setOldValue("2");
+        resignation.setNewValue("4");
+        resignation.setCreateTime(LocalDateTime.of(2026, 7, 15, 9, 0));
+
+        when(employeeMapper.selectBatchIds(any())).thenReturn(List.of(employee));
+        when(personalMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(personal);
+        when(workMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(work);
+        when(workHistoryMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of());
+        when(changeMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(resignation);
+
+        var result = service.batchSummary(new com.flowora.hr.modules.employee.dto.EmployeeSummaryBatchQuery(
+                List.of(1002L), Set.of("employeeNo", "name", "departmentId", "employmentStatus", "entryDate", "version"),
+                LocalDateTime.of(2026, 7, 14, 12, 0)));
+        var summary = result.records().getFirst();
+
+        assertEquals("E002", summary.employeeNo());
+        assertEquals("Li Si", summary.name());
+        assertEquals(20L, summary.departmentId());
+        assertEquals("REGULAR", summary.employmentStatus());
+        assertEquals(LocalDate.of(2023, 3, 1), summary.entryDate());
+        assertEquals(12L, summary.version());
     }
 
     @Test
