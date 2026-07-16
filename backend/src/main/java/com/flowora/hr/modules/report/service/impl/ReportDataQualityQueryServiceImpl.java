@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.flowora.hr.common.exception.BusinessException;
 import com.flowora.hr.common.result.PageResult;
+import com.flowora.hr.modules.report.dto.ReportDataQualityScope;
 import com.flowora.hr.modules.report.vo.ReportDataQualityIssueView;
 import com.flowora.hr.modules.report.entity.ReportDataQualityIssue;
 import com.flowora.hr.modules.report.mapper.ReportDataQualityIssueMapper;
@@ -12,6 +13,7 @@ import org.springframework.stereotype.Service;
 
 import java.time.YearMonth;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
 @Service
@@ -64,5 +66,16 @@ public class ReportDataQualityQueryServiceImpl implements ReportDataQualityQuery
                         item.getSourceType(), item.getSourceId(), item.getDepartmentId(), item.getRuleCode(),
                         item.getSeverity(), item.getMessage(), item.getStatus(), item.getIgnoreReason(),
                         item.getDetectedTime(), item.getResolvedTime())).toList());
+    }
+
+    @Override
+    public Optional<ReportDataQualityScope> scope(Long issueId) {
+        if (issueId == null || issueId <= 0) return Optional.empty();
+        ReportDataQualityIssue issue = mapper.selectById(issueId);
+        if (issue == null) return Optional.empty();
+        Long employeeId = EMPLOYEE_SCOPED_SOURCES.contains(issue.getSourceType())
+                ? issue.getSourceId() : null;
+        return Optional.of(new ReportDataQualityScope(
+                issue.getDataDomain(), employeeId, issue.getDepartmentId()));
     }
 }

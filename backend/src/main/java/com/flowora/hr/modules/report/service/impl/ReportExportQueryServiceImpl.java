@@ -23,4 +23,11 @@ public class ReportExportQueryServiceImpl implements ReportExportQueryService {
                 task.getErrorCode(), task.getErrorMessage(), task.getStartTime(), task.getFinishTime(),
                 task.getExpireTime(), task.getCreateTime());
     }
+
+    @Override
+    public boolean isOwnedBy(Long taskId, Long requesterId) {
+        if (taskId == null || requesterId == null) return false;
+        ReportExportTask task = mapper.selectById(taskId);
+        return task != null && requesterId.equals(task.getRequesterId());
+    }
 }

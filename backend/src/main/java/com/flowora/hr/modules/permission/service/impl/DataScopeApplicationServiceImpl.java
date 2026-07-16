@@ -97,7 +97,9 @@ public class DataScopeApplicationServiceImpl implements DataScopeApplicationServ
     }
 
     private DataScopeContext salaryScope(DataScopeResolveRequest request, PermissionContext permission) {
-        boolean allowed = "SALARY".equalsIgnoreCase(request.moduleCode());
+        boolean allowed = "SALARY".equalsIgnoreCase(request.moduleCode())
+                || "REPORT".equalsIgnoreCase(request.moduleCode())
+                && request.permissionCode().startsWith("report:");
         return new DataScopeContext(allowed, allowed ? "SALARY_RELATED" : "NONE", Set.of(), Set.of(),
                 permission.permissionVersion(), allowed ? null : "OUT_OF_SCOPE");
     }

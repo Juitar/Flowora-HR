@@ -120,6 +120,25 @@ class DataScopeApplicationServiceImplTests {
         assertThat(salary.scopeType()).isEqualTo("SALARY_RELATED");
     }
 
+    @Test
+    void salaryRelatedScopeAllowsReportPermissionsWithoutOpeningOtherModules() {
+        PermissionApplicationService permissions = mock(PermissionApplicationService.class);
+        when(permissions.getPermissionContext(1L)).thenReturn(new PermissionContext(
+                1L, 100L, List.of("FINANCE_SPECIALIST"), Set.of("report:salary:export"),
+                "SALARY_RELATED", 4, List.of()));
+        SysRoleMapper roles = mock(SysRoleMapper.class);
+        when(roles.selectEnabledByUserIdAndPermissionCode(1L, "report:salary:export"))
+                .thenReturn(List.of(role("SALARY_RELATED")));
+        var service = new DataScopeApplicationServiceImpl(permissions,
+                mock(EmployeeScopeProjectionService.class), mock(OrganizationScopeProjectionService.class), roles);
+
+        var report = service.resolve(new DataScopeResolveRequest(1L, 100L, "REPORT",
+                "report:salary:export", null, null, null, "request-report"));
+
+        assertThat(report.allowed()).isTrue();
+        assertThat(report.scopeType()).isEqualTo("SALARY_RELATED");
+    }
+
     private EmployeeScopeProjection summary(Long employeeId, Long departmentId) {
         return new EmployeeScopeProjection(employeeId, departmentId, "REGULAR");
     }

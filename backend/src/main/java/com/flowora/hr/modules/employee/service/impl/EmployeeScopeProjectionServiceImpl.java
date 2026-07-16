@@ -17,6 +17,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 @Service
 public class EmployeeScopeProjectionServiceImpl implements EmployeeScopeProjectionService {
@@ -46,6 +47,39 @@ public class EmployeeScopeProjectionServiceImpl implements EmployeeScopeProjecti
         LocalDateTime at = effectiveTime == null ? LocalDateTime.now() : effectiveTime;
         Long departmentId = departmentAt(employeeId, work, at.toLocalDate());
         return Optional.of(new EmployeeScopeProjection(employeeId, departmentId, statusAt(employee, at)));
+    }
+
+    @Override
+    public List<Long> findActiveEmployeeIds(Set<Long> departmentIds) {
+        LambdaQueryWrapper<EmployeeWorkInfo> workQuery = new LambdaQueryWrapper<EmployeeWorkInfo>()
+                .select(EmployeeWorkInfo::getEmployeeId)
+                .le(EmployeeWorkInfo::getEffectiveStartDate, LocalDate.now())
+                .and(wrapper -> wrapper.isNull(EmployeeWorkInfo::getEffectiveEndDate)
+                        .or().ge(EmployeeWorkInfo::getEffectiveEndDate, LocalDate.now()));
+        if (departmentIds != null && !departmentIds.isEmpty()) {
+            workQuery.in(EmployeeWorkInfo::getDepartmentId, departmentIds);
+        }
+        List<Long> employeeIds = workMapper.selectList(workQuery).stream()
+                .map(EmployeeWorkInfo::getEmployeeId)
+                .filter(java.util.Objects::nonNull)
+                .distinct()
+                .toList();
+        if (employeeIds.isEmpty()) return List.of();
+        return employeeMapper.selectList(new LambdaQueryWrapper<Employee>()
+                        .select(Employee::getId)
+                        .in(Employee::getId, employeeIds)
+                        .in(Employee::getStatus, EmployeeStatus.PROBATION.code(),
+                                EmployeeStatus.REGULAR.code(), EmployeeStatus.PENDING_LEAVE.code())
+                        .orderByAsc(Employee::getId))
+                .stream().map(Employee::getId).toList();
+    }
+
+    @Override
+    public List<Long> findEmployeeIds() {
+        return employeeMapper.selectList(new LambdaQueryWrapper<Employee>()
+                        .select(Employee::getId)
+                        .orderByAsc(Employee::getId))
+                .stream().map(Employee::getId).toList();
     }
 
     private Long departmentAt(Long employeeId, EmployeeWorkInfo current, LocalDate at) {
