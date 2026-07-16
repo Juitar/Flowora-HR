@@ -7,6 +7,8 @@ import { AttendanceState } from '../components/AttendanceState'
 import { attendanceApi, AttendanceApiError } from '../api/attendanceApi'
 import { useAttendanceQuery } from '../hooks/useAttendanceQuery'
 import type { Identifier, MonthlySummary } from '../types/attendance'
+import { useAuthStore } from '../../auth/store'
+import { attendancePermissions, hasAnyAttendancePermission } from '../permissions'
 
 const statusMeta: Record<string, { label: string; color: string }> = {
   GENERATED: { label: '待提交复核', color: 'default' },
@@ -16,6 +18,8 @@ const statusMeta: Record<string, { label: string; color: string }> = {
 }
 
 export default function AttendanceMonthlyPage() {
+  const permissions = useAuthStore((state) => state.permissions)
+  const canReview = hasAnyAttendancePermission(permissions, attendancePermissions.monthlyReview)
   const [month, setMonth] = useState(dayjs().startOf('month'))
   const [status, setStatus] = useState<string>()
   const [page, setPage] = useState(1)
@@ -38,16 +42,22 @@ export default function AttendanceMonthlyPage() {
 
   const actions = (row: MonthlySummary) => {
     if (row.status === 'LOCKED') return <Tooltip title="月报正由薪资批次持有锁，不可重算或复核。"><Tag icon={<LockOutlined />} color="warning">只读</Tag></Tooltip>
+    if (!canReview) return <Tag>只读</Tag>
     if (row.status === 'GENERATED') return <Space><Popconfirm title="重新汇总该员工当月考勤？" onConfirm={() => act(row, 'GENERATE')}><Button size="small" icon={<SyncOutlined />} loading={actingId === row.id}>重新生成</Button></Popconfirm><Button size="small" type="primary" onClick={() => act(row, 'SUBMIT')} loading={actingId === row.id}>提交复核</Button></Space>
     if (row.status === 'REVIEWING') return <Space><Button size="small" onClick={() => act(row, 'RETURN')} loading={actingId === row.id}>退回</Button><Popconfirm title="确认后可供薪资批次锁定，是否继续？" onConfirm={() => act(row, 'CONFIRM')}><Button size="small" type="primary" loading={actingId === row.id}>确认</Button></Popconfirm></Space>
     return <Tag color="success">已完成复核</Tag>
   }
 
   return (
-    <AttendanceShell title="考勤月报" description="月报是薪资计算的受控考勤依据，复核状态与锁定状态由后端统一维护。" extra={
-      <Tooltip title="新生成需要受控员工候选服务；已有月报可在表格中重新生成。"><Button disabled>生成月报</Button></Tooltip>
-    }>
+    <AttendanceShell title="考勤月报" description="月报是薪资计算的受控考勤依据，复核状态与锁定状态由后端统一维护。" extra={canReview ?
+      <Tooltip title="首次生成需从员工模块选择员工范围；受控候选接口尚未接入。已有月报仍可在表格中复核或重新生成。"><span><Button disabled>生成月报</Button></span></Tooltip>
+      : undefined}>
       <section className="attendance-workspace-card">
+        <div className="attendance-inline-guidance" role="note">
+          {canReview
+            ? '当前可以处理已有月报。首次生成需接入员工范围候选服务，由 HR 在页面选择员工后生成，无需手工维护数据库。'
+            : '当前账号仅可查看已有月报；生成、重算与复核操作需要考勤月报复核权限。'}
+        </div>
         <div className="attendance-toolbar">
           <Space wrap>
             <DatePicker picker="month" allowClear={false} value={month} onChange={(value) => { if (value) { setMonth(value); setPage(1) } }} />
