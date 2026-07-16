@@ -28,6 +28,7 @@ import com.flowora.hr.modules.attendance.service.AttendanceDailySummaryService;
 import com.flowora.hr.modules.attendance.service.AttendanceGroupService;
 import com.flowora.hr.modules.attendance.service.AttendanceMonthlyReviewService;
 import com.flowora.hr.modules.attendance.service.AttendanceMonthlySummaryService;
+import com.flowora.hr.modules.attendance.service.AttendanceOverviewService;
 import com.flowora.hr.modules.attendance.service.AttendanceQueryService;
 import com.flowora.hr.modules.attendance.service.EmployeeShiftCalendarService;
 import com.flowora.hr.modules.attendance.service.WorkCalendarService;
@@ -37,6 +38,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -65,6 +67,8 @@ public class AttendanceController {
     private final AttendanceDailySummaryService dailySummaryService;
     private final AttendanceMonthlySummaryService monthlySummaryService;
     private final AttendanceMonthlyReviewService monthlyReviewService;
+    @Autowired
+    private AttendanceOverviewService overviewService;
     private final ObjectProvider<AttendanceCurrentUserGateway> currentUserProvider;
 
     public AttendanceController(AttendanceGroupService groupService, WorkCalendarService calendarService,
@@ -110,7 +114,7 @@ public class AttendanceController {
     }
 
     @GetMapping("/work-calendar")
-    @PreAuthorize("hasAuthority('att:group:manage') or hasAuthority('att:record:view')")
+    @PreAuthorize("hasAuthority('att:group:manage')")
     public Result<?> calendar(@RequestParam String month) {
         return Result.success(calendarService.listMonth(month).stream().map(this::toView).toList());
     }
@@ -149,13 +153,12 @@ public class AttendanceController {
     }
 
     @GetMapping("/employee-shifts")
-    @PreAuthorize("hasAuthority('att:group:manage') or hasAuthority('att:record:view')")
+    @PreAuthorize("hasAuthority('att:group:manage')")
     public Result<?> shifts(@RequestParam String month,
                             @RequestParam(required = false) List<Long> employeeIds,
                             @RequestParam(defaultValue = "1") long page,
                             @RequestParam(defaultValue = "20") long size) {
-        String permission = grantedPermission("att:record:view", "att:group:manage");
-        List<Long> scope = current().resolveEmployeeScope(permission,
+        List<Long> scope = current().resolveEmployeeScope("att:group:manage",
                 employeeIds == null ? List.of() : employeeIds);
         return Result.success(queryService.shifts(scope, month, page, size));
     }
@@ -175,6 +178,13 @@ public class AttendanceController {
         List<Long> scope = current().resolveEmployeeScope("att:record:view",
                 employeeIds == null ? List.of() : employeeIds);
         return Result.success(queryService.records(scope, month, page, size));
+    }
+
+    @GetMapping("/overview")
+    @PreAuthorize("hasAnyAuthority('att:group:manage','att:record:view','att:summary:review')")
+    public Result<?> overview(@RequestParam String month) {
+        String permission = grantedPermission("att:record:view", "att:summary:review", "att:group:manage");
+        return Result.success(overviewService.overview(current().resolveEmployeeScope(permission, List.of()), month));
     }
 
     @PostMapping("/leaves")

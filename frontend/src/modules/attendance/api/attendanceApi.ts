@@ -3,6 +3,7 @@ import { ApiBusinessError, httpClient } from '../../../shared/http/client'
 import type { Result } from '../../../shared/types/api'
 import type {
   AttendanceGroup,
+  AttendanceOverview,
   AttendanceGroupPayload,
   AttendanceRecord,
   CheckinPayload,
@@ -49,6 +50,9 @@ async function unwrap<T>(request: Promise<{ data: Result<T> }>): Promise<T> {
 }
 
 export const attendanceApi = {
+  overview(month: string, signal?: AbortSignal) {
+    return unwrap(httpClient.get<Result<AttendanceOverview>>('/attendance/overview', { params: { month }, signal }))
+  },
   checkin(payload: CheckinPayload) {
     return unwrap(httpClient.post<Result<CheckinResult>>('/attendance/checkin', payload))
   },

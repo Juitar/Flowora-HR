@@ -38,8 +38,8 @@
 .attendance-nav { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 24px; }
 .attendance-nav .ant-btn { border-radius: var(--radius-pill); }
 .attendance-nav .ant-btn a { color: inherit; }
-.attendance-nav .ant-btn-primary { border: 1px solid rgba(104, 123, 255, .2); background: rgba(104, 123, 255, .12); color: var(--accent-blue); box-shadow: 0 8px 20px rgba(104, 123, 255, .1); }
-.attendance-nav .ant-btn-primary:hover { border-color: rgba(104, 123, 255, .32); background: rgba(104, 123, 255, .16); color: var(--accent-blue); }
+.attendance-nav .ant-btn-primary { border: 1px solid rgba(104, 123, 255, .28); background: rgba(104, 123, 255, .15); color: #31427a; box-shadow: 0 8px 20px rgba(104, 123, 255, .1); font-weight: 700; }
+.attendance-nav .ant-btn-primary:hover { border-color: rgba(104, 123, 255, .38); background: rgba(104, 123, 255, .2); color: #26386f; }
 .flowora-dark .attendance-nav .ant-btn-primary { border-color: rgba(142, 177, 255, .22); background: rgba(72, 127, 217, .14); color: #b9ccff; }
 .attendance-hero-extra { position: absolute; z-index: 3; top: 24px; right: 28px; display: flex; justify-content: flex-end; }
 .attendance-hero-art { position: absolute; z-index: 1; right: 22px; bottom: 18px; width: min(38%, 520px); opacity: .8; pointer-events: none; }
@@ -88,6 +88,12 @@
 .attendance-inline-guidance { margin-bottom: 18px; padding: 12px 14px; border: 1px solid rgba(104, 123, 255, .14); border-radius: var(--radius-control); background: rgba(104, 123, 255, .06); color: var(--text-secondary-light); font-size: 13px; line-height: 1.65; }
 .flowora-dark .attendance-inline-guidance { border-color: rgba(142, 177, 255, .16); background: rgba(72, 127, 217, .08); color: var(--text-secondary-dark); }
 .attendance-drawer-summary { margin-bottom: 22px; }
+.attendance-point-editor { display: grid; gap: 12px; margin-bottom: 20px; padding: 16px; border: 1px solid var(--border-light); border-radius: var(--radius-card); background: rgba(104, 123, 255, .035); }
+.flowora-dark .attendance-point-editor { border-color: var(--border-dark); background: rgba(72, 127, 217, .06); }
+.attendance-point-editor-title { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.attendance-point-row { display: grid; grid-template-columns: 1.4fr 1fr 1fr .8fr .8fr auto; align-items: end; gap: 10px; }
+.attendance-point-row .ant-form-item { margin-bottom: 0; }
+.attendance-point-row .ant-input-number { width: 100%; }
 .attendance-form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
 .attendance-form-grid .ant-picker, .attendance-form-grid .ant-input-number { width: 100%; }
 .attendance-calendar-card { padding-top: 14px; }
@@ -122,8 +128,27 @@
   .attendance-feature-card, .attendance-feature-card.featured, .attendance-notice-card { grid-column: auto; }
   .attendance-toolbar { align-items: stretch; flex-direction: column; }
   .attendance-form-grid { grid-template-columns: 1fr; }
+  .attendance-point-row { grid-template-columns: 1fr 1fr; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .attendance-page *, .attendance-page *::before, .attendance-page *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; }
+}
+
+.attendance-overview-data { margin-top: 22px; }
+.attendance-overview-metrics { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 12px; }
+.attendance-overview-metrics .ant-card,
+.attendance-overview-charts .ant-card { border: 1px solid var(--border-light); background: var(--surface-light); }
+.flowora-dark .attendance-overview-metrics .ant-card,
+.flowora-dark .attendance-overview-charts .ant-card { border-color: var(--border-dark); background: var(--surface-dark); }
+.attendance-overview-charts { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: 16px; margin-top: 16px; }
+.attendance-overview-chart { min-height: 250px; }
+
+@media (max-width: 1280px) {
+  .attendance-overview-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+@media (max-width: 760px) {
+  .attendance-overview-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .attendance-overview-charts { grid-template-columns: 1fr; }
 }

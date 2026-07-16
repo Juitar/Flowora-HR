@@ -1,7 +1,7 @@
 export const attendancePermissions = {
   groupManage: ['att:group:manage'],
-  calendarView: ['att:group:manage', 'att:record:view'],
-  shiftView: ['att:group:manage', 'att:record:view'],
+  calendarView: ['att:group:manage'],
+  shiftView: ['att:group:manage'],
   recordView: ['att:record:view'],
   monthlyView: ['att:summary:review', 'att:record:view'],
   monthlyReview: ['att:summary:review'],
