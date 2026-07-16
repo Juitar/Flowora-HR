@@ -36,14 +36,15 @@ export function AssistantPanel({ open, onClose, onStateChange }: { open: boolean
     if (!question || assistantId) return
     let session: AiSession | undefined = activeSession ?? undefined
     if (!session) { session = await createSession(); if (!session) return }
-    if (session.title === '新会话') {
+    if (isPlaceholderTitle(session.title)) {
       try {
         const renamed = await aiApi.updateSession(session.id, question.replace(/\s+/g, ' ').trim().slice(0, 24), session.version)
         session = renamed
         setActiveSession(renamed)
         setSessions((current) => current.map((item) => item.id === renamed.id ? renamed : item))
-      } catch {
+      } catch (error) {
         // A title update conflict must not prevent the user's question from being sent.
+        setError(error instanceof Error ? `会话标题未更新：${error.message}` : '会话标题未更新')
       }
     }
     setInput(''); setError(null); setLastQuestion(question); onStateChange('thinking')
@@ -76,4 +77,8 @@ function messageContent(item: RenderMessage): string {
   if (item.status === 'CANCELLED') return '已停止生成'
   if (item.status === 'FAILED') return item.errorCode ? `生成失败：${item.errorCode}` : '生成失败'
   return '暂无内容'
+}
+
+function isPlaceholderTitle(title: string): boolean {
+  return title === '新会话' || title === '新对话'
 }
