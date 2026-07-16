@@ -7,6 +7,7 @@ import HeroArtwork from '../../../assets/illustrations/heroes/hero_main.svg?reac
 import LeafBlue from '../../../assets/illustrations/elements/leaf-variants/leaf-blue.svg?react'
 import LeafPurple from '../../../assets/illustrations/elements/leaf-variants/leaf-purple.svg?react'
 import { FloworaEmptyState } from '../../../shared/components/FloworaEmptyState'
+import { FloraAgent } from '../../../shared/components/FloraAgent'
 import { attendanceApi, AttendanceApiError } from '../../attendance/api/attendanceApi'
 import type { CheckinResult } from '../../attendance/types/attendance'
 import type { PermissionMenu } from '../../auth/types'
@@ -78,7 +79,7 @@ export default function DashboardPage() {
         <div className="dashboard-hero-copy"><span className="dashboard-kicker"><BulbOutlined /> FLOWORA TODAY</span><Typography.Title level={1}>你好，{user?.realName ?? user?.employeeNo ?? '同事'}</Typography.Title><Typography.Paragraph>从今天的出勤、待办和已授权工作入口开始。</Typography.Paragraph><div className="dashboard-hero-metrics"><span><CalendarOutlined /> {dayjs().format('M 月 D 日 dddd')}</span><span><BellOutlined /> {notifications.unreadCount} 条未读消息</span></div><Space wrap><Button type="primary" className="dashboard-hero-action" onClick={() => window.dispatchEvent(new CustomEvent('trigger-flora', { detail: '帮我梳理今天的计划' }))}>与 AI 规划今天 <ArrowRightOutlined /></Button><Button icon={<BellOutlined />} onClick={() => window.dispatchEvent(new Event('open-notifications'))}>查看通知</Button></Space></div>
         <div className="dashboard-hero-art" aria-hidden="true"><HeroArtwork className="hero-artwork" /><LeafBlue className="hero-leaf leaf-blue" /><LeafPurple className="hero-leaf leaf-purple" /></div>
       </section>
-      <CheckinCard canCheckin={canCheckin} nextType={nextCheckinType} completed={completedTypes} complete={checkinComplete} pending={checkinPending} result={lastCheckin?.result} onCheckin={checkin} onOpenAttendance={() => navigate('/attendance/records')} />
+      <CheckinCard canCheckin={canCheckin} hasData={Boolean(asRecord(dashboard?.attendance))} nextType={nextCheckinType} completed={completedTypes} complete={checkinComplete} pending={checkinPending} result={lastCheckin?.result} onCheckin={checkin} onOpenAttendance={() => navigate('/attendance/records')} />
     </section>
     {error && <Alert showIcon type="error" message="个人摘要加载失败" description={error} action={<Button size="small" icon={<ReloadOutlined />} onClick={() => void reload()}>重试</Button>} />}
     <section className="today-workbench-grid">
@@ -86,14 +87,15 @@ export default function DashboardPage() {
       <NotificationCard notifications={notifications} onOpen={openNotification} />
       <PersonalSnapshot dashboard={dashboard} loading={loading} userName={user?.realName ?? user?.employeeNo ?? '--'} onOpenProfile={() => navigate('/profile')} />
       <QuickAccess entries={quickEntries} onOpen={(path) => navigate(path)} />
-      <Card className="glass-card dashboard-card dashboard-ai-card" bordered={false}><div className="dashboard-card-heading"><span className="dashboard-card-icon ai"><RobotOutlined /></span><div><Typography.Text strong>Flora 今日建议</Typography.Text><Typography.Text type="secondary">基于当前工作台，帮你整理下一步。</Typography.Text></div></div><Button type="primary" block onClick={() => window.dispatchEvent(new CustomEvent('trigger-flora', { detail: '请根据今日人事工作台帮我安排工作优先级' }))}>与 AI 对话 <ArrowRightOutlined /></Button></Card>
+      <Card className="glass-card dashboard-card dashboard-ai-card" bordered={false}><div className="dashboard-card-heading"><span className="dashboard-card-icon ai"><RobotOutlined /></span><div><Typography.Text strong>Flora 今日建议</Typography.Text><Typography.Text type="secondary">基于当前工作台，帮你整理下一步。</Typography.Text></div></div><FloraAgent state="reminder" size={74} className="dashboard-flora-agent" /><Button type="primary" block onClick={() => window.dispatchEvent(new CustomEvent('trigger-flora', { detail: '请根据今日人事工作台帮我安排工作优先级' }))}>与 AI 对话 <ArrowRightOutlined /></Button></Card>
     </section>
   </main>
 }
 
-function CheckinCard({ canCheckin, nextType, completed, complete, pending, result, onCheckin, onOpenAttendance }: { canCheckin: boolean; nextType: 'ON_DUTY' | 'OFF_DUTY' | null; completed: Set<'ON_DUTY' | 'OFF_DUTY'>; complete: boolean; pending: boolean; result?: CheckinResult; onCheckin: () => Promise<void>; onOpenAttendance: () => void }) {
+function CheckinCard({ canCheckin, hasData, nextType, completed, complete, pending, result, onCheckin, onOpenAttendance }: { canCheckin: boolean; hasData: boolean; nextType: 'ON_DUTY' | 'OFF_DUTY' | null; completed: Set<'ON_DUTY' | 'OFF_DUTY'>; complete: boolean; pending: boolean; result?: CheckinResult; onCheckin: () => Promise<void>; onOpenAttendance: () => void }) {
   const actionText = complete ? '今日无需打卡' : !nextType ? '今日打卡已完成' : nextType === 'ON_DUTY' ? '上班打卡' : '下班打卡'
-  return <Card className="glass-card checkin-status-card" bordered={false}><div className="dashboard-card-heading"><span className="dashboard-card-icon checkin"><ClockCircleOutlined /></span><div><Typography.Text strong>今日考勤</Typography.Text><Typography.Text type="secondary">{result?.checkRequired === false ? result.reason || '当前无需打卡' : nextType === 'OFF_DUTY' ? '已完成上班打卡，等待下班打卡' : nextType ? '请完成今天的首次打卡' : '今日上下班已完成'}</Typography.Text></div></div><div className="checkin-timeline"><CheckinStep label="上班" done={completed.has('ON_DUTY')} active={nextType === 'ON_DUTY'} /><span /><CheckinStep label="下班" done={completed.has('OFF_DUTY')} active={nextType === 'OFF_DUTY'} /></div><div className="checkin-card-footer">{canCheckin ? <Button type="primary" loading={pending} disabled={!nextType || complete} onClick={() => void onCheckin()}>{actionText}</Button> : <Typography.Text type="secondary">暂无本人打卡权限</Typography.Text>}<Button type="link" onClick={onOpenAttendance}>考勤明细</Button></div></Card>
+  const summary = !hasData ? '暂未取得今日打卡记录，可按实际状态完成打卡' : result?.checkRequired === false ? result.reason || '当前无需打卡' : nextType === 'OFF_DUTY' ? '已完成上班打卡，等待下班打卡' : nextType ? '请完成今天的首次打卡' : '今日上下班已完成'
+  return <Card className="glass-card checkin-status-card" bordered={false}><div className="dashboard-card-heading"><span className="dashboard-card-icon checkin"><ClockCircleOutlined /></span><div><Typography.Text strong>今日考勤</Typography.Text><Typography.Text type="secondary">{summary}</Typography.Text></div></div><div className="checkin-timeline"><CheckinStep label="上班" done={completed.has('ON_DUTY')} active={nextType === 'ON_DUTY'} /><span /><CheckinStep label="下班" done={completed.has('OFF_DUTY')} active={nextType === 'OFF_DUTY'} /></div><div className="checkin-card-footer">{canCheckin ? <Button type="primary" loading={pending} disabled={!nextType || complete} onClick={() => void onCheckin()}>{actionText}</Button> : <Typography.Text type="secondary">暂无本人打卡权限</Typography.Text>}<Button type="link" onClick={onOpenAttendance}>考勤明细</Button></div></Card>
 }
 
 function CheckinStep({ label, done, active }: { label: string; done: boolean; active: boolean }) { return <div className={done ? 'is-done' : active ? 'is-active' : ''}>{done ? <CheckCircleFilled /> : <i />}{label}</div> }
