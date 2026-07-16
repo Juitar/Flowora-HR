@@ -98,8 +98,11 @@ public class AiAssistantServiceImpl implements AiAssistantService {
             }
             session.setStatus(status);
         }
-        session.setVersion(session.getVersion() + 1);
-        sessions.updateById(session);
+        // OptimisticLockerInnerInterceptor uses the loaded version in the WHERE clause
+        // and increments it after a successful update.
+        if (sessions.updateById(session) != 1) {
+            throw new BusinessException(ErrorCodes.CONFLICT, "会话已更新，请刷新后重试");
+        }
         return session;
     }
 
