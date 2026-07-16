@@ -1,0 +1,75 @@
+import { ExclamationCircleOutlined, ReloadOutlined } from '@ant-design/icons'
+import { Alert, Button, Drawer, Empty, List, Modal, Space, Spin, Tag, Typography, message } from 'antd'
+import { useEffect, useState } from 'react'
+import type { NotificationMessage } from '../types'
+import { useNotifications } from '../hooks/useNotifications'
+
+type NotificationDrawerProps = {
+  open: boolean
+  onClose: () => void
+  onUnreadCountChange: (count: number) => void
+}
+
+export function NotificationDrawer({ open, onClose, onUnreadCountChange }: NotificationDrawerProps) {
+  const notifications = useNotifications(true)
+  const [selected, setSelected] = useState<NotificationMessage | null>(null)
+  const [markingAll, setMarkingAll] = useState(false)
+
+  useEffect(() => {
+    onUnreadCountChange(notifications.unreadCount)
+  }, [notifications.unreadCount, onUnreadCountChange])
+
+  const openMessage = async (item: NotificationMessage) => {
+    if (item.readStatus === 'UNREAD') {
+      try {
+        await notifications.markRead(item)
+      } catch {
+        message.warning('已读状态同步失败，不影响查看消息')
+      }
+    }
+    setSelected(item)
+  }
+
+  const markAllRead = async () => {
+    setMarkingAll(true)
+    try {
+      await notifications.markAllRead()
+      message.success('全部通知已标记为已读')
+    } catch (error) {
+      message.error(error instanceof Error ? error.message : '全部已读操作失败')
+    } finally {
+      setMarkingAll(false)
+    }
+  }
+
+  return <>
+    <Drawer
+      title="通知中心"
+      open={open}
+      onClose={onClose}
+      width="min(460px, 100vw)"
+      destroyOnHidden
+      extra={<Space><Button type="link" icon={<ReloadOutlined />} onClick={() => void notifications.reload()}>刷新</Button><Button type="link" disabled={!notifications.unreadCount} loading={markingAll} onClick={() => void markAllRead()}>全部已读</Button></Space>}
+    >
+      {notifications.error && <Alert type="error" showIcon message="通知加载失败" description={notifications.error} action={<Button size="small" onClick={() => void notifications.reload()}>重试</Button>} />}
+      {notifications.loading ? <div className="notification-loading"><Spin /></div> : !notifications.error && notifications.messages.length === 0 ? <Empty description="暂无通知" /> : <List
+        className="notification-list"
+        dataSource={notifications.messages}
+        renderItem={(item) => <List.Item className={item.readStatus === 'UNREAD' ? 'notification-unread' : undefined} onClick={() => void openMessage(item)}>
+          <List.Item.Meta
+            title={<Space size={8}><Typography.Text strong={item.readStatus === 'UNREAD'}>{item.title}</Typography.Text>{item.priority === 'HIGH' && <Tag color="error">重要</Tag>}</Space>}
+            description={<Typography.Paragraph ellipsis={{ rows: 2 }} className="notification-summary">{item.content}</Typography.Paragraph>}
+          />
+          {item.readStatus === 'UNREAD' && <span className="notification-unread-dot" aria-label="未读" />}
+        </List.Item>}
+      />}
+    </Drawer>
+    <Modal title={selected?.title} open={Boolean(selected)} footer={null} onCancel={() => setSelected(null)}>
+      {selected && <Space direction="vertical" size={16} className="notification-detail">
+        <Space><Tag color={selected.priority === 'HIGH' ? 'error' : 'default'}>{selected.priority === 'HIGH' ? '重要通知' : '通知'}</Tag><Typography.Text type="secondary">{selected.readStatus === 'READ' ? '已读' : '未读'}</Typography.Text></Space>
+        <Typography.Paragraph>{selected.content}</Typography.Paragraph>
+        {selected.linkUrl && <Alert showIcon type="info" icon={<ExclamationCircleOutlined />} message="关联业务入口" description="此通知的关联业务需在目标页面重新执行权限校验。" />}
+      </Space>}
+    </Modal>
+  </>
+}

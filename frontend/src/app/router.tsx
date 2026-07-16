@@ -18,6 +18,8 @@ const OrganizationPage = lazy(() => import('../modules/organization-employee/Org
 const TransferPage = lazy(() => import('../modules/transfer/TransferPage'))
 const MyResignationIntentsPage = lazy(() => import('../modules/transfer/pages/ResignationIntentsPages').then((module) => ({ default: module.MyResignationIntentsPage })))
 const PendingResignationIntentsPage = lazy(() => import('../modules/transfer/pages/ResignationIntentsPages').then((module) => ({ default: module.PendingResignationIntentsPage })))
+const ProfilePage = lazy(() => import('../modules/profile/pages/ProfilePage'))
+const SystemManagementPage = lazy(() => import('../modules/system/pages/SystemManagementPage'))
 
 function PageRoute({ path }: { path: string }) {
   const menus = useAuthStore((state) => state.menus)
@@ -75,8 +77,11 @@ export function AppRouter() {
             <Route path="/organization/*" element={<MenuProtectedPage path="/organization"><OrganizationPage /></MenuProtectedPage>} />
             <Route path="/me/resignation-intents" element={<MenuProtectedPage path="/me/resignation-intents"><MyResignationIntentsPage /></MenuProtectedPage>} />
             <Route path="/hr/resignation-intents" element={<MenuProtectedPage path="/hr/resignation-intents"><PendingResignationIntentsPage /></MenuProtectedPage>} />
+            <Route path="/hr/flows/:processId" element={<DynamicPageRoute type="flowDetail" />} />
             <Route path="/hr/flows/*" element={<MenuProtectedPage path="/hr/flows"><TransferPage /></MenuProtectedPage>} />
-            {Object.keys(pages).filter((path) => path !== '/dashboard' && !path.startsWith('/attendance') && !path.startsWith('/salary') && path !== '/reports' && !path.startsWith('/organization') && !path.startsWith('/hr/flows') && path !== '/me/resignation-intents' && path !== '/hr/resignation-intents').map((path) => <Route key={path} path={path} element={<PageRoute path={path} />} />)}
+            <Route path="/profile" element={<MenuProtectedPage path="/profile"><ProfilePage /></MenuProtectedPage>} />
+            <Route path="/system" element={<MenuProtectedPage path="/system"><SystemManagementPage /></MenuProtectedPage>} />
+            {Object.keys(pages).filter((path) => path !== '/dashboard' && !path.startsWith('/attendance') && !path.startsWith('/salary') && path !== '/reports' && !path.startsWith('/organization') && !path.startsWith('/hr/flows') && path !== '/me/resignation-intents' && path !== '/hr/resignation-intents' && path !== '/profile' && path !== '/system').map((path) => <Route key={path} path={path} element={<PageRoute path={path} />} />)}
             <Route path="/system/roles/:roleId" element={<DynamicPageRoute type="roleDetail" />} />
             <Route path="/approval" element={<Navigate to="/approvals" replace />} />
             <Route path="/organization-employees" element={<Navigate to="/organization" replace />} />

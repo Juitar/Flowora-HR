@@ -1,4 +1,7 @@
-export interface AttachmentMeta {
+export type AttachmentStatus = 'AVAILABLE' | 'FAILED' | 'DELETED' | 'PURGED' | string
+export type AttachmentVisibility = 'PRIVATE' | 'PROCESS' | 'DEPARTMENT' | string
+
+export type AttachmentMeta = {
   id: string
   requestId: string
   originalName: string
@@ -6,13 +9,13 @@ export interface AttachmentMeta {
   contentType: string
   fileSize: number
   businessType?: string | null
-  businessId?: string | null
-  visibility: string
-  fileStatus: string
+  businessId?: string | number | null
+  visibility: AttachmentVisibility
+  fileStatus: AttachmentStatus
 }
 
-export interface FileScope {
+export type FileScope = {
   businessType: string
-  businessId?: string
-  visibility?: 'PRIVATE' | 'PROCESS' | 'DEPARTMENT'
+  businessId?: string | number
+  visibility?: AttachmentVisibility
 }

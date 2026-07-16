@@ -5,6 +5,8 @@ import type {
   AttendanceGroup,
   AttendanceGroupPayload,
   AttendanceRecord,
+  CheckinPayload,
+  CheckinResult,
   EmployeeShift,
   Identifier,
   MonthlySummary,
@@ -47,6 +49,9 @@ async function unwrap<T>(request: Promise<{ data: Result<T> }>): Promise<T> {
 }
 
 export const attendanceApi = {
+  checkin(payload: CheckinPayload) {
+    return unwrap(httpClient.post<Result<CheckinResult>>('/attendance/checkin', payload))
+  },
   groups(params: { page: number; size: number; status?: string; keyword?: string }, signal?: AbortSignal) {
     return unwrap(httpClient.get<Result<PageResult<AttendanceGroup>>>('/attendance/groups', { params, signal }))
   },
