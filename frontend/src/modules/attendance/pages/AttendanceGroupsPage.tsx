@@ -72,7 +72,7 @@ export default function AttendanceGroupsPage() {
 
   return (
     <AttendanceShell title="考勤组" description="管理固定班、自由工时与外勤规则，并保留服务端适用范围。" extra={
-      <Tooltip title="员工/部门候选服务尚未对接，不允许手填 ID 创建。"><Button disabled icon={<PlusOutlined />}>新建考勤组</Button></Tooltip>
+      <Tooltip title="员工/部门候选服务尚未对接。接入后由 HR 在页面选择适用范围，无需手工维护数据库。"><span><Button disabled icon={<PlusOutlined />}>新建考勤组</Button></span></Tooltip>
     }>
       <section className="attendance-workspace-card">
         <div className="attendance-toolbar">

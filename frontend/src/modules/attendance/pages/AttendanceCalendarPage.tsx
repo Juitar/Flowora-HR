@@ -8,6 +8,8 @@ import { AttendanceState } from '../components/AttendanceState'
 import { attendanceApi, AttendanceApiError } from '../api/attendanceApi'
 import { useAttendanceQuery } from '../hooks/useAttendanceQuery'
 import type { WorkCalendarDay, WorkCalendarPayload } from '../types/attendance'
+import { useAuthStore } from '../../auth/store'
+import { attendancePermissions, hasAnyAttendancePermission } from '../permissions'
 
 const dayTypeLabel: Record<string, { label: string; status: 'success' | 'default' | 'warning' | 'processing' }> = {
   WORKDAY: { label: '工作日', status: 'success' },
@@ -17,14 +19,19 @@ const dayTypeLabel: Record<string, { label: string; status: 'success' | 'default
 }
 
 export default function AttendanceCalendarPage() {
+  const permissions = useAuthStore((state) => state.permissions)
+  const canManage = hasAnyAttendancePermission(permissions, attendancePermissions.groupManage)
   const [month, setMonth] = useState(dayjs().startOf('month'))
   const [selectedDate, setSelectedDate] = useState<Dayjs>()
   const [saving, setSaving] = useState(false)
   const [form] = Form.useForm<WorkCalendarPayload>()
   const query = useAttendanceQuery((signal) => attendanceApi.calendar(month.format('YYYY-MM'), signal), [month.format('YYYY-MM')])
   const dateMap = useMemo(() => new Map((query.state.data ?? []).map((item) => [item.calendarDate, item])), [query.state.data])
+  const today = dayjs()
+  const calendarValue = selectedDate ?? (month.isSame(today, 'month') ? today : month.startOf('month'))
 
   const openDate = (date: Dayjs) => {
+    if (!canManage) return
     if (date.month() !== month.month()) return
     const current = dateMap.get(date.format('YYYY-MM-DD'))
     setSelectedDate(date)
@@ -62,10 +69,10 @@ export default function AttendanceCalendarPage() {
         <AttendanceState status={query.state.status === 'empty' ? 'success' : query.state.status} message={query.state.message} onRetry={query.retry}>
           <div className="attendance-calendar-legend">
             {Object.entries(dayTypeLabel).map(([key, value]) => <Badge key={key} status={value.status} text={value.label} />)}
-            <span>点击日期编辑当天配置</span>
+            <span>{canManage ? '点击日期编辑当天配置' : '当前账号仅可查看工作日历'}</span>
           </div>
           <Calendar
-            value={month}
+            value={calendarValue}
             fullscreen
             headerRender={() => null}
             onSelect={openDate}
@@ -74,12 +81,12 @@ export default function AttendanceCalendarPage() {
               if (date.month() !== month.month()) return null
               const fallback = date.day() === 0 || date.day() === 6 ? 'REST_DAY' : 'WORKDAY'
               const meta = dayTypeLabel[item?.dayType ?? fallback] ?? { label: item?.dayType ?? fallback, status: 'default' as const }
-              return <div className="attendance-calendar-cell"><Badge status={meta.status} text={meta.label} />{item?.holidayName && <small>{item.holidayName}</small>}{item && <EditOutlined aria-hidden="true" />}</div>
+              return <div className={`attendance-calendar-cell${date.isSame(today, 'day') ? ' is-today' : ''}`}><Badge status={meta.status} text={meta.label} />{date.isSame(today, 'day') && <small>今天</small>}{item?.holidayName && <small>{item.holidayName}</small>}{canManage && item && <EditOutlined aria-hidden="true" />}</div>
             }}
           />
         </AttendanceState>
       </section>
-      <Drawer title={`${selectedDate?.format('YYYY-MM-DD') ?? ''} 日历配置`} width={460} open={Boolean(selectedDate)} onClose={() => setSelectedDate(undefined)} extra={<Button type="primary" loading={saving} onClick={save}>保存</Button>}>
+      <Drawer title={`${selectedDate?.format('YYYY-MM-DD') ?? ''} 日历配置`} width={460} open={canManage && Boolean(selectedDate)} onClose={() => setSelectedDate(undefined)} extra={<Button type="primary" loading={saving} onClick={save}>保存</Button>}>
         <Form form={form} layout="vertical">
           <Form.Item name="calendarDate" label="日期"><Input disabled /></Form.Item>
           <Form.Item name="dayType" label="日期类型" rules={[{ required: true, message: '请选择日期类型' }]}>
