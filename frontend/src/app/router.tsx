@@ -1,6 +1,7 @@
 import { lazy, type ReactNode, Suspense } from 'react'
-import { Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom'
-import { Spin } from 'antd'
+import { Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { Button, Result, Spin } from 'antd'
+import { HomeOutlined, LeftOutlined } from '@ant-design/icons'
 import { AppLayout } from '../layouts/AppLayout'
 import { dynamicPages, pages } from './pageRegistry'
 import { ScaffoldPage } from '../shared/components/ScaffoldPage'
@@ -39,7 +40,8 @@ function MenuProtectedPage({ path, children }: { path: string; children: ReactNo
 }
 
 function PermissionDenied() {
-  return <ScaffoldPage page={{ title: '无权访问', eyebrow: '403', description: '当前账号没有该页面权限。', kind: 'workspace' }} />
+  const navigate = useNavigate()
+  return <RouteStatusPage status="403" title="无权访问" description="当前账号没有该页面权限。" onBack={() => navigate('/dashboard', { replace: true })} />
 }
 
 function canAccess(path: string, menus: ReturnType<typeof useAuthStore.getState>['menus']): boolean {
@@ -50,8 +52,12 @@ function canAccess(path: string, menus: ReturnType<typeof useAuthStore.getState>
 }
 
 function MissingPage() {
-  const location = useLocation()
-  return <ScaffoldPage page={{ title: '页面不存在', eyebrow: '404', description: `未登记路径：${location.pathname}`, kind: 'overview', actions: ['返回工作台'] }} />
+  const navigate = useNavigate()
+  return <RouteStatusPage status="404" title="页面不存在" description="该地址未对应可访问页面。" onBack={() => navigate('/dashboard', { replace: true })} />
+}
+
+function RouteStatusPage({ status, title, description, onBack }: { status: '403' | '404'; title: string; description: string; onBack: () => void }) {
+  return <main className="route-status-page"><Result status={status} title={title} subTitle={description} extra={<Button type="primary" icon={status === '403' ? <HomeOutlined /> : <LeftOutlined />} onClick={onBack}>返回工作台</Button>} /></main>
 }
 
 function PageLoading() {

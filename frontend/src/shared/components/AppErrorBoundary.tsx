@@ -1,0 +1,43 @@
+import { BugOutlined, HomeOutlined, ReloadOutlined } from '@ant-design/icons'
+import { Button, Result } from 'antd'
+import { Component, type ErrorInfo, type ReactNode } from 'react'
+
+type Props = {
+  children: ReactNode
+  scope: 'app' | 'page'
+}
+
+type State = { hasError: boolean }
+
+export class AppErrorBoundary extends Component<Props, State> {
+  state: State = { hasError: false }
+
+  static getDerivedStateFromError(): State {
+    return { hasError: true }
+  }
+
+  componentDidCatch(_error: Error, _info: ErrorInfo): void {
+    // Rendering failures stay in the browser; do not put page data into client logs.
+  }
+
+  private retry = () => {
+    this.setState({ hasError: false })
+  }
+
+  render(): ReactNode {
+    if (!this.state.hasError) return this.props.children
+
+    return <section className={`error-boundary error-boundary-${this.props.scope}`}>
+      <Result
+        status="500"
+        icon={<BugOutlined />}
+        title="页面暂时无法显示"
+        subTitle="页面渲染发生异常。可以重试，或返回工作台继续操作。"
+        extra={[
+          <Button key="retry" type="primary" icon={<ReloadOutlined />} onClick={this.retry}>重试</Button>,
+          <Button key="home" icon={<HomeOutlined />} onClick={() => { window.location.assign('/dashboard') }}>返回工作台</Button>,
+        ]}
+      />
+    </section>
+  }
+}

@@ -4,7 +4,7 @@ import type { TableColumnsType } from 'antd'
 import dayjs from 'dayjs'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { ApiError } from '../../../shared/http/client'
+import { isConflictError } from '../../../shared/http/client'
 import { useAuthStore } from '../../auth/store'
 import { profileApi } from '../api'
 import type { AttendanceData, EditableProfile, LoginLog, Payslip, PayslipDetail, Preference, ProfileData } from '../types'
@@ -81,7 +81,7 @@ export default function ProfilePage() {
     {currentTab === 'attendance' && <AttendancePanel data={attendance} />}
     {currentTab === 'payslips' && <PayslipPanel payslips={payslips} onSelect={setSelectedPayslip} />}
     {currentTab === 'security' && <SecurityPanel canReadLogs={permissions.includes('profile:security:manage')} logs={logs} preference={preference} onPreferenceChange={setPreference} />}
-    <EditableProfileDrawer open={editing} profile={profile} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); void reloadBase() }} />
+    <EditableProfileDrawer open={editing} profile={profile} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); void reloadBase() }} onConflict={() => { setEditing(false); void reloadBase() }} />
     <SecondFactorModal
       payslip={selectedPayslip}
       open={Boolean(selectedPayslip && !payslipDetail)}
@@ -148,19 +148,20 @@ function SecurityPanel({ canReadLogs, logs, preference, onPreferenceChange }: { 
   return <section className="profile-content-grid">{canReadLogs && <Card className="workspace-card" title="登录日志">{!logs ? <Skeleton active paragraph={{ rows: 4 }} /> : <Table<LoginLog> rowKey="id" pagination={false} scroll={{ x: 720 }} dataSource={logs} columns={[{ title: '时间', dataIndex: 'loginTime', render: (value) => value ? dayjs(value).format('YYYY-MM-DD HH:mm') : '--' }, { title: '结果', dataIndex: 'loginResult', render: (value) => <Tag>{value}</Tag> }, { title: 'IP', dataIndex: 'loginIp' }, { title: '设备', dataIndex: 'userAgent', ellipsis: true }, { title: '失败原因', dataIndex: 'failReason', ellipsis: true }]} />}</Card>}<Card className="workspace-card" title="偏好设置"><Form layout="vertical"><Form.Item label="界面主题"><Segmented value={preference.theme ?? 'light'} options={[{ value: 'light', label: '浅色' }, { value: 'dark', label: '深色' }]} onChange={(theme) => onPreferenceChange({ ...preference, theme: String(theme) })} /></Form.Item><Button type="primary" loading={saving} onClick={() => void savePreference()}>保存偏好</Button></Form></Card></section>
 }
 
-function EditableProfileDrawer({ open, profile, onClose, onSaved }: { open: boolean; profile: ProfileData; onClose: () => void; onSaved: () => void }) {
+function EditableProfileDrawer({ open, profile, onClose, onSaved, onConflict }: { open: boolean; profile: ProfileData; onClose: () => void; onSaved: () => void; onConflict: () => void }) {
   const [form] = Form.useForm<EditableProfile>()
   const [saving, setSaving] = useState(false)
-  useEffect(() => { if (open) form.setFieldsValue(pickEditable(profile.personalInfo)) }, [form, open, profile.personalInfo])
+  const [conflict, setConflict] = useState(false)
+  useEffect(() => { if (open) { setConflict(false); form.setFieldsValue(pickEditable(profile.personalInfo)) } }, [form, open, profile.personalInfo])
   const save = async () => {
     const values = await form.validateFields()
     setSaving(true)
     try { await profileApi.updateEditableInfo(values, profile.version); message.success('资料已更新'); onSaved() } catch (error) {
-      if (error instanceof ApiError && error.status === 409) message.warning('资料已被更新，请刷新后重试')
+      if (isConflictError(error)) setConflict(true)
       else showRequestError(error)
     } finally { setSaving(false) }
   }
-  return <Drawer title="编辑个人资料" open={open} onClose={onClose} width="min(520px, 100vw)" destroyOnHidden extra={<Button type="primary" loading={saving} onClick={() => void save()}>保存</Button>}><Alert showIcon type="info" message="仅可编辑个人联系信息" description="姓名、工号、部门、岗位、薪资和身份信息由后端控制。" /><Form form={form} layout="vertical" className="profile-edit-form"><Form.Item label="邮箱" name="email" rules={[{ type: 'email', message: '请输入有效的邮箱地址' }]}><Input /></Form.Item><Form.Item label="现居住地址" name="currentAddress"><Input.TextArea rows={3} maxLength={200} /></Form.Item><Form.Item label="生日" name="birthday"><Input placeholder="YYYY-MM-DD" /></Form.Item><Form.Item label="紧急联系人" name="emergencyContact"><Input maxLength={64} /></Form.Item><Form.Item label="紧急联系电话" name="emergencyPhone"><Input maxLength={32} /></Form.Item></Form></Drawer>
+  return <Drawer title="编辑个人资料" open={open} onClose={onClose} width="min(520px, 100vw)" destroyOnHidden extra={<Button type="primary" loading={saving} onClick={() => void save()}>保存</Button>}><Space direction="vertical" size={16} className="full-width"><Alert showIcon type="info" message="仅可编辑个人联系信息" description="姓名、工号、部门、岗位、薪资和身份信息由后端控制。" />{conflict && <Alert type="warning" showIcon message="资料已被更新" description="当前输入仍保留。刷新后会载入最新资料，请确认后重新编辑。" action={<Button size="small" onClick={onConflict}>刷新资料</Button>} />}</Space><Form form={form} layout="vertical" className="profile-edit-form"><Form.Item label="邮箱" name="email" rules={[{ type: 'email', message: '请输入有效的邮箱地址' }]}><Input /></Form.Item><Form.Item label="现居住地址" name="currentAddress"><Input.TextArea rows={3} maxLength={200} /></Form.Item><Form.Item label="生日" name="birthday"><Input placeholder="YYYY-MM-DD" /></Form.Item><Form.Item label="紧急联系人" name="emergencyContact"><Input maxLength={64} /></Form.Item><Form.Item label="紧急联系电话" name="emergencyPhone"><Input maxLength={32} /></Form.Item></Form></Drawer>
 }
 
 function SecondFactorModal({ open, payslip, loading, onCancel, onVerify }: { open: boolean; payslip: Payslip | null; loading: boolean; onCancel: () => void; onVerify: (password: string) => Promise<void> }) {

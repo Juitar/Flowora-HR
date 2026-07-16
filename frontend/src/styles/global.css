@@ -6382,6 +6382,10 @@ body {
 .system-page { display: grid; gap: 18px; }
 .system-hero { min-height: 160px; padding: 30px; }
 .system-hero h1.ant-typography { margin: 6px 0; }
+.route-status-page,
+.error-boundary { min-height: min(560px, 70vh); display: grid; place-items: center; padding: 32px 20px; }
+.error-boundary-page { min-height: min(560px, 70vh); }
+.full-width { width: 100%; }
 
 @media (max-width: 760px) {
   .profile-hero {
