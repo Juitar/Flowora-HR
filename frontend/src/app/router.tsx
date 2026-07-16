@@ -19,6 +19,10 @@ const SalaryPage = lazy(() => import('../modules/salary/pages/SalaryPage'))
 const ReportPage = lazy(() => import('../modules/report/pages/ReportPage'))
 const ProfilePage = lazy(() => import('../modules/profile/pages/ProfilePage'))
 const SystemManagementPage = lazy(() => import('../modules/system/pages/SystemManagementPage'))
+const SystemOverviewPage = lazy(() => import('../modules/system/pages/SystemOverviewPage'))
+const UserManagementPage = lazy(() => import('../modules/system/pages/UserManagementPage'))
+const RoleManagementPage = lazy(() => import('../modules/system/pages/RoleManagementPage'))
+const FieldPermissionPendingPage = lazy(() => import('../modules/system/pages/FieldPermissionPendingPage'))
 
 function PageRoute({ path }: { path: string }) {
   const menus = useAuthStore((state) => state.menus)
@@ -97,12 +101,19 @@ export function AppRouter() {
             <Route path="/salary/*" element={<MenuProtectedPage path="/salary"><SalaryPage /></MenuProtectedPage>} />
             <Route path="/reports" element={<MenuProtectedPage path="/reports"><ReportPage /></MenuProtectedPage>} />
             <Route path="/profile/*" element={<MenuProtectedPage path="/profile"><ProfilePage /></MenuProtectedPage>} />
-            <Route path="/system" element={<MenuProtectedPage path="/system"><SystemManagementPage /></MenuProtectedPage>} />
+            <Route path="/system" element={<MenuProtectedPage path="/system"><SystemOverviewPage /></MenuProtectedPage>} />
+            <Route path="/system/configs" element={<MenuProtectedPage path="/system"><SystemManagementPage /></MenuProtectedPage>} />
+            <Route path="/system/dictionaries" element={<MenuProtectedPage path="/system"><SystemManagementPage /></MenuProtectedPage>} />
+            <Route path="/system/audit-logs" element={<MenuProtectedPage path="/system"><SystemManagementPage /></MenuProtectedPage>} />
+            <Route path="/system/login-logs" element={<MenuProtectedPage path="/system"><SystemManagementPage /></MenuProtectedPage>} />
+            <Route path="/system/jobs" element={<MenuProtectedPage path="/system"><SystemManagementPage /></MenuProtectedPage>} />
+            <Route path="/system/users" element={<MenuProtectedPage path="/system"><UserManagementPage /></MenuProtectedPage>} />
+            <Route path="/system/roles/:roleId?" element={<MenuProtectedPage path="/system"><RoleManagementPage /></MenuProtectedPage>} />
+            <Route path="/system/field-permissions" element={<MenuProtectedPage path="/system"><FieldPermissionPendingPage /></MenuProtectedPage>} />
             <Route path="/approvals" element={<ApprovalRoute />} />
             <Route path="/approvals/outbox" element={<ProcessOutboxManagementRoute />} />
             {Object.keys(pages).filter((path) => !['/dashboard', '/approvals', '/system', '/profile', '/reports'].includes(path) && !path.startsWith('/attendance') && !path.startsWith('/salary')).map((path) => <Route key={path} path={path} element={<PageRoute path={path} />} />)}
             <Route path="/hr/flows/:processId" element={<DynamicPageRoute type="flowDetail" />} />
-            <Route path="/system/roles/:roleId" element={<DynamicPageRoute type="roleDetail" />} />
             <Route path="/approval" element={<Navigate to="/approvals" replace />} />
             <Route path="/organization-employees" element={<Navigate to="/organization" replace />} />
           </Route>

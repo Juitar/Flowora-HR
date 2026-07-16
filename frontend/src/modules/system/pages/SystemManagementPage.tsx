@@ -1,7 +1,9 @@
 import { EditOutlined, FileTextOutlined, PlayCircleOutlined, PlusOutlined, ReloadOutlined, UnorderedListOutlined } from '@ant-design/icons'
-import { Alert, Button, Card, Drawer, Form, Input, InputNumber, Modal, Segmented, Skeleton, Space, Switch, Table, Tag, Typography, message } from 'antd'
+import { Alert, Button, Card, Descriptions, Drawer, Form, Input, InputNumber, Modal, Skeleton, Space, Switch, Table, Tag, Typography, message } from 'antd'
 import dayjs from 'dayjs'
 import { useCallback, useEffect, useState } from 'react'
+import { useLocation } from 'react-router-dom'
+import { SystemHeader } from './UserManagementPage'
 import { systemApi, type AuditLog, type DictItem, type DictItemPayload, type DictType, type DictTypePayload, type Job, type JobLog, type LoginLog, type SystemConfig } from '../api'
 import EmptyNoConfig from '../../../assets/illustrations/empties/empty-no-config.svg?react'
 import EmptyNoData from '../../../assets/illustrations/empties/empty-no-data.svg?react'
@@ -10,7 +12,10 @@ import EmptyNoRecords from '../../../assets/illustrations/empties/empty-no-recor
 type Tab = 'configs' | 'dicts' | 'audit' | 'logins' | 'jobs'
 
 export default function SystemManagementPage() {
-  const [tab, setTab] = useState<Tab>('configs')
+  const location = useLocation()
+  const tabByPath: Record<string, Tab> = { '/system/configs': 'configs', '/system/dictionaries': 'dicts', '/system/audit-logs': 'audit', '/system/login-logs': 'logins', '/system/jobs': 'jobs' }
+  const activeTab = tabByPath[location.pathname] ?? 'configs'
+  const [tab, setTab] = useState<Tab>(activeTab)
   const [configs, setConfigs] = useState<SystemConfig[] | null>(null)
   const [dicts, setDicts] = useState<DictType[] | null>(null)
   const [audit, setAudit] = useState<AuditLog[] | null>(null)
@@ -21,7 +26,11 @@ export default function SystemManagementPage() {
   const [editingDict, setEditingDict] = useState<DictType | 'new' | null>(null)
   const [itemsDict, setItemsDict] = useState<DictType | null>(null)
   const [logsJob, setLogsJob] = useState<Job | null>(null)
+  const [auditDetail, setAuditDetail] = useState<AuditLog | null>(null)
+  const [loginDetail, setLoginDetail] = useState<LoginLog | null>(null)
   const [pendingJobId, setPendingJobId] = useState<string | null>(null)
+
+  useEffect(() => { setTab(activeTab) }, [activeTab])
 
   const load = useCallback(async () => {
     setError(null)
@@ -58,27 +67,27 @@ export default function SystemManagementPage() {
   </Space>
 
   return <main className="system-page">
-    <section className="system-hero glass-card"><div><span>SYSTEM MANAGEMENT</span><Typography.Title level={1}>系统管理</Typography.Title><Typography.Text type="secondary">只展示当前账号已获后端授权的配置、日志与任务能力。</Typography.Text></div></section>
-    <Segmented value={tab} options={[{ value: 'configs', label: '系统参数' }, { value: 'dicts', label: '数据字典' }, { value: 'audit', label: '审计日志' }, { value: 'logins', label: '登录日志' }, { value: 'jobs', label: '定时任务' }]} onChange={(value) => setTab(value as Tab)} />
+    <SystemHeader title={{ configs: '系统参数', dicts: '数据字典', audit: '审计日志', logins: '登录日志', jobs: '定时任务' }[tab]} description="该工作页仅调用已确认的系统管理接口，筛选与详情由后端数据决定。" />
     <Card className="workspace-card" extra={extra}>
-      {error ? <Alert type="error" showIcon message="加载失败" description={error} action={<Button size="small" onClick={() => void load()}>重试</Button>} /> : renderTab(tab, { configs, dicts, audit, logins, jobs, setEditingConfig, setEditingDict, setItemsDict, setLogsJob, pendingJobId, runJob })}
+      {error ? <Alert type="error" showIcon message="加载失败" description={error} action={<Button size="small" onClick={() => void load()}>重试</Button>} /> : renderTab(tab, { configs, dicts, audit, logins, jobs, setEditingConfig, setEditingDict, setItemsDict, setLogsJob, setAuditDetail, setLoginDetail, pendingJobId, runJob })}
     </Card>
     <ConfigDrawer config={editingConfig} onClose={() => setEditingConfig(null)} onSaved={() => { setEditingConfig(null); void load() }} />
     <DictDrawer dictionary={editingDict} onClose={() => setEditingDict(null)} onSaved={() => { setEditingDict(null); void load() }} />
     <DictItemsDrawer dictionary={itemsDict} onClose={() => setItemsDict(null)} />
     <JobLogsDrawer job={logsJob} onClose={() => setLogsJob(null)} />
+    <LogDetailDrawer audit={auditDetail} login={loginDetail} onClose={() => { setAuditDetail(null); setLoginDetail(null) }} />
   </main>
 }
 
 function renderTab(tab: Tab, state: {
   configs: SystemConfig[] | null; dicts: DictType[] | null; audit: AuditLog[] | null; logins: LoginLog[] | null; jobs: Job[] | null
-  setEditingConfig: (value: SystemConfig) => void; setEditingDict: (value: DictType) => void; setItemsDict: (value: DictType) => void; setLogsJob: (value: Job) => void
+  setEditingConfig: (value: SystemConfig) => void; setEditingDict: (value: DictType) => void; setItemsDict: (value: DictType) => void; setLogsJob: (value: Job) => void; setAuditDetail: (value: AuditLog) => void; setLoginDetail: (value: LoginLog) => void
   pendingJobId: string | null; runJob: (job: Job, action: 'toggle' | 'trigger') => Promise<void>
 }) {
   if (tab === 'configs') return !state.configs ? <Skeleton active /> : <Table<SystemConfig> rowKey="id" pagination={false} scroll={{ x: 900 }} dataSource={state.configs} locale={{ emptyText: <SystemEmptyState variant="config" title="暂无系统参数" description="当前账号未获取到可查看的参数配置。" /> }} columns={[{ title: '配置键', dataIndex: 'configKey' }, { title: '名称', dataIndex: 'configName' }, { title: '分组', dataIndex: 'configGroup' }, { title: '类型', dataIndex: 'valueType', render: (value) => <Tag>{value}</Tag> }, { title: '配置值', dataIndex: 'configValue', ellipsis: true }, { title: '操作', render: (_, row) => row.editable ? <Button type="link" icon={<EditOutlined />} onClick={() => state.setEditingConfig(row)}>编辑</Button> : '--' }]} />
   if (tab === 'dicts') return !state.dicts ? <Skeleton active /> : <Table<DictType> rowKey="id" pagination={false} scroll={{ x: 760 }} dataSource={state.dicts} locale={{ emptyText: <SystemEmptyState variant="data" title="暂无数据字典" description="可以通过右上角新增字典。" /> }} columns={[{ title: '字典编码', dataIndex: 'dictCode' }, { title: '名称', dataIndex: 'dictName' }, { title: '状态', dataIndex: 'enabled', render: (value) => <Tag color={value ? 'success' : 'default'}>{value ? '启用' : '停用'}</Tag> }, { title: '说明', dataIndex: 'remark', ellipsis: true }, { title: '操作', render: (_, dictionary) => <Space><Button type="link" icon={<UnorderedListOutlined />} onClick={() => state.setItemsDict(dictionary)}>字典项</Button><Button type="link" icon={<EditOutlined />} onClick={() => state.setEditingDict(dictionary)}>编辑</Button></Space> }]} />
-  if (tab === 'audit') return !state.audit ? <Skeleton active /> : <Table<AuditLog> rowKey="id" pagination={false} scroll={{ x: 900 }} dataSource={state.audit} locale={{ emptyText: <SystemEmptyState variant="records" title="暂无审计记录" description="后续系统操作会在这里留下审计记录。" /> }} columns={[{ title: '操作人', dataIndex: 'operatorName' }, { title: '模块', dataIndex: 'module' }, { title: '操作', dataIndex: 'operation' }, { title: '结果', dataIndex: 'operationStatus', render: (value) => <Tag>{value}</Tag> }, { title: 'IP', dataIndex: 'clientIp' }, { title: '时间', dataIndex: 'createTime', render: formatTime }]} />
-  if (tab === 'logins') return !state.logins ? <Skeleton active /> : <Table<LoginLog> rowKey="id" pagination={false} scroll={{ x: 800 }} dataSource={state.logins} locale={{ emptyText: <SystemEmptyState variant="records" title="暂无登录记录" description="当前查询范围内没有登录记录。" /> }} columns={[{ title: '账号', dataIndex: 'employeeNo' }, { title: 'IP', dataIndex: 'loginIp' }, { title: '结果', dataIndex: 'loginResult', render: (value) => <Tag>{value}</Tag> }, { title: '失败原因', dataIndex: 'failReason', ellipsis: true }, { title: '时间', dataIndex: 'loginTime', render: formatTime }]} />
+  if (tab === 'audit') return !state.audit ? <Skeleton active /> : <Table<AuditLog> rowKey="id" pagination={false} scroll={{ x: 900 }} dataSource={state.audit} onRow={(record) => ({ onClick: () => state.setAuditDetail(record), className: 'table-clickable-row' })} locale={{ emptyText: <SystemEmptyState variant="records" title="暂无审计记录" description="后续系统操作会在这里留下审计记录。" /> }} columns={[{ title: '操作人', dataIndex: 'operatorName' }, { title: '模块', dataIndex: 'module' }, { title: '操作', dataIndex: 'operation' }, { title: '结果', dataIndex: 'operationStatus', render: (value) => <Tag>{value}</Tag> }, { title: 'IP', dataIndex: 'clientIp' }, { title: '时间', dataIndex: 'createTime', render: formatTime }]} />
+  if (tab === 'logins') return !state.logins ? <Skeleton active /> : <Table<LoginLog> rowKey="id" pagination={false} scroll={{ x: 800 }} dataSource={state.logins} onRow={(record) => ({ onClick: () => state.setLoginDetail(record), className: 'table-clickable-row' })} locale={{ emptyText: <SystemEmptyState variant="records" title="暂无登录记录" description="当前查询范围内没有登录记录。" /> }} columns={[{ title: '账号', dataIndex: 'employeeNo' }, { title: 'IP', dataIndex: 'loginIp' }, { title: '结果', dataIndex: 'loginResult', render: (value) => <Tag>{value}</Tag> }, { title: '失败原因', dataIndex: 'failReason', ellipsis: true }, { title: '时间', dataIndex: 'loginTime', render: formatTime }]} />
   return !state.jobs ? <Skeleton active /> : <Table<Job> rowKey="id" pagination={false} scroll={{ x: 960 }} dataSource={state.jobs} locale={{ emptyText: <SystemEmptyState variant="config" title="暂无定时任务" description="尚未配置需要自动执行的系统作业。" /> }} columns={[{ title: '任务', dataIndex: 'jobName' }, { title: '编码', dataIndex: 'jobCode' }, { title: 'Cron', dataIndex: 'cronExpression' }, { title: '状态', dataIndex: 'enabled', render: (value) => <Tag color={value ? 'success' : 'default'}>{value ? '启用' : '停用'}</Tag> }, { title: '操作', render: (_, job) => <Space><Switch checked={job.enabled} loading={state.pendingJobId === job.id} onChange={() => Modal.confirm({ title: `${job.enabled ? '停用' : '启用'}任务`, content: job.jobName, onOk: () => state.runJob(job, 'toggle') })} /><Button icon={<PlayCircleOutlined />} disabled={!job.enabled} loading={state.pendingJobId === job.id} onClick={() => Modal.confirm({ title: '手动触发任务', content: `${job.jobName} 将在后台执行。`, onOk: () => state.runJob(job, 'trigger') })}>触发</Button><Button icon={<FileTextOutlined />} onClick={() => state.setLogsJob(job)}>日志</Button></Space> }]} />
 }
 
@@ -125,6 +134,17 @@ function JobLogsDrawer({ job, onClose }: { job: Job | null; onClose: () => void 
   return <Drawer title={`${job?.jobName ?? ''} - 任务日志`} open={Boolean(job)} onClose={onClose} width="min(900px, 100vw)" extra={<Button icon={<ReloadOutlined />} onClick={() => void load()}>刷新</Button>}>
     {error ? <Alert type="error" showIcon message="加载失败" description={error} action={<Button size="small" onClick={() => void load()}>重试</Button>} /> : !logs ? <Skeleton active /> : <Table<JobLog> rowKey="id" pagination={false} scroll={{ x: 860 }} dataSource={logs} locale={{ emptyText: <SystemEmptyState variant="records" title="暂无任务日志" description="任务被自动或手动触发后，执行结果会显示在这里。" /> }} columns={[{ title: '触发方式', dataIndex: 'triggerType' }, { title: '开始时间', dataIndex: 'startTime', render: formatTime }, { title: '结束时间', dataIndex: 'endTime', render: formatTime }, { title: '耗时(ms)', dataIndex: 'durationMs' }, { title: '结果', dataIndex: 'executeStatus', render: (value) => <Tag color={value === 'SUCCESS' ? 'success' : value === 'FAILED' ? 'error' : 'processing'}>{value}</Tag> }, { title: '错误信息', dataIndex: 'errorMessage', ellipsis: true }]} />}
   </Drawer>
+}
+
+function LogDetailDrawer({ audit, login, onClose }: { audit: AuditLog | null; login: LoginLog | null; onClose: () => void }) {
+  const source = audit ?? login
+  const isAudit = Boolean(audit)
+  const items = isAudit && audit ? [
+    { key: 'operator', label: '操作人', children: audit.operatorName ?? '--' }, { key: 'module', label: '模块', children: audit.module ?? '--' }, { key: 'operation', label: '操作', children: audit.operation ?? '--' }, { key: 'type', label: '业务类型', children: audit.businessType ?? '--' }, { key: 'status', label: '结果', children: audit.operationStatus ?? '--' }, { key: 'ip', label: 'IP', children: audit.clientIp ?? '--' }, { key: 'time', label: '时间', children: formatTime(audit.createTime) }, { key: 'error', label: '错误信息', children: audit.errorMessage ?? '--' },
+  ] : login ? [
+    { key: 'employee', label: '账号', children: login.employeeNo ?? '--' }, { key: 'ip', label: 'IP', children: login.loginIp ?? '--' }, { key: 'result', label: '结果', children: login.loginResult ?? '--' }, { key: 'time', label: '时间', children: formatTime(login.loginTime) }, { key: 'reason', label: '失败原因', children: login.failReason ?? '--' }, { key: 'agent', label: '客户端', children: login.userAgent ?? '--' },
+  ] : []
+  return <Drawer title={isAudit ? '审计记录详情' : '登录记录详情'} open={Boolean(source)} onClose={onClose} width="min(520px, 100vw)"><Descriptions column={1} items={items} /></Drawer>
 }
 
 function formatTime(value?: string): string { return value ? dayjs(value).format('YYYY-MM-DD HH:mm:ss') : '--' }
