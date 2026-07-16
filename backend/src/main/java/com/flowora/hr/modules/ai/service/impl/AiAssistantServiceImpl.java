@@ -14,10 +14,13 @@ import com.flowora.hr.modules.ai.mapper.AiMessageMapper;
 import com.flowora.hr.modules.ai.mapper.AiSessionMapper;
 import com.flowora.hr.modules.ai.service.AiAssistantService;
 import com.flowora.hr.modules.ai.service.AiTodoFacade;
+import com.flowora.hr.modules.ai.service.FloraSystemPrompt;
 import com.flowora.hr.modules.ai.service.LlmGateway;
 import com.flowora.hr.modules.system.service.AuditEvent;
 import com.flowora.hr.modules.system.service.AuditService;
 import lombok.RequiredArgsConstructor;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
@@ -36,6 +39,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 @Service
 @RequiredArgsConstructor
 public class AiAssistantServiceImpl implements AiAssistantService {
+    private static final Logger log = LoggerFactory.getLogger(AiAssistantServiceImpl.class);
     private final CurrentUserProvider users;
     private final AiSessionMapper sessions;
     private final AiMessageMapper messages;
@@ -58,13 +62,6 @@ public class AiAssistantServiceImpl implements AiAssistantService {
     @Override
     public AiSession createSession(String requestId, String title, String route) {
         String normalizedTitle = title == null || title.isBlank() ? "新会话" : title.trim();
-        AiSession old = sessions.selectOne(new LambdaQueryWrapper<AiSession>()
-                .eq(AiSession::getUserId, users.currentUser().userId())
-                .eq(AiSession::getLastPageRoute, route)
-                .eq(AiSession::getTitle, normalizedTitle)
-                .eq(AiSession::getStatus, "ACTIVE")
-                .last("LIMIT 1"));
-        if (old != null) return old;
         AiSession session = new AiSession();
         session.setUserId(users.currentUser().userId());
         session.setTitle(normalizedTitle);
@@ -101,8 +98,11 @@ public class AiAssistantServiceImpl implements AiAssistantService {
             }
             session.setStatus(status);
         }
-        session.setVersion(session.getVersion() + 1);
-        sessions.updateById(session);
+        // OptimisticLockerInnerInterceptor uses the loaded version in the WHERE clause
+        // and increments it after a successful update.
+        if (sessions.updateById(session) != 1) {
+            throw new BusinessException(ErrorCodes.CONFLICT, "会话已更新，请刷新后重试");
+        }
         return session;
     }
 
@@ -163,7 +163,7 @@ public class AiAssistantServiceImpl implements AiAssistantService {
         emitter.onError(ignored -> finishCancelled(active));
         try {
             sendEvent(emitter, "message.start", new AiStreamEvent(
-                    assistant.getId(), user.getId(), sessionId, requestId, 0, "STREAMING", null, null));
+                    assistant.getId(), user.getId(), sessionId, requestId, 0, "STREAMING", null, null, null));
         } catch (Exception exception) {
             finishWithFailure(active, exception);
             return emitter;
@@ -185,7 +185,7 @@ public class AiAssistantServiceImpl implements AiAssistantService {
 
     private void runStream(ActiveStream active, String question) {
         try {
-            gateway.stream(active.message.getRequestId(), question,
+            gateway.streamWithSystemEvents(active.message.getRequestId(), FloraSystemPrompt.CONTENT, question,
                     delta -> emitDelta(active, delta),
                     error -> finishWithFailure(active, error),
                     () -> finishSuccessfully(active));
@@ -194,16 +194,18 @@ public class AiAssistantServiceImpl implements AiAssistantService {
         }
     }
 
-    private void emitDelta(ActiveStream active, String delta) {
+    private void emitDelta(ActiveStream active, LlmGateway.Delta delta) {
         if (active.finalized.get()) return;
-        synchronized (active.content) {
-            active.content.append(delta);
+        if (delta.type() == LlmGateway.Delta.Type.ANSWER) {
+            synchronized (active.content) {
+                active.content.append(delta.content());
+            }
         }
         active.message.setLastSequence(active.message.getLastSequence() + 1);
         try {
             sendEvent(active.emitter, "content.delta", new AiStreamEvent(active.message.getId(),
                     active.message.getParentMessageId(), active.message.getSessionId(), active.message.getRequestId(),
-                    active.message.getLastSequence(), "STREAMING", delta, null));
+                    active.message.getLastSequence(), "STREAMING", delta.content(), delta.type().name(), null));
         } catch (Exception exception) {
             finishCancelled(active);
         }
@@ -226,6 +228,8 @@ public class AiAssistantServiceImpl implements AiAssistantService {
 
     private void finishWithFailure(ActiveStream active, Throwable error) {
         if (!active.finalized.compareAndSet(false, true)) return;
+        log.warn("AI gateway stream failed, requestId={}, errorType={}, message={}", active.message.getRequestId(),
+                error == null ? "unknown" : error.getClass().getSimpleName(), error == null ? "" : error.getMessage());
         try {
             active.message.setStatus("FAILED");
             active.message.setErrorCode("AI_GATEWAY_ERROR");
@@ -267,7 +271,7 @@ public class AiAssistantServiceImpl implements AiAssistantService {
         messages.updateById(active.message);
         sendEvent(active.emitter, eventName, new AiStreamEvent(active.message.getId(),
                 active.message.getParentMessageId(), active.message.getSessionId(), active.message.getRequestId(),
-                active.message.getLastSequence(), active.message.getStatus(), null, errorCode));
+                active.message.getLastSequence(), active.message.getStatus(), null, null, errorCode));
         active.emitter.complete();
     }
 
@@ -276,7 +280,7 @@ public class AiAssistantServiceImpl implements AiAssistantService {
     }
 
     private record AiStreamEvent(Long messageId, Long userMessageId, Long sessionId, String requestId,
-                                 Integer sequence, String status, String delta, String errorCode) { }
+                                  Integer sequence, String status, String delta, String deltaType, String errorCode) { }
 
     private static final class ActiveStream {
         private final SseEmitter emitter;

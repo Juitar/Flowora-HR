@@ -1,0 +1,94 @@
+package com.flowora.hr.modules.ai.service;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+
+import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
+import java.util.function.Consumer;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+
+/** Handles DeepSeek's OpenAI-compatible SSE fields, including reasoning_content. */
+final class DeepSeekLlmGateway implements LlmGateway {
+    private final String endpoint;
+    private final String apiKey;
+    private final String model;
+    private final ObjectMapper objectMapper;
+    private final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15)).build();
+
+    DeepSeekLlmGateway(String baseUrl, String apiKey, String model) {
+        this.endpoint = baseUrl.replaceAll("/+$", "") + "/chat/completions";
+        this.apiKey = apiKey;
+        this.model = model;
+        this.objectMapper = new ObjectMapper();
+    }
+
+    @Override
+    public void stream(String requestId, String prompt, Consumer<String> onDelta,
+                       Consumer<Throwable> onError, Runnable onComplete) {
+        streamWithEvents(requestId, prompt, delta -> {
+            if (delta.type() == Delta.Type.ANSWER) onDelta.accept(delta.content());
+        }, onError, onComplete);
+    }
+
+    @Override
+    public void streamWithEvents(String requestId, String prompt, Consumer<Delta> onDelta,
+                                 Consumer<Throwable> onError, Runnable onComplete) {
+        streamWithSystemEvents(requestId, null, prompt, onDelta, onError, onComplete);
+    }
+
+    @Override
+    public void streamWithSystemEvents(String requestId, String systemPrompt, String userPrompt,
+                                       Consumer<Delta> onDelta, Consumer<Throwable> onError, Runnable onComplete) {
+        try {
+            HttpResponse<Stream<String>> response = client.send(request(systemPrompt, userPrompt), HttpResponse.BodyHandlers.ofLines());
+            try (Stream<String> lines = response.body()) {
+                if (response.statusCode() < 200 || response.statusCode() >= 300) {
+                    throw new IOException("DeepSeek request failed: HTTP " + response.statusCode() + " "
+                            + lines.collect(Collectors.joining(" ")));
+                }
+                lines.filter(line -> line.startsWith("data:")).forEach(line -> emit(line.substring(5).trim(), onDelta));
+            }
+            onComplete.run();
+        } catch (Throwable exception) {
+            onError.accept(exception);
+        }
+    }
+
+    private HttpRequest request(String systemPrompt, String userPrompt) throws IOException {
+        var messages = objectMapper.createArrayNode();
+        if (systemPrompt != null && !systemPrompt.isBlank()) {
+            messages.add(objectMapper.createObjectNode().put("role", "system").put("content", systemPrompt));
+        }
+        messages.add(objectMapper.createObjectNode().put("role", "user").put("content", userPrompt));
+        JsonNode request = objectMapper.createObjectNode()
+                .put("model", model)
+                .put("stream", true)
+                .set("messages", messages);
+        ((com.fasterxml.jackson.databind.node.ObjectNode) request).putObject("thinking").put("type", "enabled");
+        return HttpRequest.newBuilder(URI.create(endpoint))
+                .header("Authorization", "Bearer " + apiKey)
+                .header("Content-Type", "application/json")
+                .header("Accept", "text/event-stream")
+                .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(request)))
+                .build();
+    }
+
+    private void emit(String data, Consumer<Delta> onDelta) {
+        if ("[DONE]".equals(data)) return;
+        try {
+            JsonNode delta = objectMapper.readTree(data).path("choices").path(0).path("delta");
+            String thinking = delta.path("reasoning_content").asText(null);
+            String answer = delta.path("content").asText(null);
+            if (thinking != null && !thinking.isEmpty()) onDelta.accept(new Delta(thinking, Delta.Type.THINKING));
+            if (answer != null && !answer.isEmpty()) onDelta.accept(new Delta(answer, Delta.Type.ANSWER));
+        } catch (IOException exception) {
+            throw new IllegalStateException("Cannot parse DeepSeek stream response", exception);
+        }
+    }
+}
