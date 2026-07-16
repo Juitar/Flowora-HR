@@ -18,6 +18,8 @@ import com.flowora.hr.modules.ai.service.LlmGateway;
 import com.flowora.hr.modules.system.service.AuditEvent;
 import com.flowora.hr.modules.system.service.AuditService;
 import lombok.RequiredArgsConstructor;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
@@ -36,6 +38,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 @Service
 @RequiredArgsConstructor
 public class AiAssistantServiceImpl implements AiAssistantService {
+    private static final Logger log = LoggerFactory.getLogger(AiAssistantServiceImpl.class);
     private final CurrentUserProvider users;
     private final AiSessionMapper sessions;
     private final AiMessageMapper messages;
@@ -228,6 +231,8 @@ public class AiAssistantServiceImpl implements AiAssistantService {
 
     private void finishWithFailure(ActiveStream active, Throwable error) {
         if (!active.finalized.compareAndSet(false, true)) return;
+        log.warn("AI gateway stream failed, requestId={}, errorType={}, message={}", active.message.getRequestId(),
+                error == null ? "unknown" : error.getClass().getSimpleName(), error == null ? "" : error.getMessage());
         try {
             active.message.setStatus("FAILED");
             active.message.setErrorCode("AI_GATEWAY_ERROR");
