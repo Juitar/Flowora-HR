@@ -1,21 +1,24 @@
-import { EditOutlined, PlayCircleOutlined, ReloadOutlined } from '@ant-design/icons'
-import { Alert, Button, Card, Drawer, Empty, Form, Input, Modal, Segmented, Skeleton, Space, Switch, Table, Tag, Typography, message } from 'antd'
+import { EditOutlined, FileTextOutlined, PlayCircleOutlined, PlusOutlined, ReloadOutlined, UnorderedListOutlined } from '@ant-design/icons'
+import { Alert, Button, Card, Drawer, Empty, Form, Input, InputNumber, Modal, Segmented, Skeleton, Space, Switch, Table, Tag, Typography, message } from 'antd'
 import type { TableColumnsType } from 'antd'
 import dayjs from 'dayjs'
 import { useCallback, useEffect, useState } from 'react'
-import { systemApi, type AuditLog, type Job, type LoginLog, type SystemConfig } from '../api'
+import { systemApi, type AuditLog, type DictItem, type DictItemPayload, type DictType, type DictTypePayload, type Job, type JobLog, type LoginLog, type SystemConfig } from '../api'
 
 type Tab = 'configs' | 'dicts' | 'audit' | 'logins' | 'jobs'
 
 export default function SystemManagementPage() {
   const [tab, setTab] = useState<Tab>('configs')
   const [configs, setConfigs] = useState<SystemConfig[] | null>(null)
-  const [dicts, setDicts] = useState<Awaited<ReturnType<typeof systemApi.dicts>> | null>(null)
+  const [dicts, setDicts] = useState<DictType[] | null>(null)
   const [audit, setAudit] = useState<AuditLog[] | null>(null)
   const [logins, setLogins] = useState<LoginLog[] | null>(null)
   const [jobs, setJobs] = useState<Job[] | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [editing, setEditing] = useState<SystemConfig | null>(null)
+  const [editingConfig, setEditingConfig] = useState<SystemConfig | null>(null)
+  const [editingDict, setEditingDict] = useState<DictType | 'new' | null>(null)
+  const [itemsDict, setItemsDict] = useState<DictType | null>(null)
+  const [logsJob, setLogsJob] = useState<Job | null>(null)
   const [pendingJobId, setPendingJobId] = useState<string | null>(null)
 
   const load = useCallback(async () => {
@@ -26,25 +29,95 @@ export default function SystemManagementPage() {
       if (tab === 'audit') setAudit(await systemApi.auditLogs())
       if (tab === 'logins') setLogins(await systemApi.loginLogs())
       if (tab === 'jobs') setJobs(await systemApi.jobs())
-    } catch (error) { setError(error instanceof Error ? error.message : '系统数据加载失败') }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : '系统数据加载失败')
+    }
   }, [tab])
+
   useEffect(() => { void load() }, [load])
 
   const runJob = async (job: Job, action: 'toggle' | 'trigger') => {
     setPendingJobId(job.id)
-    try { if (action === 'trigger') await systemApi.triggerJob(job.id); else await systemApi.setJobEnabled(job.id, !job.enabled); await load(); message.success(action === 'trigger' ? '已提交执行，请在任务日志查看结果' : '任务状态已更新') }
-    catch (error) { message.error(error instanceof Error ? error.message : '任务操作失败') } finally { setPendingJobId(null) }
+    try {
+      if (action === 'trigger') await systemApi.triggerJob(job.id)
+      else await systemApi.setJobEnabled(job.id, !job.enabled)
+      await load()
+      message.success(action === 'trigger' ? '已提交执行，请在任务日志查看结果' : '任务状态已更新')
+    } catch (cause) {
+      message.error(cause instanceof Error ? cause.message : '任务操作失败')
+    } finally {
+      setPendingJobId(null)
+    }
   }
-  return <main className="system-page"><section className="system-hero glass-card"><div><span>SYSTEM MANAGEMENT</span><Typography.Title level={1}>系统管理</Typography.Title><Typography.Text type="secondary">只展示当前账号已获后端授权的配置、日志与任务能力。</Typography.Text></div></section><Segmented value={tab} options={[{ value: 'configs', label: '系统参数' }, { value: 'dicts', label: '数据字典' }, { value: 'audit', label: '审计日志' }, { value: 'logins', label: '登录日志' }, { value: 'jobs', label: '定时任务' }]} onChange={(value) => setTab(value as Tab)} /><Card className="workspace-card" extra={<Button icon={<ReloadOutlined />} onClick={() => void load()}>刷新</Button>}>{error ? <Alert type="error" showIcon message="加载失败" description={error} action={<Button size="small" onClick={() => void load()}>重试</Button>} /> : renderTab(tab, { configs, dicts, audit, logins, jobs, setEditing, pendingJobId, runJob })}</Card><ConfigDrawer config={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); void load() }} /></main>
+
+  const extra = <Space>
+    {tab === 'dicts' && <Button type="primary" icon={<PlusOutlined />} onClick={() => setEditingDict('new')}>新增字典</Button>}
+    <Button icon={<ReloadOutlined />} onClick={() => void load()}>刷新</Button>
+  </Space>
+
+  return <main className="system-page">
+    <section className="system-hero glass-card"><div><span>SYSTEM MANAGEMENT</span><Typography.Title level={1}>系统管理</Typography.Title><Typography.Text type="secondary">只展示当前账号已获后端授权的配置、日志与任务能力。</Typography.Text></div></section>
+    <Segmented value={tab} options={[{ value: 'configs', label: '系统参数' }, { value: 'dicts', label: '数据字典' }, { value: 'audit', label: '审计日志' }, { value: 'logins', label: '登录日志' }, { value: 'jobs', label: '定时任务' }]} onChange={(value) => setTab(value as Tab)} />
+    <Card className="workspace-card" extra={extra}>
+      {error ? <Alert type="error" showIcon message="加载失败" description={error} action={<Button size="small" onClick={() => void load()}>重试</Button>} /> : renderTab(tab, { configs, dicts, audit, logins, jobs, setEditingConfig, setEditingDict, setItemsDict, setLogsJob, pendingJobId, runJob })}
+    </Card>
+    <ConfigDrawer config={editingConfig} onClose={() => setEditingConfig(null)} onSaved={() => { setEditingConfig(null); void load() }} />
+    <DictDrawer dictionary={editingDict} onClose={() => setEditingDict(null)} onSaved={() => { setEditingDict(null); void load() }} />
+    <DictItemsDrawer dictionary={itemsDict} onClose={() => setItemsDict(null)} />
+    <JobLogsDrawer job={logsJob} onClose={() => setLogsJob(null)} />
+  </main>
 }
 
-function renderTab(tab: Tab, state: any) {
-  if (tab === 'configs') return !state.configs ? <Skeleton active /> : <Table<SystemConfig> rowKey="id" pagination={false} scroll={{ x: 900 }} dataSource={state.configs} columns={[{ title: '配置键', dataIndex: 'configKey' }, { title: '名称', dataIndex: 'configName' }, { title: '分组', dataIndex: 'configGroup' }, { title: '类型', dataIndex: 'valueType', render: (value) => <Tag>{value}</Tag> }, { title: '配置值', dataIndex: 'configValue', ellipsis: true }, { title: '操作', render: (_, row) => row.editable ? <Button type="link" icon={<EditOutlined />} onClick={() => state.setEditing(row)}>编辑</Button> : '--' }]} />
-  if (tab === 'dicts') return !state.dicts ? <Skeleton active /> : state.dicts.length ? <Table rowKey="id" pagination={false} dataSource={state.dicts} columns={[{ title: '字典编码', dataIndex: 'dictCode' }, { title: '名称', dataIndex: 'dictName' }, { title: '状态', dataIndex: 'enabled', render: (value) => <Tag color={value ? 'success' : 'default'}>{value ? '启用' : '停用'}</Tag> }, { title: '说明', dataIndex: 'remark' }]} /> : <Empty description="暂无字典" />
-  if (tab === 'audit') return !state.audit ? <Skeleton active /> : <Table<AuditLog> rowKey="id" pagination={false} scroll={{ x: 900 }} dataSource={state.audit} columns={[{ title: '操作人', dataIndex: 'operatorName' }, { title: '模块', dataIndex: 'module' }, { title: '操作', dataIndex: 'operation' }, { title: '结果', dataIndex: 'operationStatus', render: (value) => <Tag>{value}</Tag> }, { title: '时间', dataIndex: 'createTime', render: formatTime }]} />
+function renderTab(tab: Tab, state: {
+  configs: SystemConfig[] | null; dicts: DictType[] | null; audit: AuditLog[] | null; logins: LoginLog[] | null; jobs: Job[] | null
+  setEditingConfig: (value: SystemConfig) => void; setEditingDict: (value: DictType) => void; setItemsDict: (value: DictType) => void; setLogsJob: (value: Job) => void
+  pendingJobId: string | null; runJob: (job: Job, action: 'toggle' | 'trigger') => Promise<void>
+}) {
+  if (tab === 'configs') return !state.configs ? <Skeleton active /> : <Table<SystemConfig> rowKey="id" pagination={false} scroll={{ x: 900 }} dataSource={state.configs} columns={[{ title: '配置键', dataIndex: 'configKey' }, { title: '名称', dataIndex: 'configName' }, { title: '分组', dataIndex: 'configGroup' }, { title: '类型', dataIndex: 'valueType', render: (value) => <Tag>{value}</Tag> }, { title: '配置值', dataIndex: 'configValue', ellipsis: true }, { title: '操作', render: (_, row) => row.editable ? <Button type="link" icon={<EditOutlined />} onClick={() => state.setEditingConfig(row)}>编辑</Button> : '--' }]} />
+  if (tab === 'dicts') return !state.dicts ? <Skeleton active /> : state.dicts.length ? <Table<DictType> rowKey="id" pagination={false} scroll={{ x: 760 }} dataSource={state.dicts} columns={[{ title: '字典编码', dataIndex: 'dictCode' }, { title: '名称', dataIndex: 'dictName' }, { title: '状态', dataIndex: 'enabled', render: (value) => <Tag color={value ? 'success' : 'default'}>{value ? '启用' : '停用'}</Tag> }, { title: '说明', dataIndex: 'remark', ellipsis: true }, { title: '操作', render: (_, dictionary) => <Space><Button type="link" icon={<UnorderedListOutlined />} onClick={() => state.setItemsDict(dictionary)}>字典项</Button><Button type="link" icon={<EditOutlined />} onClick={() => state.setEditingDict(dictionary)}>编辑</Button></Space> }]} /> : <Empty description="暂无字典" />
+  if (tab === 'audit') return !state.audit ? <Skeleton active /> : <Table<AuditLog> rowKey="id" pagination={false} scroll={{ x: 900 }} dataSource={state.audit} columns={[{ title: '操作人', dataIndex: 'operatorName' }, { title: '模块', dataIndex: 'module' }, { title: '操作', dataIndex: 'operation' }, { title: '结果', dataIndex: 'operationStatus', render: (value) => <Tag>{value}</Tag> }, { title: 'IP', dataIndex: 'clientIp' }, { title: '时间', dataIndex: 'createTime', render: formatTime }]} />
   if (tab === 'logins') return !state.logins ? <Skeleton active /> : <Table<LoginLog> rowKey="id" pagination={false} scroll={{ x: 800 }} dataSource={state.logins} columns={[{ title: '账号', dataIndex: 'employeeNo' }, { title: 'IP', dataIndex: 'loginIp' }, { title: '结果', dataIndex: 'loginResult', render: (value) => <Tag>{value}</Tag> }, { title: '失败原因', dataIndex: 'failReason', ellipsis: true }, { title: '时间', dataIndex: 'loginTime', render: formatTime }]} />
-  return !state.jobs ? <Skeleton active /> : <Table<Job> rowKey="id" pagination={false} scroll={{ x: 900 }} dataSource={state.jobs} columns={[{ title: '任务', dataIndex: 'jobName' }, { title: '编码', dataIndex: 'jobCode' }, { title: 'Cron', dataIndex: 'cronExpression' }, { title: '状态', dataIndex: 'enabled', render: (value) => <Tag color={value ? 'success' : 'default'}>{value ? '启用' : '停用'}</Tag> }, { title: '操作', render: (_, job) => <Space><Switch checked={job.enabled} loading={state.pendingJobId === job.id} onChange={() => Modal.confirm({ title: `${job.enabled ? '停用' : '启用'}任务`, content: job.jobName, onOk: () => state.runJob(job, 'toggle') })} /><Button icon={<PlayCircleOutlined />} disabled={!job.enabled} loading={state.pendingJobId === job.id} onClick={() => Modal.confirm({ title: '手动触发任务', content: `${job.jobName} 将在后台执行。`, onOk: () => state.runJob(job, 'trigger') })}>触发</Button></Space> }]} />
+  return !state.jobs ? <Skeleton active /> : <Table<Job> rowKey="id" pagination={false} scroll={{ x: 960 }} dataSource={state.jobs} columns={[{ title: '任务', dataIndex: 'jobName' }, { title: '编码', dataIndex: 'jobCode' }, { title: 'Cron', dataIndex: 'cronExpression' }, { title: '状态', dataIndex: 'enabled', render: (value) => <Tag color={value ? 'success' : 'default'}>{value ? '启用' : '停用'}</Tag> }, { title: '操作', render: (_, job) => <Space><Switch checked={job.enabled} loading={state.pendingJobId === job.id} onChange={() => Modal.confirm({ title: `${job.enabled ? '停用' : '启用'}任务`, content: job.jobName, onOk: () => state.runJob(job, 'toggle') })} /><Button icon={<PlayCircleOutlined />} disabled={!job.enabled} loading={state.pendingJobId === job.id} onClick={() => Modal.confirm({ title: '手动触发任务', content: `${job.jobName} 将在后台执行。`, onOk: () => state.runJob(job, 'trigger') })}>触发</Button><Button icon={<FileTextOutlined />} onClick={() => state.setLogsJob(job)}>日志</Button></Space> }]} />
 }
 
-function ConfigDrawer({ config, onClose, onSaved }: { config: SystemConfig | null; onClose: () => void; onSaved: () => void }) { const [form] = Form.useForm<{ value: string }>(); const [saving, setSaving] = useState(false); useEffect(() => { if (config) form.setFieldsValue({ value: config.configValue }) }, [config, form]); const save = async () => { if (!config) return; const { value } = await form.validateFields(); if (config.valueType === 'JSON') try { JSON.parse(value) } catch { form.setFields([{ name: 'value', errors: ['请输入有效 JSON'] }]); return } setSaving(true); try { await systemApi.updateConfig(config.id, value); message.success('配置已保存'); onSaved() } catch (error) { message.error(error instanceof Error ? error.message : '配置保存失败') } finally { setSaving(false) } }; return <Drawer title={`编辑 ${config?.configName ?? ''}`} open={Boolean(config)} onClose={onClose} width="min(520px, 100vw)" extra={<Button type="primary" loading={saving} onClick={() => void save()}>保存</Button>}><Form form={form} layout="vertical"><Form.Item label="配置值" name="value" rules={[{ required: true, message: '请输入配置值' }]}><Input.TextArea rows={8} /></Form.Item></Form></Drawer> }
+function ConfigDrawer({ config, onClose, onSaved }: { config: SystemConfig | null; onClose: () => void; onSaved: () => void }) {
+  const [form] = Form.useForm<{ value: string }>(); const [saving, setSaving] = useState(false)
+  useEffect(() => { if (config) form.setFieldsValue({ value: config.configValue }) }, [config, form])
+  const save = async () => { if (!config) return; const { value } = await form.validateFields(); if (config.valueType === 'JSON') try { JSON.parse(value) } catch { form.setFields([{ name: 'value', errors: ['请输入有效 JSON'] }]); return } setSaving(true); try { await systemApi.updateConfig(config.id, value); message.success('配置已保存'); onSaved() } catch (cause) { message.error(cause instanceof Error ? cause.message : '配置保存失败') } finally { setSaving(false) } }
+  return <Drawer title={`编辑 ${config?.configName ?? ''}`} open={Boolean(config)} onClose={onClose} width="min(520px, 100vw)" extra={<Button type="primary" loading={saving} onClick={() => void save()}>保存</Button>}><Form form={form} layout="vertical"><Form.Item label="配置值" name="value" rules={[{ required: true, message: '请输入配置值' }]}><Input.TextArea rows={8} /></Form.Item></Form></Drawer>
+}
+
+function DictDrawer({ dictionary, onClose, onSaved }: { dictionary: DictType | 'new' | null; onClose: () => void; onSaved: () => void }) {
+  const [form] = Form.useForm<DictTypePayload>(); const [saving, setSaving] = useState(false); const editing = dictionary !== 'new'
+  useEffect(() => { if (dictionary && dictionary !== 'new') form.setFieldsValue(dictionary); else form.resetFields() }, [dictionary, form])
+  const save = async () => { const value = await form.validateFields(); setSaving(true); try { if (editing && dictionary) await systemApi.updateDict(dictionary.id, value); else await systemApi.createDict(value); message.success(editing ? '字典已更新' : '字典已创建'); onSaved() } catch (cause) { message.error(cause instanceof Error ? cause.message : '字典保存失败') } finally { setSaving(false) } }
+  return <Drawer title={editing ? '编辑字典' : '新增字典'} open={Boolean(dictionary)} onClose={onClose} width="min(520px, 100vw)" extra={<Button type="primary" loading={saving} onClick={() => void save()}>保存</Button>}><Form form={form} layout="vertical" initialValues={{ enabled: true }}><Form.Item label="字典编码" name="dictCode" rules={[{ required: true, message: '请输入字典编码' }]}><Input disabled={editing} /></Form.Item><Form.Item label="字典名称" name="dictName" rules={[{ required: true, message: '请输入字典名称' }]}><Input /></Form.Item><Form.Item label="启用" name="enabled" valuePropName="checked"><Switch /></Form.Item><Form.Item label="说明" name="remark"><Input.TextArea rows={3} /></Form.Item></Form></Drawer>
+}
+
+function DictItemsDrawer({ dictionary, onClose }: { dictionary: DictType | null; onClose: () => void }) {
+  const [items, setItems] = useState<DictItem[] | null>(null); const [error, setError] = useState<string | null>(null); const [editing, setEditing] = useState<DictItem | 'new' | null>(null)
+  const load = useCallback(async () => { if (!dictionary) return; setItems(null); setError(null); try { setItems(await systemApi.dictItems(dictionary.dictCode)) } catch (cause) { setError(cause instanceof Error ? cause.message : '字典项加载失败') } }, [dictionary])
+  useEffect(() => { void load() }, [load])
+  return <Drawer title={`${dictionary?.dictName ?? ''} - 字典项`} open={Boolean(dictionary)} onClose={onClose} width="min(760px, 100vw)" extra={<Space><Button icon={<ReloadOutlined />} onClick={() => void load()}>刷新</Button><Button type="primary" icon={<PlusOutlined />} onClick={() => setEditing('new')}>新增字典项</Button></Space>}>
+    {error ? <Alert type="error" showIcon message="加载失败" description={error} action={<Button size="small" onClick={() => void load()}>重试</Button>} /> : !items ? <Skeleton active /> : items.length ? <Table<DictItem> rowKey="id" pagination={false} scroll={{ x: 700 }} dataSource={items} columns={[{ title: '名称', dataIndex: 'itemLabel' }, { title: '值', dataIndex: 'itemValue' }, { title: '排序', dataIndex: 'sortOrder' }, { title: '状态', dataIndex: 'enabled', render: (value) => <Tag color={value ? 'success' : 'default'}>{value ? '启用' : '停用'}</Tag> }, { title: '操作', render: (_, item) => <Button type="link" icon={<EditOutlined />} onClick={() => setEditing(item)}>编辑</Button> }]} /> : <Empty description="暂无启用字典项" />}
+    <DictItemModal dictionary={dictionary} item={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); void load() }} />
+  </Drawer>
+}
+
+function DictItemModal({ dictionary, item, onClose, onSaved }: { dictionary: DictType | null; item: DictItem | 'new' | null; onClose: () => void; onSaved: () => void }) {
+  const [form] = Form.useForm<DictItemPayload>(); const [saving, setSaving] = useState(false); const editing = item !== 'new'
+  useEffect(() => { if (item && item !== 'new') form.setFieldsValue(item); else form.resetFields() }, [item, form])
+  const save = async () => { if (!dictionary) return; const value = await form.validateFields(); setSaving(true); try { if (editing && item) await systemApi.updateDictItem(item.id, value); else await systemApi.createDictItem(dictionary.id, value); message.success(editing ? '字典项已更新' : '字典项已创建'); onSaved() } catch (cause) { message.error(cause instanceof Error ? cause.message : '字典项保存失败') } finally { setSaving(false) } }
+  return <Modal title={editing ? '编辑字典项' : '新增字典项'} open={Boolean(item)} onCancel={onClose} onOk={() => void save()} confirmLoading={saving} destroyOnHidden><Form form={form} layout="vertical" initialValues={{ enabled: true, sortOrder: 0 }}><Form.Item label="名称" name="itemLabel" rules={[{ required: true, message: '请输入名称' }]}><Input /></Form.Item><Form.Item label="值" name="itemValue" rules={[{ required: true, message: '请输入值' }]}><Input /></Form.Item><Form.Item label="排序" name="sortOrder" rules={[{ required: true, message: '请输入排序值' }]}><InputNumber min={0} precision={0} className="full-width" /></Form.Item><Form.Item label="启用" name="enabled" valuePropName="checked"><Switch /></Form.Item><Form.Item label="说明" name="remark"><Input.TextArea rows={3} /></Form.Item></Form></Modal>
+}
+
+function JobLogsDrawer({ job, onClose }: { job: Job | null; onClose: () => void }) {
+  const [logs, setLogs] = useState<JobLog[] | null>(null); const [error, setError] = useState<string | null>(null)
+  const load = useCallback(async () => { if (!job) return; setLogs(null); setError(null); try { setLogs((await systemApi.jobLogs()).filter((item) => item.jobId === job.id)) } catch (cause) { setError(cause instanceof Error ? cause.message : '任务日志加载失败') } }, [job])
+  useEffect(() => { void load() }, [load])
+  return <Drawer title={`${job?.jobName ?? ''} - 任务日志`} open={Boolean(job)} onClose={onClose} width="min(900px, 100vw)" extra={<Button icon={<ReloadOutlined />} onClick={() => void load()}>刷新</Button>}>
+    {error ? <Alert type="error" showIcon message="加载失败" description={error} action={<Button size="small" onClick={() => void load()}>重试</Button>} /> : !logs ? <Skeleton active /> : logs.length ? <Table<JobLog> rowKey="id" pagination={false} scroll={{ x: 860 }} dataSource={logs} columns={[{ title: '触发方式', dataIndex: 'triggerType' }, { title: '开始时间', dataIndex: 'startTime', render: formatTime }, { title: '结束时间', dataIndex: 'endTime', render: formatTime }, { title: '耗时(ms)', dataIndex: 'durationMs' }, { title: '结果', dataIndex: 'executeStatus', render: (value) => <Tag color={value === 'SUCCESS' ? 'success' : value === 'FAILED' ? 'error' : 'processing'}>{value}</Tag> }, { title: '错误信息', dataIndex: 'errorMessage', ellipsis: true }]} /> : <Empty description="暂无任务日志" />}
+  </Drawer>
+}
+
 function formatTime(value?: string): string { return value ? dayjs(value).format('YYYY-MM-DD HH:mm:ss') : '--' }
