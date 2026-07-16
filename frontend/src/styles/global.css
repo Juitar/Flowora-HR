@@ -54,6 +54,10 @@ body {
   background: #081421;
 }
 
+#root {
+  min-height: 100vh;
+}
+
 /* 全屏主题容器 */
 .flowora-app-container {
   display: flex;
@@ -6189,6 +6193,10 @@ body {
   box-shadow: 0 18px 50px rgb(40 58 110 / 12%);
 }
 
+.flowora-root-shell {
+  min-height: 100vh;
+}
+
 .flora-session-list {
   position: relative;
   min-height: 64px;
@@ -6581,7 +6589,22 @@ body {
 .flowora-empty-state svg { width: 120px; height: 96px; margin-bottom: 4px; }
 .flowora-empty-state .ant-typography { margin: 0; }
 .route-status-page,
-.error-boundary { min-height: min(560px, 70vh); display: grid; place-items: center; padding: 32px 20px; }
+.error-boundary { min-height: 100%; display: grid; place-items: center; padding: 32px 20px; }
+.route-status-page { flex: 1; min-height: 100%; }
+.route-status-page .ant-result,
+.error-boundary .ant-result { width: min(100%, 620px); }
+.status-illustration { display: block; width: min(100%, 320px); height: auto; margin: 0 auto; }
+.page-loading { display: grid; flex: 1; min-height: 100%; place-items: center; padding: 24px; }
+.flowora-light .page-loading .ant-spin-dot-item { background-color: var(--accent-blue); }
+.flowora-dark .page-loading .ant-spin-dot-item { background-color: var(--accent-mint); }
+.flowora-light .route-status-page .ant-result-title,
+.flowora-light .error-boundary .ant-result-title { color: var(--text-primary-light); }
+.flowora-dark .route-status-page .ant-result-title,
+.flowora-dark .error-boundary .ant-result-title { color: var(--text-primary-dark); }
+.flowora-light .route-status-page .ant-result-subtitle,
+.flowora-light .error-boundary .ant-result-subtitle { color: var(--text-secondary-light); }
+.flowora-dark .route-status-page .ant-result-subtitle,
+.flowora-dark .error-boundary .ant-result-subtitle { color: var(--text-secondary-dark); }
 .error-boundary-page { min-height: min(560px, 70vh); }
 .full-width { width: 100%; }
 

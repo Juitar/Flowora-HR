@@ -9,6 +9,8 @@ import { AuthGuard } from '../modules/auth/components/AuthGuard'
 import { SessionActivityGuard } from '../modules/auth/components/SessionActivityGuard'
 import { useAuthStore } from '../modules/auth/store'
 import { transferFlowRoute } from './routePaths'
+import error403 from '../assets/illustrations/erros/403.svg?url'
+import error404 from '../assets/illustrations/erros/404.svg?url'
 
 const LoginPage = lazy(() => import('../modules/auth/pages/LoginPage'))
 const DashboardPage = lazy(() => import('../modules/dashboard/pages/DashboardPage'))
@@ -88,11 +90,20 @@ function MissingPage() {
 }
 
 function RouteStatusPage({ status, title, description, onBack }: { status: '403' | '404'; title: string; description: string; onBack: () => void }) {
-  return <main className="route-status-page"><Result status={status} title={title} subTitle={description} extra={<Button type="primary" icon={status === '403' ? <HomeOutlined /> : <LeftOutlined />} onClick={onBack}>返回工作台</Button>} /></main>
+  const illustration = status === '403' ? error403 : error404
+  return <main className={`route-status-page route-status-${status}`}>
+    <Result
+      status="info"
+      icon={<img className="status-illustration" src={illustration} alt={`${status} ${title}`} />}
+      title={title}
+      subTitle={description}
+      extra={<Button type="primary" icon={status === '403' ? <HomeOutlined /> : <LeftOutlined />} onClick={onBack}>返回工作台</Button>}
+    />
+  </main>
 }
 
 function PageLoading() {
-  return <div className="page-loading"><Spin size="large" /></div>
+  return <div className="page-loading" role="status" aria-label="页面加载中"><Spin size="large" /></div>
 }
 
 export function AppRouter() {

@@ -1,6 +1,7 @@
-import { BugOutlined, HomeOutlined, ReloadOutlined } from '@ant-design/icons'
+import { HomeOutlined, ReloadOutlined } from '@ant-design/icons'
 import { Button, Result } from 'antd'
 import { Component, type ErrorInfo, type ReactNode } from 'react'
+import error500 from '../../assets/illustrations/erros/500.svg?url'
 
 type Props = {
   children: ReactNode
@@ -29,8 +30,8 @@ export class AppErrorBoundary extends Component<Props, State> {
 
     return <section className={`error-boundary error-boundary-${this.props.scope}`}>
       <Result
-        status="500"
-        icon={<BugOutlined />}
+        status="info"
+        icon={<img className="status-illustration" src={error500} alt="500 服务器错误" />}
         title="页面暂时无法显示"
         subTitle="页面渲染发生异常。可以重试，或返回工作台继续操作。"
         extra={[
