@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
-import { Empty } from 'antd'
 import { Chart } from '@antv/g2'
 import type { TrendValue } from '../types/report'
+import { FloworaEmptyState } from '../../../shared/components/FloworaEmptyState'
 
 export function TrendChart({ data, color = '#687BFF', valueFormatter }: { data: TrendValue[]; color?: string; valueFormatter?: (value: number) => string }) {
   const ref = useRef<HTMLDivElement>(null)
@@ -14,5 +14,5 @@ export function TrendChart({ data, color = '#687BFF', valueFormatter }: { data: 
     chart.render()
     return () => { chart.destroy() }
   }, [data, color, valueFormatter])
-  return data.length ? <div ref={ref} className="report-trend-chart" /> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="后端未返回趋势序列" />
+  return data.length ? <div ref={ref} className="report-trend-chart" /> : <FloworaEmptyState title="暂无趋势数据" description="后端未返回趋势序列。" />
 }

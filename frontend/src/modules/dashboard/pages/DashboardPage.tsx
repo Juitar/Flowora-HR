@@ -1,5 +1,5 @@
 import { ArrowRightOutlined, BellOutlined, BulbOutlined, ClockCircleOutlined, ReloadOutlined } from '@ant-design/icons'
-import { Alert, Button, Card, Empty, Skeleton, Space, Tag, Typography, message } from 'antd'
+import { Alert, Button, Card, Skeleton, Space, Tag, Typography, message } from 'antd'
 import dayjs from 'dayjs'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -11,6 +11,7 @@ import { useNotifications } from '../../notification/hooks/useNotifications'
 import { profileApi } from '../../profile/api'
 import { attendanceApi, AttendanceApiError } from '../../attendance/api/attendanceApi'
 import type { CheckinResult } from '../../attendance/types/attendance'
+import { FloworaEmptyState } from '../../../shared/components/FloworaEmptyState'
 
 export default function DashboardPage() {
   const navigate = useNavigate()
@@ -90,7 +91,7 @@ export default function DashboardPage() {
         {(payslips) => <Space direction="vertical" size={4}><Typography.Text strong>本年可查看：{Array.isArray(payslips) ? payslips.length : 0} 份</Typography.Text><Typography.Text type="secondary">明细与金额需在个人中心完成二次验证后查看。</Typography.Text></Space>}
       </DashboardDataCard>
       <Card className="glass-card dashboard-card" bordered={false} title="通知摘要" extra={<Button type="link" onClick={() => window.dispatchEvent(new Event('open-notifications'))}>查看全部</Button>}>
-        {notifications.loading ? <Skeleton active paragraph={{ rows: 3 }} /> : notifications.error ? <Alert type="error" showIcon message="通知加载失败" action={<Button size="small" onClick={() => void notifications.reload()}>重试</Button>} /> : notifications.messages.length ? <div className="dashboard-notification-list">{notifications.messages.slice(0, 3).map((item) => <div key={item.id}><Typography.Text strong={item.readStatus === 'UNREAD'}>{item.title}</Typography.Text>{item.readStatus === 'UNREAD' && <Tag color="processing">未读</Tag>}</div>)}</div> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无通知" />}
+        {notifications.loading ? <Skeleton active paragraph={{ rows: 3 }} /> : notifications.error ? <Alert type="error" showIcon message="通知加载失败" action={<Button size="small" onClick={() => void notifications.reload()}>重试</Button>} /> : notifications.messages.length ? <div className="dashboard-notification-list">{notifications.messages.slice(0, 3).map((item) => <div key={item.id}><Typography.Text strong={item.readStatus === 'UNREAD'}>{item.title}</Typography.Text>{item.readStatus === 'UNREAD' && <Tag color="processing">未读</Tag>}</div>)}</div> : <FloworaEmptyState title="暂无通知" />}
       </Card>
     </section>
   </main>
@@ -98,7 +99,7 @@ export default function DashboardPage() {
 
 function DashboardDataCard({ title, loading, data, fallback, action, children }: { title: string; loading: boolean; data: unknown; fallback: string; action?: React.ReactNode; children: (data: Record<string, unknown> | unknown[]) => React.ReactNode }) {
   const isPresent = Array.isArray(data) ? data.length > 0 : Boolean(data && typeof data === 'object')
-  return <Card className="glass-card dashboard-card" bordered={false} title={title} extra={action}>{loading ? <Skeleton active paragraph={{ rows: 3 }} /> : isPresent ? children(data as Record<string, unknown> | unknown[]) : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={fallback} />}</Card>
+  return <Card className="glass-card dashboard-card" bordered={false} title={title} extra={action}>{loading ? <Skeleton active paragraph={{ rows: 3 }} /> : isPresent ? children(data as Record<string, unknown> | unknown[]) : <FloworaEmptyState title={fallback} />}</Card>
 }
 
 function asRecord(value: unknown): Record<string, unknown> | undefined { return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : undefined }

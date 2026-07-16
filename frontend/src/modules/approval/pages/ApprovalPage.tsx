@@ -15,7 +15,6 @@ import {
   Button,
   Card,
   DatePicker,
-  Empty,
   Input,
   Select,
   Space,
@@ -331,7 +330,6 @@ export default function ApprovalPage() {
       {error && <Alert type="error" showIcon message={error} action={<Button onClick={() => void loadList()}>重试</Button>} />}
       <Table<Row> className="approval-table" rowKey={(row) => isTask(row) ? row.taskId : row.instanceId}
         columns={columns} dataSource={filteredRows} loading={loading} scroll={{ x: 1080 }}
-        locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无审批记录" /> }}
         pagination={{ current: page, pageSize: PAGE_SIZE, total, showSizeChanger: false, showTotal: (count) => `共 ${count} 条`, onChange: (next) => updateQuery({ page: String(next) }) }} />
     </Card>
 

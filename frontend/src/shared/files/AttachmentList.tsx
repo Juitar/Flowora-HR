@@ -1,9 +1,10 @@
 import { DeleteOutlined, DownloadOutlined, EyeOutlined, ReloadOutlined } from '@ant-design/icons'
-import { Alert, Button, Empty, List, Popconfirm, Space, Spin, Tag, Typography, message } from 'antd'
+import { Alert, Button, List, Popconfirm, Space, Spin, Tag, Typography, message } from 'antd'
 import { useCallback, useEffect, useState } from 'react'
 import { fileApi } from './api'
 import { formatFileSize } from './FileUploadField'
 import type { AttachmentMeta, FileScope } from './types'
+import { FloworaEmptyState } from '../components/FloworaEmptyState'
 
 type AttachmentListProps = {
   scope: Required<Pick<FileScope, 'businessType' | 'businessId'>>
@@ -59,7 +60,7 @@ export function AttachmentList({ scope, allowPreview = true, allowDownload = tru
 
   if (loading) return <div className="attachment-list-loading"><Spin /></div>
   if (error) return <Alert type="error" showIcon message="附件加载失败" description={error} action={<Button size="small" icon={<ReloadOutlined />} onClick={() => void reload()}>重试</Button>} />
-  if (!attachments.length) return <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无附件" />
+  if (!attachments.length) return <FloworaEmptyState title="暂无附件" />
 
   return <List
     size="small"

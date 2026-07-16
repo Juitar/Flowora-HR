@@ -1,9 +1,10 @@
 import { ExclamationCircleOutlined, ReloadOutlined } from '@ant-design/icons'
-import { Alert, Button, Drawer, Empty, List, Modal, Space, Spin, Tag, Typography, message } from 'antd'
+import { Alert, Button, Drawer, List, Modal, Space, Spin, Tag, Typography, message } from 'antd'
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import type { NotificationMessage } from '../types'
 import { useNotifications } from '../hooks/useNotifications'
+import { FloworaEmptyState } from '../../../shared/components/FloworaEmptyState'
 
 type NotificationDrawerProps = {
   open: boolean
@@ -54,7 +55,7 @@ export function NotificationDrawer({ open, onClose, onUnreadCountChange }: Notif
       extra={<Space><Button type="link" icon={<ReloadOutlined />} onClick={() => void notifications.reload()}>刷新</Button><Button type="link" disabled={!notifications.unreadCount} loading={markingAll} onClick={() => void markAllRead()}>全部已读</Button></Space>}
     >
       {notifications.error && <Alert type="error" showIcon message="通知加载失败" description={notifications.error} action={<Button size="small" onClick={() => void notifications.reload()}>重试</Button>} />}
-      {notifications.loading ? <div className="notification-loading"><Spin /></div> : !notifications.error && notifications.messages.length === 0 ? <Empty description="暂无通知" /> : <List
+      {notifications.loading ? <div className="notification-loading"><Spin /></div> : !notifications.error && notifications.messages.length === 0 ? <FloworaEmptyState title="暂无通知" /> : <List
         className="notification-list"
         dataSource={notifications.messages}
         renderItem={(item) => <List.Item className={item.readStatus === 'UNREAD' ? 'notification-unread' : undefined} onClick={() => void openMessage(item)}>

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Alert, Button, Card, DatePicker, Empty, Segmented, Select, Space, Statistic, Table, Tag } from 'antd'
+import { Alert, Button, Card, DatePicker, Segmented, Select, Space, Statistic, Table, Tag } from 'antd'
 import { BarChartOutlined, DownloadOutlined, ReloadOutlined, SafetyCertificateOutlined } from '@ant-design/icons'
 import dayjs from 'dayjs'
 import { useSearchParams } from 'react-router-dom'
@@ -10,6 +10,7 @@ import { DynamicReportTable } from '../components/DynamicReportTable'
 import { TrendChart } from '../components/TrendChart'
 import { QualityDrawer } from '../components/QualityDrawer'
 import { ExportDrawer } from '../components/ExportDrawer'
+import { FloworaEmptyState } from '../../../shared/components/FloworaEmptyState'
 import { reportApi } from '../api/reportApi'
 import { useReportQuery } from '../hooks/useReportQuery'
 import type { DepartmentRow, HrDashboardData, Identifier, QualityResponse, ReportTableData, ReportView } from '../types/report'
@@ -26,7 +27,7 @@ function HrView({ month }: { month: string }) {
   return <ReportState status={query.state.status} message={query.state.message} onRetry={query.retry}>{response && <><QualityBanner response={response} />{response.data ? <section className="report-metric-grid">{Object.entries((response.data as HrDashboardData).metrics).map(([key, value]) => <Card key={key} bordered={false}><span>{metricLabels[key] ?? key}</span><Statistic value={value} suffix={key.toLowerCase().includes('rate') ? '%' : undefined} /></Card>)}</section> : <InvalidData response={response} />}</>}</ReportState>
 }
 
-function InvalidData<T>({ response }: { response: QualityResponse<T> }) { return <div className="report-invalid"><Empty description={response.qualityMessage || '当前报表数据不可信，未返回聚合结果'} /></div> }
+function InvalidData<T>({ response }: { response: QualityResponse<T> }) { return <div className="report-invalid"><FloworaEmptyState title="报表暂不可用" description={response.qualityMessage || '当前报表数据不可信，未返回聚合结果'} /></div> }
 
 function DepartmentTable({ rows }: { rows: DepartmentRow[] }) {
   return <Table<DepartmentRow> rowKey={(row) => String(row.departmentId)} dataSource={rows} columns={[{ title: '部门 ID', dataIndex: 'departmentId', fixed: 'left', render: (value) => String(value) }, { title: '员工数', dataIndex: 'employeeCount' }, { title: '出勤率', dataIndex: 'attendanceRate', render: (value) => value == null ? '--' : `${value}%` }, { title: '迟到/早退', render: (_, row) => `${row.lateCount ?? 0} / ${row.earlyLeaveCount ?? 0}` }, { title: '请假人数', dataIndex: 'leaveRequestEmployeeCount' }, { title: '旷工天数', dataIndex: 'absenceDays' }, { title: '加班小时', dataIndex: 'overtimeHours' }, { title: '实际成本', dataIndex: 'salaryCost', align: 'right', render: money }, { title: '人均薪资', dataIndex: 'averageSalary', align: 'right', render: money }, { title: '质量', dataIndex: 'qualityStatus', render: (value) => <Tag color={value === 'VALID' ? 'success' : value === 'INVALID' ? 'error' : 'warning'}>{value}</Tag> }]} pagination={{ pageSize: 20 }} scroll={{ x: 1200 }} />

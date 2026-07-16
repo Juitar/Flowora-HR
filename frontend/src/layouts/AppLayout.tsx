@@ -1,5 +1,5 @@
 import { BellOutlined, LogoutOutlined, MenuFoldOutlined, MenuUnfoldOutlined, MoonOutlined, SearchOutlined, SunOutlined } from '@ant-design/icons'
-import { Avatar, Badge, Button, ConfigProvider, Empty, Input, Layout, Menu, Tooltip, Typography, theme } from 'antd'
+import { Avatar, Badge, Button, ConfigProvider, Input, Layout, Menu, Tooltip, Typography, theme } from 'antd'
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useState, useEffect, useMemo } from 'react'
 import { navigationGroups, pages } from '../app/pageRegistry'
@@ -17,6 +17,7 @@ import { NotificationDrawer } from '../modules/notification/components/Notificat
 import { useNotificationUnreadCount } from '../modules/notification/hooks/useNotifications'
 import { AssistantPanel } from '../modules/ai/components/AssistantPanel'
 import { AppErrorBoundary } from '../shared/components/AppErrorBoundary'
+import { FloworaEmptyState, renderFloworaEmpty } from '../shared/components/FloworaEmptyState'
 
 
 const { Header, Sider, Content } = Layout
@@ -149,7 +150,7 @@ export function AppLayout() {
   const permissionBadge = getPermissionBadgeText(location.pathname)
 
   return (
-    <ConfigProvider theme={themeMode === 'light' ? lightTheme : darkTheme}>
+    <ConfigProvider theme={themeMode === 'light' ? lightTheme : darkTheme} renderEmpty={renderFloworaEmpty}>
       <div className={`flowora-app-container flowora-${themeMode}`}>
         <Layout className="app-layout-inner">
           <Sider className="app-sider" breakpoint="xl" collapsedWidth="0" collapsible collapsed={collapsed} trigger={null} width={210}>
@@ -160,7 +161,7 @@ export function AppLayout() {
             </div>
             <div className="nav-caption">以人为本 · 让成长更有温度</div>
             {permittedNavigationGroups.length === 0 && !collapsed && (
-              <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无菜单权限" />
+              <FloworaEmptyState title="暂无菜单权限" description="当前账号没有可访问的菜单。" />
             )}
             {permittedNavigationGroups.map((group) => (
               <div className="nav-group" key={group.label}>

@@ -1,5 +1,5 @@
 import { EditOutlined, LockOutlined, ReloadOutlined } from '@ant-design/icons'
-import { Alert, Button, Card, Descriptions, Drawer, Empty, Form, Input, Modal, Segmented, Skeleton, Space, Table, Tag, Typography, message } from 'antd'
+import { Alert, Button, Card, Descriptions, Drawer, Form, Input, Modal, Segmented, Skeleton, Space, Table, Tag, Typography, message } from 'antd'
 import type { TableColumnsType } from 'antd'
 import dayjs from 'dayjs'
 import { useCallback, useEffect, useMemo, useState } from 'react'
@@ -8,6 +8,7 @@ import { isConflictError } from '../../../shared/http/client'
 import { useAuthStore } from '../../auth/store'
 import { profileApi } from '../api'
 import type { AttendanceData, EditableProfile, LoginLog, Payslip, PayslipDetail, Preference, ProfileData } from '../types'
+import { FloworaEmptyState } from '../../../shared/components/FloworaEmptyState'
 
 type ProfileTab = 'overview' | 'info' | 'attendance' | 'payslips' | 'security'
 
@@ -68,7 +69,7 @@ export default function ProfilePage() {
 
   if (loading) return <main className="profile-page"><Skeleton active paragraph={{ rows: 12 }} /></main>
   if (error) return <main className="profile-page"><Alert type="error" showIcon message="个人中心加载失败" description={error} action={<Button size="small" icon={<ReloadOutlined />} onClick={() => void reloadBase()}>重试</Button>} /></main>
-  if (!profile) return <main className="profile-page"><Empty description="尚未关联员工档案，请联系 HR" /></main>
+  if (!profile) return <main className="profile-page"><FloworaEmptyState title="未关联员工档案" description="请联系 HR 完成员工档案关联。" /></main>
 
   return <main className="profile-page" aria-label="个人中心">
     <section className="profile-hero glass-card">
@@ -125,7 +126,7 @@ function AttendancePanel({ data }: { data: AttendanceData | null }) {
   const columns: TableColumnsType<AttendanceData['records'][number]> = [
     { title: '日期', dataIndex: 'workDate' }, { title: '类型', dataIndex: 'checkType' }, { title: '打卡时间', dataIndex: 'checkTime', render: (value) => value ? dayjs(value).format('MM-DD HH:mm') : '--' }, { title: '状态', dataIndex: 'status', render: (value) => <Tag>{value}</Tag> }, { title: '异常原因', dataIndex: 'abnormalReason', ellipsis: true },
   ]
-  return <section className="profile-content-grid"><Card className="workspace-card" title={`${data.month} 考勤记录`}><Table rowKey="id" columns={columns} dataSource={data.records} pagination={false} scroll={{ x: 760 }} /></Card><Card className="workspace-card" title="假期余额">{data.leaveBalances.length ? <Descriptions column={1} items={data.leaveBalances.map((balance) => ({ key: balance.leaveType, label: balance.leaveType, children: `${balance.remainingHours ?? '--'} 小时` }))} /> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无假期余额" />}</Card></section>
+  return <section className="profile-content-grid"><Card className="workspace-card" title={`${data.month} 考勤记录`}><Table rowKey="id" columns={columns} dataSource={data.records} pagination={false} scroll={{ x: 760 }} /></Card><Card className="workspace-card" title="假期余额">{data.leaveBalances.length ? <Descriptions column={1} items={data.leaveBalances.map((balance) => ({ key: balance.leaveType, label: balance.leaveType, children: `${balance.remainingHours ?? '--'} 小时` }))} /> : <FloworaEmptyState title="暂无假期余额" />}</Card></section>
 }
 
 function PayslipPanel({ payslips, onSelect }: { payslips: Payslip[] | null; onSelect: (payslip: Payslip) => void }) {

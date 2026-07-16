@@ -1,10 +1,11 @@
 import { CloseOutlined, FileTextOutlined, PlusOutlined, StopOutlined } from '@ant-design/icons'
-import { Alert, Button, Collapse, Empty, Input, List, Skeleton, Space } from 'antd'
+import { Alert, Button, Collapse, Input, List, Skeleton, Space } from 'antd'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { FloraAgent, type FloraState } from '../../../shared/components/FloraAgent'
+import { FloworaEmptyState } from '../../../shared/components/FloworaEmptyState'
 import { aiApi, streamAiMessage, type AiMessage, type AiSession } from '../api'
 
 type RenderMessage = { id: string; role: 'USER' | 'ASSISTANT'; content: string; thinking?: string; status: string; errorCode?: string }
@@ -72,7 +73,7 @@ export function AssistantPanel({ open, onClose, onStateChange }: { open: boolean
   return <aside className={`flora-sliding-panel ${open ? 'open' : ''}`} aria-hidden={!open}>
     <div className="flora-panel-header"><div className="flora-panel-title"><FloraAgent state={assistantId ? 'thinking' : 'listening'} size={28} /><h3>Flora 智能助手</h3></div><Button type="text" icon={<CloseOutlined />} aria-label="关闭智能助手" onClick={onClose} /></div>
     <div className="flora-session-bar"><Button icon={<PlusOutlined />} onClick={() => void createSession()}>新会话</Button><Button type="text" icon={<FileTextOutlined />} aria-label="草稿入口" disabled>草稿</Button></div>
-    <div className="flora-session-list">{loading ? <Skeleton active paragraph={{ rows: 2 }} /> : sessions.length ? <><div className="flora-session-heading"><span>最近会话</span>{sessions.length > 3 && <Button type="link" size="small" aria-expanded={historyOpen} aria-controls="flora-history-drawer" onClick={() => setHistoryOpen(true)}>查看全部</Button>}</div>{sessionItems(sessions.slice(0, 3))}</> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无会话" />}
+    <div className="flora-session-list">{loading ? <Skeleton active paragraph={{ rows: 2 }} /> : sessions.length ? <><div className="flora-session-heading"><span>最近会话</span>{sessions.length > 3 && <Button type="link" size="small" aria-expanded={historyOpen} aria-controls="flora-history-drawer" onClick={() => setHistoryOpen(true)}>查看全部</Button>}</div>{sessionItems(sessions.slice(0, 3))}</> : <FloworaEmptyState title="暂无会话" />}
       {historyOpen && <div id="flora-history-drawer" className="flora-history-drawer" role="dialog" aria-label="全部会话">
         <div className="flora-history-drawer-header"><strong>全部会话</strong><Button type="text" icon={<CloseOutlined />} aria-label="关闭全部会话" onClick={() => setHistoryOpen(false)} /></div>
         <div className="flora-history-drawer-list">{sessionItems(sessions)}</div>

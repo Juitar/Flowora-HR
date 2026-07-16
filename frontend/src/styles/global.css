@@ -6384,6 +6384,9 @@ body {
 .system-hero h1.ant-typography { margin: 6px 0; }
 .system-empty-state { min-height: 180px; display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 6px; padding: 20px; }
 .system-empty-state svg { width: 132px; height: 96px; margin-bottom: 4px; }
+.flowora-empty-state { min-height: 168px; display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 6px; padding: 16px; text-align: center; }
+.flowora-empty-state svg { width: 120px; height: 96px; margin-bottom: 4px; }
+.flowora-empty-state .ant-typography { margin: 0; }
 .route-status-page,
 .error-boundary { min-height: min(560px, 70vh); display: grid; place-items: center; padding: 32px 20px; }
 .error-boundary-page { min-height: min(560px, 70vh); }
