@@ -3,6 +3,7 @@ package com.flowora.hr.integration.file;
 import com.flowora.hr.common.exception.BusinessException;
 import com.flowora.hr.common.security.CurrentUser;
 import com.flowora.hr.modules.report.service.ReportExportQueryService;
+import com.flowora.hr.modules.process.service.ProcessAttachmentAccessService;
 import com.flowora.hr.modules.transfer.service.TransferApplicationService;
 import com.flowora.hr.modules.transfer.service.TransferExportAccessQueryService;
 import org.junit.jupiter.api.Test;
@@ -13,6 +14,18 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.*;
 
 class BusinessResourceAccessPolicyTests {
+    @Test
+    void processAttachmentsDelegateToThePublicProcessAccessContract() {
+        ProcessAttachmentAccessService processes = mock(ProcessAttachmentAccessService.class);
+        when(processes.canAccess(any(CurrentUser.class), eq(15L), eq("view"))).thenReturn(true);
+        ProcessBusinessResourceAccessPolicy policy = new ProcessBusinessResourceAccessPolicy(processes);
+
+        assertThat(policy.businessTypes()).containsExactly("PROCESS_INSTANCE");
+        assertThat(policy.canAccess(user(Set.of()), "PROCESS_INSTANCE", 15L, "view")).isTrue();
+        assertThat(policy.canAccess(user(Set.of()), "REPORT_EXPORT", 15L, "view")).isFalse();
+        verify(processes).canAccess(any(CurrentUser.class), eq(15L), eq("view"));
+    }
+
     @Test
     void reportExportAccessIsRestrictedToItsRequester() {
         ReportExportQueryService exports = mock(ReportExportQueryService.class);

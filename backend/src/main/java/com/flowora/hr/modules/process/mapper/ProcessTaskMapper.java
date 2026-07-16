@@ -6,6 +6,7 @@ import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
+import java.time.LocalDateTime;
 import java.util.List;
 
 @Mapper
@@ -88,6 +89,52 @@ public interface ProcessTaskMapper extends BaseMapper<ProcessTask> {
                         @Param("processType") String processType,
                         @Param("status") String status,
                         @Param("keyword") String keyword);
+
+    @Select("""
+            SELECT COUNT(*) AS total,
+                   COALESCE(SUM(t.status='APPROVED'), 0) AS approved_count,
+                   COALESCE(SUM(t.status='REJECTED'), 0) AS rejected_count,
+                   COALESCE(SUM(t.status='CANCELLED'), 0) AS cancelled_count
+            FROM process_task t
+            JOIN process_instance i ON i.id=t.instance_id
+            WHERE t.assignee_user_id=#{userId}
+              AND t.status NOT IN ('PENDING','ESCALATED')
+              AND t.handled_at>=#{startAt} AND t.handled_at<#{endAt}
+              AND i.is_deleted=0
+            """)
+    ProcessStatisticsAggregateRow summarizeMyHandled(@Param("userId") Long userId,
+                                                      @Param("startAt") LocalDateTime startAt,
+                                                      @Param("endAt") LocalDateTime endAt);
+
+    @Select("""
+            SELECT i.process_type AS processType, COUNT(*) AS total
+            FROM process_task t
+            JOIN process_instance i ON i.id=t.instance_id
+            WHERE t.assignee_user_id=#{userId}
+              AND t.status IN ('PENDING','ESCALATED') AND i.is_deleted=0
+            GROUP BY i.process_type
+            ORDER BY total DESC, i.process_type
+            """)
+    List<ProcessStatisticsCategoryRow> countMyPendingByProcessType(@Param("userId") Long userId);
+
+    @Select("""
+            SELECT DATE(t.handled_at) AS statisticDate,
+                   COUNT(*) AS handledTasks,
+                   COALESCE(SUM(t.status='APPROVED'), 0) AS approvedTasks,
+                   COALESCE(SUM(t.status='REJECTED'), 0) AS rejectedTasks,
+                   COALESCE(SUM(t.status='CANCELLED'), 0) AS cancelledTasks
+            FROM process_task t
+            JOIN process_instance i ON i.id=t.instance_id
+            WHERE t.assignee_user_id=#{userId}
+              AND t.status NOT IN ('PENDING','ESCALATED')
+              AND t.handled_at>=#{startAt} AND t.handled_at<#{endAt}
+              AND i.is_deleted=0
+            GROUP BY DATE(t.handled_at)
+            ORDER BY statisticDate
+            """)
+    List<ProcessStatisticsTrendRow> trendMyHandled(@Param("userId") Long userId,
+                                                    @Param("startAt") LocalDateTime startAt,
+                                                    @Param("endAt") LocalDateTime endAt);
 
     @Update("UPDATE process_task SET status=#{toStatus}, version=version+1, handled_at=NOW(), comment=#{comment}, update_time=NOW() WHERE id=#{id} AND status IN ('PENDING','ESCALATED') AND version=#{version}")
     int complete(@Param("id") Long id, @Param("toStatus") String toStatus,

@@ -36,7 +36,7 @@ import {
   SwapOutlined,
 } from '@ant-design/icons'
 import { Avatar, Button, Card, Col, Input, Progress, Row, Segmented, Space, Statistic, Table, Tag, Typography, Checkbox } from 'antd'
-import { useLocation } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import type { PageDefinition } from '../../app/pageRegistry'
 import { useThemeStore } from '../utils/themeStore'
 import { Chart } from '@antv/g2'
@@ -501,11 +501,12 @@ function SalaryScaffold() {
 // 全新系统设置中心总览 (还原原型图)
 function SystemSettingsScaffold({ setActiveTab }: { setActiveTab: (tab: string) => void }) {
   const { themeMode } = useThemeStore()
+  const navigate = useNavigate()
 
   // 6张核心配置卡片数据
   const configItems = [
-    { name: '权限管理', desc: '配置角色权限、数据范围与访问控制', status: '所有模块已授权', icon: <SettingOutlined />, color: '#687BFF', tone: 'blue', tab: '参数' },
-    { name: '角色与账户管理', desc: '管理角色、成员与账号生命周期', status: '5 个内置角色', icon: <UsergroupAddOutlined />, color: '#A98BFF', tone: 'violet', tab: '参数' },
+    { name: '权限管理', desc: '配置角色权限、数据范围与访问控制', status: '打开角色权限', icon: <SettingOutlined />, color: '#687BFF', tone: 'blue', tab: '参数', path: '/system/roles' },
+    { name: '角色与账户管理', desc: '管理角色、成员与账号生命周期', status: '打开用户管理', icon: <UsergroupAddOutlined />, color: '#A98BFF', tone: 'violet', tab: '参数', path: '/system/users' },
     { name: '菜单与模块配置', desc: '自定义系统菜单与功能模块', status: '16 类业务菜单', icon: <BookOutlined />, color: '#65B9FF', tone: 'sky', tab: '参数' },
     { name: '通知与流程设置', desc: '配置系统通知、审批流与提醒规则', status: '8 套活动模板', icon: <MailOutlined />, color: '#FF9B86', tone: 'peach', tab: '参数' },
     { name: '安全与审计日志', desc: '保障系统安全，追踪关键操作', status: '高强度安全级别', icon: <SafetyCertificateOutlined />, color: '#65D6BE', tone: 'mint', tab: '参数' },
@@ -566,7 +567,7 @@ function SystemSettingsScaffold({ setActiveTab }: { setActiveTab: (tab: string) 
               className={`glass-card decor-card ${idx % 2 ? 'decor-card-2' : ''}`}
               style={{ cursor: 'pointer', height: '100%' }}
               bodyStyle={{ padding: '20px 24px', height: '100%', display: 'flex', flexDirection: 'column' }}
-              onClick={() => setActiveTab(item.tab)}
+              onClick={() => item.path ? navigate(item.path) : setActiveTab(item.tab)}
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
                 <div className={`icon-box-${item.tone}`} style={{ width: '40px', height: '40px', borderRadius: '12px', display: 'grid', placeItems: 'center', fontSize: '18px' }}>
