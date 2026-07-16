@@ -1,25 +1,50 @@
-import { lazy, Suspense } from 'react'
+import { lazy, type ReactNode, Suspense } from 'react'
 import { Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom'
 import { Spin } from 'antd'
 import { AppLayout } from '../layouts/AppLayout'
 import { dynamicPages, pages } from './pageRegistry'
 import { ScaffoldPage } from '../shared/components/ScaffoldPage'
+import { AuthGuard } from '../modules/auth/components/AuthGuard'
+import { SessionActivityGuard } from '../modules/auth/components/SessionActivityGuard'
+import { useAuthStore } from '../modules/auth/store'
 
 const LoginPage = lazy(() => import('../modules/auth/pages/LoginPage'))
 const DashboardPage = lazy(() => import('../modules/dashboard/pages/DashboardPage'))
+const ForceChangePasswordPage = lazy(() => import('../modules/auth/pages/ForceChangePasswordPage'))
 const AttendancePage = lazy(() => import('../modules/attendance/pages/AttendancePage'))
 const SalaryPage = lazy(() => import('../modules/salary/pages/SalaryPage'))
 const ReportPage = lazy(() => import('../modules/report/pages/ReportPage'))
 
 function PageRoute({ path }: { path: string }) {
+  const menus = useAuthStore((state) => state.menus)
+  if (!canAccess(path, menus)) return <PermissionDenied />
   return <ScaffoldPage page={pages[path]} />
 }
 
 function DynamicPageRoute({ type }: { type: keyof typeof dynamicPages }) {
   const params = useParams()
+  const location = useLocation()
+  const menus = useAuthStore((state) => state.menus)
   const page = dynamicPages[type]
   const suffix = params.processId ?? params.accountId ?? params.batchId ?? params.roleId
+  if (!canAccess(location.pathname, menus)) return <PermissionDenied />
   return <ScaffoldPage page={suffix ? { ...page, description: `${page.description} 当前预览对象：${suffix}` } : page} />
+}
+
+function MenuProtectedPage({ path, children }: { path: string; children: ReactNode }) {
+  const menus = useAuthStore((state) => state.menus)
+  return canAccess(path, menus) ? children : <PermissionDenied />
+}
+
+function PermissionDenied() {
+  return <ScaffoldPage page={{ title: '无权访问', eyebrow: '403', description: '当前账号没有该页面权限。', kind: 'workspace' }} />
+}
+
+function canAccess(path: string, menus: ReturnType<typeof useAuthStore.getState>['menus']): boolean {
+  const paths = menus.flatMap(function flatten(menu): string[] {
+    return [...(menu.path ? [menu.path] : []), ...menu.children.flatMap(flatten)]
+  })
+  return paths.some((allowed) => path === allowed || path.startsWith(`${allowed}/`))
 }
 
 function MissingPage() {
@@ -36,18 +61,21 @@ export function AppRouter() {
     <Suspense fallback={<PageLoading />}>
       <Routes>
         <Route path="/login" element={<LoginPage />} />
-        <Route element={<AppLayout />}>
-          <Route path="/dashboard" element={<DashboardPage />} />
-          <Route path="/attendance/*" element={<AttendancePage />} />
-          <Route path="/salary/*" element={<SalaryPage />} />
-          <Route path="/reports" element={<ReportPage />} />
-          {Object.keys(pages).filter((path) => path !== '/dashboard' && !path.startsWith('/attendance') && !path.startsWith('/salary') && path !== '/reports').map((path) => <Route key={path} path={path} element={<PageRoute path={path} />} />)}
-          <Route path="/hr/flows/:processId" element={<DynamicPageRoute type="flowDetail" />} />
-          <Route path="/system/roles/:roleId" element={<DynamicPageRoute type="roleDetail" />} />
-          <Route path="/approval" element={<Navigate to="/approvals" replace />} />
-          <Route path="/organization-employees" element={<Navigate to="/organization" replace />} />
+        <Route element={<AuthGuard />}>
+          <Route path="/force-change-password" element={<><SessionActivityGuard /><ForceChangePasswordPage /></>} />
+          <Route element={<><SessionActivityGuard /><AppLayout /></>}>
+            <Route path="/dashboard" element={<MenuProtectedPage path="/dashboard"><DashboardPage /></MenuProtectedPage>} />
+            <Route path="/attendance/*" element={<MenuProtectedPage path="/attendance"><AttendancePage /></MenuProtectedPage>} />
+            <Route path="/salary/*" element={<MenuProtectedPage path="/salary"><SalaryPage /></MenuProtectedPage>} />
+            <Route path="/reports" element={<MenuProtectedPage path="/reports"><ReportPage /></MenuProtectedPage>} />
+            {Object.keys(pages).filter((path) => path !== '/dashboard' && !path.startsWith('/attendance') && !path.startsWith('/salary') && path !== '/reports').map((path) => <Route key={path} path={path} element={<PageRoute path={path} />} />)}
+            <Route path="/hr/flows/:processId" element={<DynamicPageRoute type="flowDetail" />} />
+            <Route path="/system/roles/:roleId" element={<DynamicPageRoute type="roleDetail" />} />
+            <Route path="/approval" element={<Navigate to="/approvals" replace />} />
+            <Route path="/organization-employees" element={<Navigate to="/organization" replace />} />
           </Route>
-        <Route path="/" element={<Navigate to="/dashboard" replace />} />
+          <Route path="/" element={<Navigate to="/dashboard" replace />} />
+        </Route>
         <Route path="*" element={<MissingPage />} />
       </Routes>
     </Suspense>
