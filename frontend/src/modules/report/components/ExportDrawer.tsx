@@ -47,10 +47,11 @@ export function ExportDrawer({ view, month, caliber, taskId, onTaskIdChange, onC
     const poll = async () => {
       try {
         const next = await reportApi.exportTask(taskId, controller.signal)
+        if (controller.signal.aborted) return
         setTask(next); setLoadingTask(false)
         if (running.has(next.status)) timeout = window.setTimeout(poll, 2000)
       } catch (error) {
-        if (axios.isCancel(error)) return
+        if (controller.signal.aborted || axios.isCancel(error)) return
         setLoadingTask(false)
         message.error(error instanceof ReportApiError ? error.message : '导出任务加载失败')
       }
