@@ -8,7 +8,7 @@ import jakarta.validation.constraints.Size;
 
 public record CreateDepartmentRequest(
         @NotBlank @Size(max = 64) String name,
-        @NotBlank @Size(max = 8) String code,
+        @Size(max = 8) String code,
         Long parentId,
         Long managerId,
         @NotNull @Min(0) @Max(1_000_000) Integer sortOrder,

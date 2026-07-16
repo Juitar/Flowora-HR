@@ -25,6 +25,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -59,7 +60,7 @@ class DepartmentServiceImplTest {
         when(versionService.encode(2L)).thenReturn("org-2");
 
         DepartmentVO result = service.create(new CreateDepartmentRequest(
-                "测试中心", "test", null, null, 10, "测试部门"));
+                "测试中心", null, null, null, 10, "测试部门"));
 
         ArgumentCaptor<Department> department = ArgumentCaptor.forClass(Department.class);
         ArgumentCaptor<OrganizationNode> node = ArgumentCaptor.forClass(OrganizationNode.class);
@@ -70,7 +71,7 @@ class DepartmentServiceImplTest {
         verify(versionService).lockAndIncrement(9001L);
         verify(outboxService).recordChange(eq("DEPARTMENT_CREATED"), eq("org-2"), any(), any(), any(), any(), eq(9001L));
 
-        assertEquals("TEST", department.getValue().getCode());
+        assertTrue(department.getValue().getCode().startsWith("D"));
         assertEquals(1, department.getValue().getLevel());
         assertEquals("DEPARTMENT", node.getValue().getNodeType());
         assertEquals(1, relation.getValue().getNodeLevel());
@@ -83,11 +84,10 @@ class DepartmentServiceImplTest {
         parent.setId(10L);
         parent.setLevel(5);
         parent.setDeptPath("/10/");
-        when(departmentMapper.selectCount(any())).thenReturn(0L);
         when(departmentMapper.selectById(10L)).thenReturn(parent);
 
         BusinessException exception = assertThrows(BusinessException.class,
-                () -> service.create(new CreateDepartmentRequest("六级部门", "L6", 10L, null, 1, null)));
+                () -> service.create(new CreateDepartmentRequest("六级部门", null, 10L, null, 1, null)));
 
         assertEquals(OrganizationErrorCode.DEPARTMENT_LEVEL_EXCEEDED, exception.getCode());
         verify(departmentMapper, never()).insert(any(Department.class));

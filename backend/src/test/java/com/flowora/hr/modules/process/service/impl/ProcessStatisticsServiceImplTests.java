@@ -47,7 +47,7 @@ class ProcessStatisticsServiceImplTests {
 
         when(instanceMapper.summarizeMySubmitted(99L, startAt, endAt)).thenReturn(submitted);
         when(taskMapper.summarizeMyHandled(99L, startAt, endAt)).thenReturn(handled);
-        when(taskMapper.countPending(99L, null, null)).thenReturn(3L);
+        when(taskMapper.countPending(99L, null, null, null, null)).thenReturn(3L);
         when(instanceMapper.countMyCompletedInRange(99L, startAt, endAt)).thenReturn(5L);
         when(taskMapper.countMyPendingByProcessType(99L)).thenReturn(List.of(pendingCategory));
         when(instanceMapper.countMySubmittedByProcessType(99L, startAt, endAt))

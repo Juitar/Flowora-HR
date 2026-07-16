@@ -27,6 +27,7 @@ import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 @Component @RequiredArgsConstructor
@@ -47,7 +48,7 @@ public class EmployeeOrganizationGatewayImpl implements EmployeeOrganizationGate
   if(employeeIds.isEmpty())return 0;
   EmployeeCommandRecord replay=commandRecordMapper.selectOne(new LambdaQueryWrapper<EmployeeCommandRecord>()
    .eq(EmployeeCommandRecord::getRequestId,requestId));
-  if(replay!=null&&"SUCCESS".equals(replay.getStatus()))return replayCount(replay);
+  if(replay!=null&&"SUCCESS".equals(replay.getStatus()))return replayCount(replay,source,target,employeeIds);
 
   Set<Long> uniqueIds=new LinkedHashSet<>(employeeIds);
   List<EmployeeWorkInfo> rows=workMapper.selectList(new LambdaQueryWrapper<EmployeeWorkInfo>()
@@ -67,13 +68,17 @@ public class EmployeeOrganizationGatewayImpl implements EmployeeOrganizationGate
    change.setOldValue(String.valueOf(source));change.setNewValue(String.valueOf(target));
    change.setChangeType(MERGE_CHANGE_TYPE);change.setOperatorId(0L);change.setRemark(requestId);changeLogMapper.insert(change);
    row.setDepartmentId(target);if(workMapper.updateById(row)!=1)throw new BusinessException(EmployeeErrorCode.VERSION_CONFLICT,
-    "员工工作信息已变化，无法完成部门合并");
+     "员工工作信息已变化，无法完成部门合并");
   }
+  long verified=workMapper.selectCount(new LambdaQueryWrapper<EmployeeWorkInfo>()
+   .eq(EmployeeWorkInfo::getDepartmentId,target).in(EmployeeWorkInfo::getEmployeeId,uniqueIds));
+  if(verified!=uniqueIds.size())throw new BusinessException(EmployeeErrorCode.VERSION_CONFLICT,
+   "员工部门归属校验失败，部门合并已回滚");
   EmployeeCommandRecord command=new EmployeeCommandRecord();
   command.setRequestId(requestId);command.setCommandType("DEPARTMENT_MERGE");command.setChangeType(MERGE_CHANGE_TYPE);
-  command.setStatus("SUCCESS");command.setResultJson(writeCount(rows.size()));commandRecordMapper.insert(command);
+  command.setStatus("SUCCESS");command.setResultJson(writeResult(rows.size(),source,target,uniqueIds));commandRecordMapper.insert(command);
   return rows.size();
  }
- private int replayCount(EmployeeCommandRecord command){try{return objectMapper.readTree(command.getResultJson()).path("migrated").asInt();}catch(Exception ex){throw new IllegalStateException("无法读取部门合并幂等结果",ex);}}
- private String writeCount(int count){try{return objectMapper.writeValueAsString(Map.of("migrated",count));}catch(Exception ex){throw new IllegalStateException("无法记录部门合并幂等结果",ex);}}
+ private int replayCount(EmployeeCommandRecord command,Long source,Long target,Collection<Long> employeeIds){try{var payload=objectMapper.readTree(command.getResultJson());Set<Long> requested=new LinkedHashSet<>(employeeIds);Set<Long> recorded=new LinkedHashSet<>();payload.path("employeeIds").forEach(id->recorded.add(id.asLong()));if(!Objects.equals(payload.path("sourceDepartmentId").asLong(),source)||!Objects.equals(payload.path("targetDepartmentId").asLong(),target)||!recorded.equals(requested))throw new BusinessException(EmployeeErrorCode.VERSION_CONFLICT,"部门合并重复请求与首次处理内容不一致");long verified=workMapper.selectCount(new LambdaQueryWrapper<EmployeeWorkInfo>().eq(EmployeeWorkInfo::getDepartmentId,target).in(EmployeeWorkInfo::getEmployeeId,requested));if(verified!=requested.size())throw new BusinessException(EmployeeErrorCode.VERSION_CONFLICT,"部门合并历史结果与员工当前归属不一致");return payload.path("migrated").asInt();}catch(BusinessException ex){throw ex;}catch(Exception ex){throw new IllegalStateException("无法读取部门合并幂等结果",ex);}}
+ private String writeResult(int count,Long source,Long target,Collection<Long> employeeIds){try{return objectMapper.writeValueAsString(Map.of("migrated",count,"sourceDepartmentId",source,"targetDepartmentId",target,"employeeIds",new LinkedHashSet<>(employeeIds)));}catch(Exception ex){throw new IllegalStateException("无法记录部门合并幂等结果",ex);}}
 }

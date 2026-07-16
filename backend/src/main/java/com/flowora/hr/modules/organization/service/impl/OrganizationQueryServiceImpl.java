@@ -2,6 +2,7 @@ package com.flowora.hr.modules.organization.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.flowora.hr.common.exception.BusinessException;
+import com.flowora.hr.common.result.PageResult;
 import com.flowora.hr.modules.organization.constant.OrganizationErrorCode;
 import com.flowora.hr.modules.organization.dto.ValidateOrganizationRequest;
 import com.flowora.hr.modules.organization.entity.Department;
@@ -23,6 +24,7 @@ import com.flowora.hr.modules.organization.service.OrganizationQueryService;
 import com.flowora.hr.modules.organization.service.OrganizationCacheService;
 import com.flowora.hr.modules.organization.service.OrganizationVersionService;
 import com.flowora.hr.modules.organization.vo.DepartmentDescendantsVO;
+import com.flowora.hr.modules.organization.vo.AttendanceDepartmentCandidateVO;
 import com.flowora.hr.modules.organization.vo.DepartmentVO;
 import com.flowora.hr.modules.organization.vo.DepartmentValidationItem;
 import com.flowora.hr.modules.organization.vo.OrganizationChildrenVO;
@@ -202,6 +204,26 @@ public class OrganizationQueryServiceImpl implements OrganizationQueryService {
 
     @Override
     @Transactional(readOnly = true)
+    public PageResult<AttendanceDepartmentCandidateVO> attendanceDepartmentCandidates(
+            String keyword, List<Long> departmentIds, long page, long pageSize) {
+        if (page < 1 || pageSize < 1 || pageSize > 200) {
+            throw new BusinessException(OrganizationErrorCode.ORGANIZATION_DATA_INCONSISTENT, "分页参数无效");
+        }
+        Set<Long> requested = departmentIds == null ? Set.of() : new LinkedHashSet<>(departmentIds);
+        String normalized = keyword == null ? "" : keyword.trim().toLowerCase(Locale.ROOT);
+        List<AttendanceDepartmentCandidateVO> candidates = flattenDepartmentCandidates(departmentTree(null)).stream()
+                .filter(item -> requested.isEmpty() || requested.contains(item.departmentId()))
+                .filter(item -> normalized.isEmpty() || item.departmentName().toLowerCase(Locale.ROOT).contains(normalized))
+                .sorted(Comparator.comparing(AttendanceDepartmentCandidateVO::departmentName)
+                        .thenComparing(AttendanceDepartmentCandidateVO::departmentId))
+                .toList();
+        int from = Math.toIntExact(Math.min((page - 1) * pageSize, candidates.size()));
+        int to = Math.toIntExact(Math.min(from + pageSize, candidates.size()));
+        return new PageResult<>(candidates.size(), page, pageSize, candidates.subList(from, to));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public OrganizationValidationVO validate(ValidateOrganizationRequest request) {
         LocalDateTime at = request.effectiveTime() == null ? LocalDateTime.now() : request.effectiveTime();
         Snapshot snapshot = snapshot(at, new ResolvedDataScope(true, false, Set.of()), request.effectiveTime() != null);
@@ -376,6 +398,15 @@ public class OrganizationQueryServiceImpl implements OrganizationQueryService {
                 .sorted(relationComparator())
                 .map(relation -> buildDepartment(relation, snapshot, children, new HashSet<>()))
                 .filter(Objects::nonNull).toList();
+    }
+
+    private List<AttendanceDepartmentCandidateVO> flattenDepartmentCandidates(List<DepartmentVO> roots) {
+        List<AttendanceDepartmentCandidateVO> result = new ArrayList<>();
+        for (DepartmentVO department : roots) {
+            result.add(new AttendanceDepartmentCandidateVO(department.id(), department.name(), "ACTIVE"));
+            result.addAll(flattenDepartmentCandidates(department.children()));
+        }
+        return result;
     }
 
     private DepartmentVO buildDepartment(OrganizationNodeRelation relation, Snapshot snapshot,
