@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { Button, DatePicker, message, Popconfirm, Select, Space, Table, Tag, Tooltip } from 'antd'
+import { Button, DatePicker, Form, message, Modal, Popconfirm, Select, Space, Table, Tag, Tooltip } from 'antd'
 import { LockOutlined, ReloadOutlined, SyncOutlined } from '@ant-design/icons'
-import dayjs from 'dayjs'
+import dayjs, { type Dayjs } from 'dayjs'
 import { AttendanceShell } from '../components/AttendanceShell'
 import { AttendanceState } from '../components/AttendanceState'
 import { attendanceApi, AttendanceApiError } from '../api/attendanceApi'
@@ -9,6 +9,8 @@ import { useAttendanceQuery } from '../hooks/useAttendanceQuery'
 import type { Identifier, MonthlySummary } from '../types/attendance'
 import { useAuthStore } from '../../auth/store'
 import { attendancePermissions, hasAnyAttendancePermission } from '../permissions'
+import { EmployeeCandidateSelect } from '../components/AttendanceCandidateSelect'
+import { employeeLabel, useEmployeeSummaries } from '../hooks/useEmployeeSummaries'
 
 const statusMeta: Record<string, { label: string; color: string }> = {
   GENERATED: { label: '待提交复核', color: 'default' },
@@ -24,7 +26,10 @@ export default function AttendanceMonthlyPage() {
   const [status, setStatus] = useState<string>()
   const [page, setPage] = useState(1)
   const [actingId, setActingId] = useState<Identifier>()
+  const [generateOpen, setGenerateOpen] = useState(false)
+  const [generateForm] = Form.useForm<{ employeeId: Identifier; month: Dayjs }>()
   const query = useAttendanceQuery((signal) => attendanceApi.monthly({ month: month.format('YYYY-MM'), status, page, size: 20 }, signal), [month.format('YYYY-MM'), status, page])
+  const summaries = useEmployeeSummaries((query.state.data?.records ?? []).map((item) => item.employeeId))
 
   const act = async (row: MonthlySummary, action: 'GENERATE' | 'SUBMIT' | 'CONFIRM' | 'RETURN') => {
     setActingId(row.id)
@@ -48,14 +53,21 @@ export default function AttendanceMonthlyPage() {
     return <Tag color="success">已完成复核</Tag>
   }
 
+  const generateFirst = async () => {
+    const values = await generateForm.validateFields(); setActingId(values.employeeId)
+    try { await attendanceApi.generateMonthly(values.employeeId, values.month.format('YYYY-MM')); message.success('月报已生成'); setGenerateOpen(false); setMonth(values.month.startOf('month')); query.retry() }
+    catch (error) { message.error(error instanceof AttendanceApiError ? error.message : '生成月报失败') }
+    finally { setActingId(undefined) }
+  }
+
   return (
     <AttendanceShell title="考勤月报" description="月报是薪资计算的受控考勤依据，复核状态与锁定状态由后端统一维护。" extra={canReview ?
-      <Tooltip title="首次生成需从员工模块选择员工范围；受控候选接口尚未接入。已有月报仍可在表格中复核或重新生成。"><span><Button disabled>生成月报</Button></span></Tooltip>
+      <Button type="primary" onClick={() => { generateForm.setFieldsValue({ month }); setGenerateOpen(true) }}>生成月报</Button>
       : undefined}>
       <section className="attendance-workspace-card">
         <div className="attendance-inline-guidance" role="note">
           {canReview
-            ? '当前可以处理已有月报。首次生成需接入员工范围候选服务，由 HR 在页面选择员工后生成，无需手工维护数据库。'
+            ? '可从受控员工候选中选择员工生成月报；姓名和工号仅用于选择，业务关联仍保存员工 ID。'
             : '当前账号仅可查看已有月报；生成、重算与复核操作需要考勤月报复核权限。'}
         </div>
         <div className="attendance-toolbar">
@@ -70,7 +82,7 @@ export default function AttendanceMonthlyPage() {
             rowKey={(row) => String(row.id)}
             dataSource={query.state.data?.records ?? []}
             columns={[
-              { title: '员工 ID', dataIndex: 'employeeId', fixed: 'left', render: (value) => String(value) },
+              { title: '员工', dataIndex: 'employeeId', fixed: 'left', render: (value) => { const label = employeeLabel(summaries.byId.get(String(value)), value); return <div><strong>{label.primary}</strong><small className="attendance-cell-note">{label.secondary}</small></div> } },
               { title: '月份', dataIndex: 'summaryMonth' },
               { title: '应/实出勤', render: (_, row) => `${row.workDays ?? 0} / ${row.actualWorkDays ?? 0} 天` },
               { title: '迟到', render: (_, row) => `${row.lateCount ?? 0} 次·${row.lateMinutes ?? 0} 分钟` },
@@ -86,6 +98,7 @@ export default function AttendanceMonthlyPage() {
           />
         </AttendanceState>
       </section>
+      <Modal title="生成员工月报" open={generateOpen} onCancel={() => setGenerateOpen(false)} onOk={generateFirst} confirmLoading={Boolean(actingId)} okText="生成"><Form form={generateForm} layout="vertical"><Form.Item name="employeeId" label="员工" rules={[{ required: true }]}><EmployeeCandidateSelect /></Form.Item><Form.Item name="month" label="月份" rules={[{ required: true }]}><DatePicker picker="month" allowClear={false} /></Form.Item></Form></Modal>
     </AttendanceShell>
   )
 }

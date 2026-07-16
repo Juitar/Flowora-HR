@@ -27,4 +27,20 @@ class ReportInteractiveQueryServiceTests {
 
         assertEquals(Long.toString(id), response.data().page().getRecords().getFirst().getFirst());
     }
+
+    @Test
+    void marksSalaryAmountColumnsAsSensitive() {
+        ReportExportDataProvider provider = new ReportExportDataProvider() {
+            @Override public boolean supports(String reportType) { return "SALARY_DETAIL".equals(reportType); }
+            @Override public ReportExportPayload load(ReportExportTask task, Map<String, Object> queryParams) {
+                return new ReportExportPayload("salary.xlsx", "salary", List.of("员工", "金额"),
+                        List.of(List.of("测试员工", 1000)), List.of());
+            }
+        };
+
+        var response = new ReportInteractiveQueryServiceImpl(List.of(provider))
+                .query("SALARY_DETAIL", Map.of(), 1L, 1, 20);
+
+        assertEquals(List.of(11), response.data().sensitiveColumns());
+    }
 }

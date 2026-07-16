@@ -10,6 +10,7 @@ import '../styles/salary.css'
 import { useAuthStore } from '../../auth/store'
 import { SalaryShell } from '../components/SalaryShell'
 import { hasAnySalaryPermission, salaryPermissions } from '../permissions'
+import { AmountPrivacyProvider } from '../components/AmountPrivacy'
 
 function PermissionRoute({ anyOf, children }: { anyOf: readonly string[]; children: ReactNode }) {
   const permissions = useAuthStore((state) => state.permissions)
@@ -20,12 +21,12 @@ function PermissionRoute({ anyOf, children }: { anyOf: readonly string[]; childr
 }
 
 export default function SalaryPage() {
-  return <Routes>
+  return <AmountPrivacyProvider><Routes>
     <Route index element={<SalaryOverviewPage />} />
     <Route path="accounts" element={<PermissionRoute anyOf={salaryPermissions.accountManage}><SalaryAccountsPage /></PermissionRoute>} />
     <Route path="accounts/:accountId/items" element={<PermissionRoute anyOf={salaryPermissions.itemManage}><SalaryItemsPage /></PermissionRoute>} />
     <Route path="batches" element={<PermissionRoute anyOf={salaryPermissions.batchList}><SalaryBatchesPage /></PermissionRoute>} />
     <Route path="batches/:batchId" element={<PermissionRoute anyOf={salaryPermissions.batchDetails}><SalaryBatchDetailPage /></PermissionRoute>} />
     <Route path="*" element={<Navigate to="/salary" replace />} />
-  </Routes>
+  </Routes></AmountPrivacyProvider>
 }

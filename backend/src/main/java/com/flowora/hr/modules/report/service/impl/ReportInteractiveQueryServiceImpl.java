@@ -45,7 +45,7 @@ public class ReportInteractiveQueryServiceImpl implements ReportInteractiveQuery
         int to = Math.toIntExact(Math.min(payload.rows().size(), from + size));
         List<List<?>> records = new ArrayList<>();
         for (List<?> row : payload.rows().subList(from, to)) records.add(safeIdentifiers(payload.headers(), row));
-        ReportTableData data = new ReportTableData(payload.headers(),
+        ReportTableData data = new ReportTableData(payload.headers(), sensitiveColumns(reportType),
                 new PageResult<>(payload.rows().size(), page, size, records));
         return new ReportQualityResponse<>(data, "VALID", now, 0, false, null);
     }
@@ -59,5 +59,13 @@ public class ReportInteractiveQueryServiceImpl implements ReportInteractiveQuery
             }
         }
         return values;
+    }
+
+    private List<Integer> sensitiveColumns(String reportType) {
+        return switch (reportType) {
+            case "SALARY_DETAIL" -> List.of(11);
+            case "COST_ANALYSIS" -> List.of(5, 6, 7);
+            default -> List.of();
+        };
     }
 }

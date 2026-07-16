@@ -47,6 +47,13 @@
 .report-export-form > .ant-tag { width: max-content; }
 .report-export-loading { display: grid; min-height: 260px; place-items: center; align-content: center; gap: 12px; }
 .report-task-detail { display: grid; gap: 24px; }
+.report-private-chart { display: grid; min-height: 230px; place-items: center; align-content: center; gap: 8px; color: var(--text-secondary-light); text-align: center; }
+.report-private-chart > .anticon { color: var(--accent-violet); font-size: 28px; }
+.report-private-chart > span { color: var(--text-primary-light); font-weight: 700; }
+.report-private-chart > small { font-size: 12px; }
+.flowora-dark .report-private-chart { color: var(--text-secondary-dark); }
+.flowora-dark .report-private-chart > span { color: var(--text-primary-dark); }
+.report-page .sensitive-amount { font-variant-numeric: tabular-nums; letter-spacing: .02em; white-space: nowrap; }
 .report-workspace-card .ant-table-wrapper .ant-table-thead > tr > th { background: rgba(104,123,255,.045); color: var(--text-secondary-light); font-size: 12px; font-weight: 700; }
 .flowora-dark .report-workspace-card .ant-table-wrapper .ant-table-thead > tr > th { background: rgba(72,127,217,.08); color: var(--text-secondary-dark); }
 .report-workspace-card .ant-table-wrapper .ant-table-tbody > tr > td { border-bottom-color: rgba(113,132,166,.08); }
