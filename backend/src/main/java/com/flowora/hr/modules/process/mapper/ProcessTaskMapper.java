@@ -40,12 +40,16 @@ public interface ProcessTaskMapper extends BaseMapper<ProcessTask> {
             WHERE t.assignee_user_id=#{userId} AND t.status IN ('PENDING','ESCALATED') AND i.is_deleted=0
             <if test='processType != null'>AND i.process_type=#{processType}</if>
             <if test='keyword != null'>AND i.title LIKE CONCAT('%', #{keyword}, '%')</if>
+            <if test='submittedFrom != null'>AND i.submitted_at&gt;=#{submittedFrom}</if>
+            <if test='submittedBefore != null'>AND i.submitted_at&lt;#{submittedBefore}</if>
             ORDER BY t.create_time DESC LIMIT #{limit} OFFSET #{offset}
             </script>
             """)
     List<ProcessTask> selectPending(@Param("userId") Long userId,
                                     @Param("processType") String processType,
                                     @Param("keyword") String keyword,
+                                    @Param("submittedFrom") LocalDateTime submittedFrom,
+                                    @Param("submittedBefore") LocalDateTime submittedBefore,
                                     @Param("offset") long offset, @Param("limit") long limit);
 
     @Select("""
@@ -54,11 +58,15 @@ public interface ProcessTaskMapper extends BaseMapper<ProcessTask> {
             WHERE t.assignee_user_id=#{userId} AND t.status IN ('PENDING','ESCALATED') AND i.is_deleted=0
             <if test='processType != null'>AND i.process_type=#{processType}</if>
             <if test='keyword != null'>AND i.title LIKE CONCAT('%', #{keyword}, '%')</if>
+            <if test='submittedFrom != null'>AND i.submitted_at&gt;=#{submittedFrom}</if>
+            <if test='submittedBefore != null'>AND i.submitted_at&lt;#{submittedBefore}</if>
             </script>
             """)
     long countPending(@Param("userId") Long userId,
                       @Param("processType") String processType,
-                      @Param("keyword") String keyword);
+                      @Param("keyword") String keyword,
+                      @Param("submittedFrom") LocalDateTime submittedFrom,
+                      @Param("submittedBefore") LocalDateTime submittedBefore);
 
     @Select("""
             <script>
@@ -67,6 +75,8 @@ public interface ProcessTaskMapper extends BaseMapper<ProcessTask> {
             <if test='processType != null'>AND i.process_type=#{processType}</if>
             <if test='status != null'>AND t.status=#{status}</if>
             <if test='keyword != null'>AND i.title LIKE CONCAT('%', #{keyword}, '%')</if>
+            <if test='submittedFrom != null'>AND i.submitted_at&gt;=#{submittedFrom}</if>
+            <if test='submittedBefore != null'>AND i.submitted_at&lt;#{submittedBefore}</if>
             ORDER BY t.handled_at DESC LIMIT #{limit} OFFSET #{offset}
             </script>
             """)
@@ -74,6 +84,8 @@ public interface ProcessTaskMapper extends BaseMapper<ProcessTask> {
                                       @Param("processType") String processType,
                                       @Param("status") String status,
                                       @Param("keyword") String keyword,
+                                      @Param("submittedFrom") LocalDateTime submittedFrom,
+                                      @Param("submittedBefore") LocalDateTime submittedBefore,
                                       @Param("offset") long offset, @Param("limit") long limit);
 
     @Select("""
@@ -83,12 +95,16 @@ public interface ProcessTaskMapper extends BaseMapper<ProcessTask> {
             <if test='processType != null'>AND i.process_type=#{processType}</if>
             <if test='status != null'>AND t.status=#{status}</if>
             <if test='keyword != null'>AND i.title LIKE CONCAT('%', #{keyword}, '%')</if>
+            <if test='submittedFrom != null'>AND i.submitted_at&gt;=#{submittedFrom}</if>
+            <if test='submittedBefore != null'>AND i.submitted_at&lt;#{submittedBefore}</if>
             </script>
             """)
     long countCompleted(@Param("userId") Long userId,
                         @Param("processType") String processType,
                         @Param("status") String status,
-                        @Param("keyword") String keyword);
+                        @Param("keyword") String keyword,
+                        @Param("submittedFrom") LocalDateTime submittedFrom,
+                        @Param("submittedBefore") LocalDateTime submittedBefore);
 
     @Select("""
             SELECT COUNT(*) AS total,

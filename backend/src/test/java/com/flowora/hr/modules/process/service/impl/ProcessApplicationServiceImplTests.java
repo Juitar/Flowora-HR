@@ -418,10 +418,10 @@ class ProcessApplicationServiceImplTests {
     }
 
     @Test
-    void hrCanViewProcessWithinResolvedDataScope() {
+    void authorizedCustomRoleCanViewProcessWithinResolvedDataScope() {
         ProcessInstance running = instance(ProcessStatus.RUNNING.name(), 0);
         ProcessTask pending = task(TaskStatus.PENDING.name(), 0);
-        AuthPrincipal hr = principal(30L, 300L, List.of("HR_SPECIALIST"),
+        AuthPrincipal viewer = principal(30L, 300L, List.of("CUSTOM_AUDITOR"),
                 Set.of("process:instance:view"));
         when(instanceMapper.selectById(1000L)).thenReturn(running);
         when(taskMapper.selectCurrentByInstance(1000L)).thenReturn(pending);
@@ -431,7 +431,7 @@ class ProcessApplicationServiceImplTests {
         when(historyMapper.selectByInstanceId(1000L)).thenReturn(List.of());
         identity(10L, "申请人");
 
-        var result = service().detail(1000L, hr);
+        var result = service().detail(1000L, viewer);
 
         assertThat(result.instanceId()).isEqualTo("1000");
         ArgumentCaptor<DataScopeResolveRequest> scopeRequest =
@@ -442,19 +442,21 @@ class ProcessApplicationServiceImplTests {
     }
 
     @Test
-    void financeCannotViewNonSalaryProcessOutsideParticipation() {
+    void nonParticipantCannotViewProcessOutsideResolvedDataScope() {
         ProcessInstance running = instance(ProcessStatus.RUNNING.name(), 0);
         ProcessTask pending = task(TaskStatus.PENDING.name(), 0);
-        AuthPrincipal finance = principal(30L, 300L, List.of("FINANCE_SPECIALIST"),
+        AuthPrincipal viewer = principal(30L, 300L, List.of("CUSTOM_AUDITOR"),
                 Set.of("process:instance:view"));
         when(instanceMapper.selectById(1000L)).thenReturn(running);
         when(taskMapper.selectCurrentByInstance(1000L)).thenReturn(pending);
         when(taskMapper.countByInstanceAndAssignee(1000L, 30L)).thenReturn(0L);
+        when(dataScopes.resolve(any(DataScopeResolveRequest.class))).thenReturn(
+                new DataScopeContext(false, "NONE", Set.of(), Set.of(), 1, "OUT_OF_SCOPE"));
 
-        assertThatThrownBy(() -> service().detail(1000L, finance))
+        assertThatThrownBy(() -> service().detail(1000L, viewer))
                 .isInstanceOfSatisfying(BusinessException.class,
                         exception -> assertThat(exception.getStatus()).isEqualTo(HttpStatus.FORBIDDEN));
-        verify(dataScopes, never()).resolve(any());
+        verify(dataScopes).resolve(any(DataScopeResolveRequest.class));
     }
 
     @Test

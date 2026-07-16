@@ -27,6 +27,7 @@ import {
 } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
 import type { Dayjs } from 'dayjs'
+import dayjs from 'dayjs'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { ApiError } from '../../../shared/http/client'
@@ -70,25 +71,33 @@ function statusCount(summary: ProcessStatisticsSummary | null, status: string) {
 export default function ApprovalPage() {
   const navigate = useNavigate()
   const permissions = useAuthStore((state) => state.permissions)
-  const canReview = permissions.includes('process:task:approve') || permissions.includes('process:task:reject')
+  const canListTasks = permissions.includes('process:task:list')
+  const canViewInstances = permissions.includes('process:instance:view')
+  const canUseTaskViews = canListTasks && canViewInstances
   const canManageOutbox = permissions.includes('process:outbox:manage')
   const [params, setParams] = useSearchParams()
 
   const requestedTab = params.get('tab') as TabKey | null
-  const tab: TabKey = requestedTab === 'mine' || (canReview && (requestedTab === 'pending' || requestedTab === 'completed'))
+  const tab: TabKey = requestedTab === 'mine' || (canUseTaskViews && (requestedTab === 'pending' || requestedTab === 'completed'))
     ? (requestedTab ?? 'mine') as TabKey
-    : canReview ? 'pending' : 'mine'
+    : canUseTaskViews ? 'pending' : 'mine'
   const page = Math.max(1, Number(params.get('page')) || 1)
   const processType = params.get('processType') || undefined
   const status = params.get('status') || undefined
   const keyword = params.get('keyword') || undefined
+  const dateFrom = params.get('dateFrom') || undefined
+  const dateTo = params.get('dateTo') || undefined
   const requestedStatisticsDays = Number(params.get('days'))
   const statisticsDays = [7, 30, 90].includes(requestedStatisticsDays) ? requestedStatisticsDays : 30
 
   const [draftType, setDraftType] = useState(processType)
   const [draftStatus, setDraftStatus] = useState(status)
   const [draftKeyword, setDraftKeyword] = useState(keyword ?? '')
-  const [dateRange, setDateRange] = useState<DateRange>(null)
+  const dateRange = useMemo<DateRange>(() => {
+    const from = dateFrom && dayjs(dateFrom, 'YYYY-MM-DD', true).isValid() ? dayjs(dateFrom) : null
+    const to = dateTo && dayjs(dateTo, 'YYYY-MM-DD', true).isValid() ? dayjs(dateTo) : null
+    return from || to ? [from, to] : null
+  }, [dateFrom, dateTo])
   const [rows, setRows] = useState<Row[]>([])
   const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(false)
@@ -104,8 +113,12 @@ export default function ApprovalPage() {
   const [statisticsError, setStatisticsError] = useState('')
 
   useEffect(() => {
+    if (!canListTasks) {
+      setDefinitions([])
+      return
+    }
     approvalApi.definitions().then(setDefinitions).catch(() => setDefinitions([]))
-  }, [])
+  }, [canListTasks])
 
   useEffect(() => {
     setDraftType(processType)
@@ -119,7 +132,13 @@ export default function ApprovalPage() {
     setLoading(true)
     setError('')
     try {
-      const filters = { processType, status: tab === 'pending' ? undefined : status, keyword }
+      if ((tab === 'mine' && !canViewInstances) || (tab !== 'mine' && !canListTasks)) {
+        setRows([])
+        setTotal(0)
+        setError('当前账号没有该审批列表的查看权限')
+        return
+      }
+      const filters = { processType, status: tab === 'pending' ? undefined : status, keyword, dateFrom, dateTo }
       const result = tab === 'pending' ? await approvalApi.pending(page, PAGE_SIZE, filters)
         : tab === 'completed' ? await approvalApi.completed(page, PAGE_SIZE, filters)
           : await approvalApi.mine(page, PAGE_SIZE, filters)
@@ -131,9 +150,15 @@ export default function ApprovalPage() {
     } finally {
       setLoading(false)
     }
-  }, [keyword, page, processType, status, tab])
+  }, [canListTasks, canViewInstances, dateFrom, dateTo, keyword, page, processType, status, tab])
 
   const loadStatistics = useCallback(async () => {
+    if (!canListTasks) {
+      setStatisticsSummary(null)
+      setStatisticsTrend(null)
+      setStatisticsError('当前账号没有审批统计查看权限')
+      return
+    }
     setStatisticsLoading(true)
     setStatisticsError('')
     try {
@@ -150,7 +175,7 @@ export default function ApprovalPage() {
     } finally {
       setStatisticsLoading(false)
     }
-  }, [statisticsDays])
+  }, [canListTasks, statisticsDays])
 
   const updateQuery = (changes: Record<string, string | undefined>) => {
     const next = new URLSearchParams(params)
@@ -160,16 +185,6 @@ export default function ApprovalPage() {
 
   useEffect(() => { void loadList() }, [loadList])
   useEffect(() => { void loadStatistics() }, [loadStatistics])
-
-  const filteredRows = useMemo(() => {
-    if (!dateRange?.[0] && !dateRange?.[1]) return rows
-    const from = dateRange?.[0]?.startOf('day').valueOf() ?? Number.MIN_SAFE_INTEGER
-    const to = dateRange?.[1]?.endOf('day').valueOf() ?? Number.MAX_SAFE_INTEGER
-    return rows.filter((row) => {
-      const time = new Date(row.submittedAt).getTime()
-      return time >= from && time <= to
-    })
-  }, [dateRange, rows])
 
   const openDetail = useCallback(async (instanceId: string, nextAction?: ApprovalAction) => {
     setDetailLoading(true)
@@ -225,8 +240,8 @@ export default function ApprovalPage() {
     setDraftType(undefined)
     setDraftStatus(undefined)
     setDraftKeyword('')
-    setDateRange(null)
-    updateQuery({ processType: undefined, status: undefined, keyword: undefined, page: '1' })
+    updateQuery({ processType: undefined, status: undefined, keyword: undefined,
+      dateFrom: undefined, dateTo: undefined, page: '1' })
   }
 
   const todayAdded = rows.filter((row) => new Date(row.submittedAt).toDateString() === new Date().toDateString()).length
@@ -279,7 +294,7 @@ export default function ApprovalPage() {
   ]
 
   const tabItems = [
-    ...(canReview ? [{ key: 'pending', label: '我的待办' }, { key: 'completed', label: '已处理' }] : []),
+    ...(canUseTaskViews ? [{ key: 'pending', label: '我的待办' }, { key: 'completed', label: '已处理' }] : []),
     { key: 'mine', label: '我的申请' },
   ]
 
@@ -311,7 +326,7 @@ export default function ApprovalPage() {
     </section>
 
     <Card className="approval-filter-card" bordered={false}>
-      <div className="approval-filter-heading"><div><SearchOutlined /><span>筛选审批</span></div><small>日期范围仅筛选当前已加载结果</small></div>
+      <div className="approval-filter-heading"><div><SearchOutlined /><span>筛选审批</span></div><small>日期范围按提交时间筛选全部结果</small></div>
       <div className="approval-filter-grid">
         <label><span>申请类型</span><Select allowClear placeholder="全部类型" value={draftType}
           options={definitions.map((item) => ({ value: item.processType, label: `${item.displayName}${item.available ? '' : '（待接入）'}`, disabled: !item.available }))}
@@ -319,7 +334,9 @@ export default function ApprovalPage() {
         <label><span>流程状态</span><Select allowClear disabled={tab === 'pending'} placeholder={tab === 'pending' ? '待处理' : '全部状态'} value={draftStatus}
           options={(tab === 'mine' ? ['RUNNING', 'APPROVED', 'REJECTED', 'CANCELLED'] : ['APPROVED', 'REJECTED', 'CANCELLED'])
             .map((value) => ({ value, label: statusLabel[value] }))} onChange={setDraftStatus} /></label>
-        <label><span>发起时间</span><DatePicker.RangePicker value={dateRange} onChange={(value) => setDateRange(value as DateRange)} /></label>
+        <label><span>发起时间</span><DatePicker.RangePicker value={dateRange} onChange={(value) => updateQuery({
+          dateFrom: value?.[0]?.format('YYYY-MM-DD'), dateTo: value?.[1]?.format('YYYY-MM-DD'), page: '1',
+        })} /></label>
         <label className="approval-keyword-filter"><span>关键词搜索</span><Input allowClear prefix={<SearchOutlined />} value={draftKeyword}
           placeholder="成员、审批单号、流程名称、业务数据" onChange={(event) => setDraftKeyword(event.target.value)} onPressEnter={applyFilters} /></label>
         <div className="approval-filter-actions"><Button onClick={resetFilters}>重置</Button><Button type="primary" icon={<SearchOutlined />} onClick={applyFilters}>查询</Button></div>
@@ -330,7 +347,7 @@ export default function ApprovalPage() {
       <div className="approval-list-header"><div><Typography.Title level={4}>{tab === 'pending' ? '审批任务列表' : tab === 'mine' ? '审批申请列表' : '已处理任务'}</Typography.Title><span>共 {total} 条记录</span></div><Button icon={<ReloadOutlined />} onClick={() => void loadList()}>刷新</Button></div>
       {error && <Alert type="error" showIcon message={error} action={<Button onClick={() => void loadList()}>重试</Button>} />}
       <Table<Row> className="approval-table" rowKey={(row) => isTask(row) ? row.taskId : row.instanceId}
-        columns={columns} dataSource={filteredRows} loading={loading} scroll={{ x: 1080 }}
+        columns={columns} dataSource={rows} loading={loading} scroll={{ x: 1080 }}
         locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无审批记录" /> }}
         pagination={{ current: page, pageSize: PAGE_SIZE, total, showSizeChanger: false, showTotal: (count) => `共 ${count} 条`, onChange: (next) => updateQuery({ page: String(next) }) }} />
     </Card>
