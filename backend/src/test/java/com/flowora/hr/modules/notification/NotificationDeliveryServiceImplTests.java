@@ -59,7 +59,7 @@ class NotificationDeliveryServiceImplTests {
     }
 
     @Test
-    void marksEmailDeadAfterItsFinalRetryFailure() {
+    void skipsEmailWithoutRetryWhenRecipientHasNoAddress() {
         NotificationSendLog log = pendingLog(2L, 2);
         when(lock.tryLock()).thenReturn(true);
         when(logs.selectList(any())).thenReturn(List.of(log));
@@ -68,8 +68,9 @@ class NotificationDeliveryServiceImplTests {
 
         service.retryPendingEmails();
 
-        assertEquals("DEAD", log.getSendStatus());
-        assertEquals(3, log.getRetryCount());
+        assertEquals("SKIPPED", log.getSendStatus());
+        assertEquals(2, log.getRetryCount());
+        verifyNoInteractions(mailSenders);
         verify(logs).updateById(log);
     }
 

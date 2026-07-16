@@ -56,7 +56,14 @@ public class NotificationDeliveryServiceImpl implements NotificationDeliveryServ
                 logs.updateById(log);
                 return;
             }
-            String address = recipients.emailOf(log.getReceiverUserId()).orElseThrow(() -> new IllegalStateException("接收人没有可用邮箱"));
+            String address = recipients.emailOf(log.getReceiverUserId()).orElse(null);
+            if (address == null) {
+                log.setSendStatus("SKIPPED");
+                log.setErrorMessage("接收人没有可用邮箱，已保留站内信");
+                log.setNextRetryTime(null);
+                logs.updateById(log);
+                return;
+            }
             SimpleMailMessage mail = new SimpleMailMessage();
             mail.setTo(address); mail.setSubject(message.getTitle()); mail.setText(message.getContent());
             JavaMailSender mailSender = mailSenders.getIfAvailable();
