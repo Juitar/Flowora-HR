@@ -1,9 +1,10 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Alert, Button, Card, DatePicker, Empty, Segmented, Select, Space, Statistic, Table, Tag } from 'antd'
 import { BarChartOutlined, DownloadOutlined, ReloadOutlined, SafetyCertificateOutlined } from '@ant-design/icons'
 import dayjs from 'dayjs'
 import { useSearchParams } from 'react-router-dom'
 import HeroArtwork from '../../../assets/illustrations/heroes/hero_main2.svg?react'
+import { useAuthStore } from '../../auth/store'
 import { ReportState } from '../components/ReportState'
 import { QualityBanner } from '../components/QualityBanner'
 import { DynamicReportTable } from '../components/DynamicReportTable'
@@ -15,8 +16,13 @@ import { useReportQuery } from '../hooks/useReportQuery'
 import type { DepartmentRow, HrDashboardData, Identifier, QualityResponse, ReportTableData, ReportView } from '../types/report'
 import '../styles/report.css'
 
-const views: Array<{ value: ReportView; label: string }> = [{ value: 'hr', label: 'HR 概览' }, { value: 'department', label: '部门看板' }, { value: 'attendance', label: '考勤报表' }, { value: 'salary', label: '薪资成本' }, { value: 'decision', label: '决策看板' }]
-const allowedViews = new Set(views.map((item) => item.value))
+const views: Array<{ value: ReportView; label: string; permission: string }> = [
+  { value: 'hr', label: 'HR 概览', permission: 'report:hr:view' },
+  { value: 'department', label: '部门看板', permission: 'report:dept:view' },
+  { value: 'attendance', label: '考勤报表', permission: 'report:attendance:export' },
+  { value: 'salary', label: '薪资成本', permission: 'report:salary:export' },
+  { value: 'decision', label: '决策看板', permission: 'report:decision:view' },
+]
 const metricLabels: Record<string, string> = { activeEmployeeCount: '在职人数', newEmployeeCount: '本月入职', effectiveDepartureCount: '本月离职', attendanceRate: '出勤率', pendingApprovalCount: '我的待审批', departmentCount: '授权部门数' }
 const money = (value?: number | null) => value == null ? '--' : new Intl.NumberFormat('zh-CN', { style: 'currency', currency: 'CNY' }).format(value)
 
@@ -26,7 +32,11 @@ function HrView({ month }: { month: string }) {
   return <ReportState status={query.state.status} message={query.state.message} onRetry={query.retry}>{response && <><QualityBanner response={response} />{response.data ? <section className="report-metric-grid">{Object.entries((response.data as HrDashboardData).metrics).map(([key, value]) => <Card key={key} bordered={false}><span>{metricLabels[key] ?? key}</span><Statistic value={value} suffix={key.toLowerCase().includes('rate') ? '%' : undefined} /></Card>)}</section> : <InvalidData response={response} />}</>}</ReportState>
 }
 
-function InvalidData<T>({ response }: { response: QualityResponse<T> }) { return <div className="report-invalid"><Empty description={response.qualityMessage || '当前报表数据不可信，未返回聚合结果'} /></div> }
+function InvalidData<T>({ response }: { response: QualityResponse<T> }) {
+  const scopeMissing = response.qualityMessage?.includes('授权部门范围')
+  if (scopeMissing) return <div className="report-invalid"><Alert showIcon type="warning" message="授权部门范围尚未就绪" description="当前账号已进入报表模块，但组织数据范围尚未返回可统计部门。系统未读取全公司数据，也不会用模拟指标补齐。" /></div>
+  return <div className="report-invalid"><Empty description={response.qualityMessage || '当前报表数据不可信，未返回聚合结果'} /></div>
+}
 
 function DepartmentTable({ rows }: { rows: DepartmentRow[] }) {
   return <Table<DepartmentRow> rowKey={(row) => String(row.departmentId)} dataSource={rows} columns={[{ title: '部门 ID', dataIndex: 'departmentId', fixed: 'left', render: (value) => String(value) }, { title: '员工数', dataIndex: 'employeeCount' }, { title: '出勤率', dataIndex: 'attendanceRate', render: (value) => value == null ? '--' : `${value}%` }, { title: '迟到/早退', render: (_, row) => `${row.lateCount ?? 0} / ${row.earlyLeaveCount ?? 0}` }, { title: '请假人数', dataIndex: 'leaveRequestEmployeeCount' }, { title: '旷工天数', dataIndex: 'absenceDays' }, { title: '加班小时', dataIndex: 'overtimeHours' }, { title: '实际成本', dataIndex: 'salaryCost', align: 'right', render: money }, { title: '人均薪资', dataIndex: 'averageSalary', align: 'right', render: money }, { title: '质量', dataIndex: 'qualityStatus', render: (value) => <Tag color={value === 'VALID' ? 'success' : value === 'INVALID' ? 'error' : 'warning'}>{value}</Tag> }]} pagination={{ pageSize: 20 }} scroll={{ x: 1200 }} />
@@ -60,15 +70,31 @@ function DecisionView({ month }: { month: string }) {
 
 export default function ReportPage() {
   const [search, setSearch] = useSearchParams()
+  const permissions = useAuthStore((state) => state.permissions)
+  const visibleViews = useMemo(() => views.filter((item) => permissions.includes(item.permission)), [permissions])
   const rawView = search.get('view')?.toLowerCase() as ReportView | undefined
-  const view: ReportView = rawView && allowedViews.has(rawView) ? rawView : 'hr'
+  const view = visibleViews.some((item) => item.value === rawView) ? rawView : visibleViews[0]?.value
   const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(search.get('month') ?? '') ? search.get('month')! : dayjs().format('YYYY-MM')
   const caliber = search.get('caliber') === 'ESTIMATED' ? 'ESTIMATED' : 'ACTUAL'
   const taskId = search.get('taskId') ?? undefined
   const [qualityOpen, setQualityOpen] = useState(false)
   const [exportOpen, setExportOpen] = useState(Boolean(taskId))
+  const canViewQuality = permissions.includes('report:data-quality:view')
+  const canExport = Boolean(view && (
+    (view === 'hr' && permissions.includes('report:hr:view'))
+    || (view === 'department' && permissions.includes('report:hr:view'))
+    || (view === 'attendance' && permissions.includes('report:attendance:export'))
+    || ((view === 'salary' || view === 'decision') && permissions.includes('report:salary:export'))
+  ))
   const update = (values: Record<string, string | undefined>) => { const next = new URLSearchParams(search); Object.entries(values).forEach(([key, value]) => value ? next.set(key, value) : next.delete(key)); setSearch(next, { replace: true }) }
+  useEffect(() => {
+    if (!view || rawView === view) return
+    const next = new URLSearchParams(search)
+    next.set('view', view)
+    setSearch(next, { replace: true })
+  }, [rawView, search, setSearch, view])
   const content = useMemo(() => {
+    if (!view) return <Alert showIcon type="warning" message="当前账号没有可用的报表视图" description="报表页签会根据认证中心下发的权限自动显示。请联系权限管理员确认报表权限。" />
     if (view === 'hr') return <HrView month={month} />
     if (view === 'department') return <DepartmentView month={month} />
     if (view === 'attendance') return <AttendanceView month={month} />
@@ -76,5 +102,5 @@ export default function ReportPage() {
     return <DecisionView month={month} />
   }, [view, month, caliber])
 
-  return <main className="report-page"><section className="report-hero" aria-labelledby="report-title"><div className="report-hero-copy"><span>DATA INSIGHTS</span><h1 id="report-title">数据洞察</h1><p>以可信数据和权限范围为边界，查看 HR、部门、考勤、薪资与决策视图。</p><Segmented value={view} options={views} onChange={(value) => update({ view: value as ReportView })} /></div><div className="report-hero-actions"><Space wrap><Button icon={<SafetyCertificateOutlined />} onClick={() => setQualityOpen(true)}>数据质量</Button><Button type="primary" icon={<DownloadOutlined />} onClick={() => setExportOpen(true)}>导出报表</Button></Space></div><div className="report-hero-art" aria-hidden="true"><HeroArtwork /></div></section><section className="report-filter-bar"><Space wrap><DatePicker picker="month" allowClear={false} value={dayjs(month)} onChange={(value) => value && update({ month: value.format('YYYY-MM') })} />{view === 'salary' && <Select value={caliber} onChange={(value) => update({ caliber: value })} options={[{ value: 'ACTUAL', label: '实际口径（已实发/归档）' }, { value: 'ESTIMATED', label: '预计口径（已审批/发布）' }]} />}</Space><Tag icon={<BarChartOutlined />}>筛选条件已写入 URL</Tag></section><section className="report-workspace-card">{content}</section>{qualityOpen && <QualityDrawer month={month} onClose={() => setQualityOpen(false)} />}{exportOpen && <ExportDrawer view={view} month={month} caliber={caliber} taskId={taskId} onTaskIdChange={(id?: Identifier) => update({ taskId: id == null ? undefined : String(id) })} onClose={() => setExportOpen(false)} />}</main>
+  return <main className="report-page"><section className="report-hero" aria-labelledby="report-title"><div className="report-hero-copy"><span>DATA INSIGHTS</span><h1 id="report-title">数据洞察</h1><p>以可信数据和权限范围为边界，查看 HR、部门、考勤、薪资与决策视图。</p>{visibleViews.length > 1 && <Segmented value={view} options={visibleViews.map(({ value, label }) => ({ value, label }))} onChange={(value) => update({ view: value as ReportView })} />}</div><div className="report-hero-actions"><Space wrap>{canViewQuality && <Button icon={<SafetyCertificateOutlined />} onClick={() => setQualityOpen(true)}>数据质量</Button>}{canExport && <Button type="primary" icon={<DownloadOutlined />} onClick={() => setExportOpen(true)}>导出报表</Button>}</Space></div><div className="report-hero-art" aria-hidden="true"><HeroArtwork /></div></section><section className="report-filter-bar"><Space wrap><DatePicker picker="month" allowClear={false} value={dayjs(month)} onChange={(value) => value && update({ month: value.format('YYYY-MM') })} />{view === 'salary' && <Select value={caliber} onChange={(value) => update({ caliber: value })} options={[{ value: 'ACTUAL', label: '实际口径（已实发/归档）' }, { value: 'ESTIMATED', label: '预计口径（已审批/发布）' }]} />}</Space><Tag icon={<BarChartOutlined />}>筛选条件已写入 URL</Tag></section><section className="report-workspace-card">{content}</section>{canViewQuality && qualityOpen && <QualityDrawer month={month} onClose={() => setQualityOpen(false)} />}{view && canExport && exportOpen && <ExportDrawer view={view} month={month} caliber={caliber} taskId={taskId} onTaskIdChange={(id?: Identifier) => update({ taskId: id == null ? undefined : String(id) })} onClose={() => setExportOpen(false)} />}</main>
 }

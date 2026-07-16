@@ -1,18 +1,24 @@
 package com.flowora.hr.modules.process.controller;
 
+import com.flowora.hr.common.exception.BusinessException;
 import com.flowora.hr.common.result.Result;
 import com.flowora.hr.modules.auth.model.AuthPrincipal;
 import com.flowora.hr.modules.process.dto.CancelProcessRequest;
 import com.flowora.hr.modules.process.dto.TaskActionRequest;
 import com.flowora.hr.modules.process.dto.UrgeTaskRequest;
+import com.flowora.hr.modules.process.model.ProcessErrorCode;
 import com.flowora.hr.modules.process.service.ProcessApplicationService;
 import com.flowora.hr.modules.process.service.ProcessDefinitionQueryService;
+import com.flowora.hr.modules.process.service.ProcessStatisticsService;
 import com.flowora.hr.modules.process.vo.PageVO;
 import com.flowora.hr.modules.process.vo.ProcessDetailVO;
 import com.flowora.hr.modules.process.vo.ProcessInstanceVO;
 import com.flowora.hr.modules.process.vo.ProcessTaskVO;
 import com.flowora.hr.modules.process.vo.ProcessDefinitionVO;
+import com.flowora.hr.modules.process.vo.ProcessStatisticsSummaryVO;
+import com.flowora.hr.modules.process.vo.ProcessStatisticsTrendVO;
 import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
@@ -23,17 +29,36 @@ import java.util.List;
 public class ProcessController {
     private final ProcessApplicationService processService;
     private final ProcessDefinitionQueryService definitionQueryService;
+    private final ProcessStatisticsService statisticsService;
 
     public ProcessController(ProcessApplicationService processService,
-                             ProcessDefinitionQueryService definitionQueryService) {
+                             ProcessDefinitionQueryService definitionQueryService,
+                             ProcessStatisticsService statisticsService) {
         this.processService = processService;
         this.definitionQueryService = definitionQueryService;
+        this.statisticsService = statisticsService;
     }
 
     @GetMapping("/definitions")
     @PreAuthorize("hasAuthority('process:task:list')")
     public Result<List<ProcessDefinitionVO>> definitions() {
         return Result.success(definitionQueryService.list());
+    }
+
+    @GetMapping("/statistics/summary")
+    @PreAuthorize("hasAuthority('process:task:list')")
+    public Result<ProcessStatisticsSummaryVO> statisticsSummary(
+            @RequestParam(defaultValue = "30") String days,
+            @AuthenticationPrincipal AuthPrincipal principal) {
+        return Result.success(statisticsService.summary(statisticsDays(days), principal));
+    }
+
+    @GetMapping("/statistics/trend")
+    @PreAuthorize("hasAuthority('process:task:list')")
+    public Result<ProcessStatisticsTrendVO> statisticsTrend(
+            @RequestParam(defaultValue = "30") String days,
+            @AuthenticationPrincipal AuthPrincipal principal) {
+        return Result.success(statisticsService.trend(statisticsDays(days), principal));
     }
 
     @GetMapping("/tasks/my-pending")
@@ -105,5 +130,14 @@ public class ProcessController {
                                           @Valid @RequestBody CancelProcessRequest request,
                                           @AuthenticationPrincipal AuthPrincipal principal) {
         return Result.success(processService.cancel(id, request, principal));
+    }
+
+    private int statisticsDays(String days) {
+        try {
+            return Integer.parseInt(days.trim());
+        } catch (RuntimeException exception) {
+            throw new BusinessException(ProcessErrorCode.STATISTICS_RANGE_INVALID,
+                    "统计周期必须是 1 到 366 之间的整数", HttpStatus.BAD_REQUEST);
+        }
     }
 }
