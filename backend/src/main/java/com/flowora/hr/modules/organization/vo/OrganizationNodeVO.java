@@ -1,16 +1,18 @@
 package com.flowora.hr.modules.organization.vo;
 
+import com.fasterxml.jackson.databind.annotation.JsonSerialize;
+import com.fasterxml.jackson.databind.ser.std.ToStringSerializer;
 import java.util.ArrayList;
 import java.util.List;
 
 public record OrganizationNodeVO(
-        Long nodeId,
+        @JsonSerialize(using = ToStringSerializer.class) Long nodeId,
         String nodeType,
-        Long businessId,
-        Long parentNodeId,
+        @JsonSerialize(using = ToStringSerializer.class) Long businessId,
+        @JsonSerialize(using = ToStringSerializer.class) Long parentNodeId,
         String name,
         String departmentCode,
-        Long managerEmployeeId,
+        @JsonSerialize(using = ToStringSerializer.class) Long managerEmployeeId,
         String managerName,
         String employeeNo,
         String positionName,

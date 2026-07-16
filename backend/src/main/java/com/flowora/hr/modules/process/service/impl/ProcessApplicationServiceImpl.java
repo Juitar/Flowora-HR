@@ -4,6 +4,7 @@ import com.flowora.hr.common.exception.BusinessException;
 import com.flowora.hr.modules.auth.model.AuthPrincipal;
 import com.flowora.hr.modules.auth.service.UserIdentityQueryService;
 import com.flowora.hr.modules.permission.dto.DataScopeResolveRequest;
+import com.flowora.hr.modules.permission.model.DataScopeContext;
 import com.flowora.hr.modules.permission.service.DataScopeApplicationService;
 import com.flowora.hr.modules.process.definition.ApprovalNodeDefinition;
 import com.flowora.hr.modules.process.definition.ProcessDefinition;
@@ -149,42 +150,48 @@ public class ProcessApplicationServiceImpl implements ProcessApplicationService,
 
     @Override
     public PageVO<ProcessTaskVO> myPending(long page, long pageSize, String processType, String keyword,
+                                           LocalDateTime submittedFrom, LocalDateTime submittedBefore,
                                            AuthPrincipal principal) {
         long[] paging = paging(page, pageSize);
         processType = filter(processType);
         keyword = filter(keyword);
         List<ProcessTaskVO> records = taskMapper.selectPending(principal.userId(), processType, keyword,
-                        paging[2], paging[1])
+                        submittedFrom, submittedBefore, paging[2], paging[1])
                 .stream().map(task -> taskView(task, requireInstance(task.getInstanceId()), principal)).toList();
-        return new PageVO<>(taskMapper.countPending(principal.userId(), processType, keyword),
+        return new PageVO<>(taskMapper.countPending(principal.userId(), processType, keyword,
+                        submittedFrom, submittedBefore),
                 paging[0], paging[1], records);
     }
 
     @Override
     public PageVO<ProcessTaskVO> myCompleted(long page, long pageSize, String processType, String status,
-                                             String keyword, AuthPrincipal principal) {
+                                             String keyword, LocalDateTime submittedFrom,
+                                             LocalDateTime submittedBefore, AuthPrincipal principal) {
         long[] paging = paging(page, pageSize);
         processType = filter(processType);
         status = filter(status);
         keyword = filter(keyword);
         List<ProcessTaskVO> records = taskMapper.selectCompleted(principal.userId(), processType, status, keyword,
-                        paging[2], paging[1])
+                        submittedFrom, submittedBefore, paging[2], paging[1])
                 .stream().map(task -> taskView(task, requireInstance(task.getInstanceId()), principal)).toList();
-        return new PageVO<>(taskMapper.countCompleted(principal.userId(), processType, status, keyword),
+        return new PageVO<>(taskMapper.countCompleted(principal.userId(), processType, status, keyword,
+                        submittedFrom, submittedBefore),
                 paging[0], paging[1], records);
     }
 
     @Override
     public PageVO<ProcessInstanceVO> myInstances(long page, long pageSize, String processType, String status,
-                                                 String keyword, AuthPrincipal principal) {
+                                                 String keyword, LocalDateTime submittedFrom,
+                                                 LocalDateTime submittedBefore, AuthPrincipal principal) {
         long[] paging = paging(page, pageSize);
         processType = filter(processType);
         status = filter(status);
         keyword = filter(keyword);
         List<ProcessInstanceVO> records = instanceMapper.selectMy(principal.userId(), processType, status, keyword,
-                        paging[2], paging[1])
+                        submittedFrom, submittedBefore, paging[2], paging[1])
                 .stream().map(instance -> instanceView(instance, principal)).toList();
-        return new PageVO<>(instanceMapper.countMy(principal.userId(), processType, status, keyword),
+        return new PageVO<>(instanceMapper.countMy(principal.userId(), processType, status, keyword,
+                        submittedFrom, submittedBefore),
                 paging[0], paging[1], records);
     }
 
@@ -404,23 +411,13 @@ public class ProcessApplicationServiceImpl implements ProcessApplicationService,
             return true;
         }
         if (principal.employeeId() == null || instance.getApplicantEmployeeId() == null) return false;
-        boolean roleCanView = principal.roleCodes().contains("HR_SPECIALIST")
-                || principal.roleCodes().contains("DEPARTMENT_MANAGER")
-                || (principal.roleCodes().contains("FINANCE_SPECIALIST")
-                    && "SALARY".equals(instance.getBusinessModule()))
-                || (principal.roleCodes().contains("CEO") && hasCeoNode(instance));
-        if (!roleCanView) return false;
-        return dataScopes.resolve(new DataScopeResolveRequest(
+        if (!principal.permissionCodes().contains("process:instance:view")) return false;
+        DataScopeContext scope = dataScopes.resolve(new DataScopeResolveRequest(
                 principal.userId(), principal.employeeId(), instance.getBusinessModule(),
                 "process:instance:view", null, instance.getApplicantEmployeeId(),
                 LocalDateTime.now(), "process-detail:" + instance.getId() + ":" + principal.userId()
-        )).allowed();
-    }
-
-    private boolean hasCeoNode(ProcessInstance instance) {
-        if (instance.getRouteNodeKeys() == null) return false;
-        return java.util.Arrays.stream(instance.getRouteNodeKeys().split(","))
-                .map(String::trim).anyMatch(key -> key.contains("CEO"));
+        ));
+        return scope != null && scope.allowed();
     }
 
     private ProcessHistory history(Long instanceId, Long taskId, String action, AuthPrincipal principal,

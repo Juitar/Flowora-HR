@@ -22,6 +22,9 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeParseException;
 import java.util.List;
 
 @RestController
@@ -67,8 +70,12 @@ public class ProcessController {
                                                  @RequestParam(defaultValue = "20") long pageSize,
                                                  @RequestParam(required = false) String processType,
                                                  @RequestParam(required = false) String keyword,
+                                                 @RequestParam(required = false) String dateFrom,
+                                                 @RequestParam(required = false) String dateTo,
                                                  @AuthenticationPrincipal AuthPrincipal principal) {
-        return Result.success(processService.myPending(page, pageSize, processType, keyword, principal));
+        SubmittedWindow window = submittedWindow(dateFrom, dateTo);
+        return Result.success(processService.myPending(page, pageSize, processType, keyword,
+                window.from(), window.before(), principal));
     }
 
     @GetMapping("/tasks/my-completed")
@@ -78,8 +85,12 @@ public class ProcessController {
                                                    @RequestParam(required = false) String processType,
                                                    @RequestParam(required = false) String status,
                                                    @RequestParam(required = false) String keyword,
+                                                   @RequestParam(required = false) String dateFrom,
+                                                   @RequestParam(required = false) String dateTo,
                                                    @AuthenticationPrincipal AuthPrincipal principal) {
-        return Result.success(processService.myCompleted(page, pageSize, processType, status, keyword, principal));
+        SubmittedWindow window = submittedWindow(dateFrom, dateTo);
+        return Result.success(processService.myCompleted(page, pageSize, processType, status, keyword,
+                window.from(), window.before(), principal));
     }
 
     @GetMapping("/instances/my")
@@ -89,8 +100,12 @@ public class ProcessController {
                                                          @RequestParam(required = false) String processType,
                                                          @RequestParam(required = false) String status,
                                                          @RequestParam(required = false) String keyword,
+                                                         @RequestParam(required = false) String dateFrom,
+                                                         @RequestParam(required = false) String dateTo,
                                                          @AuthenticationPrincipal AuthPrincipal principal) {
-        return Result.success(processService.myInstances(page, pageSize, processType, status, keyword, principal));
+        SubmittedWindow window = submittedWindow(dateFrom, dateTo);
+        return Result.success(processService.myInstances(page, pageSize, processType, status, keyword,
+                window.from(), window.before(), principal));
     }
 
     @GetMapping("/instances/{id}")
@@ -139,5 +154,29 @@ public class ProcessController {
             throw new BusinessException(ProcessErrorCode.STATISTICS_RANGE_INVALID,
                     "统计周期必须是 1 到 366 之间的整数", HttpStatus.BAD_REQUEST);
         }
+    }
+
+    private SubmittedWindow submittedWindow(String dateFrom, String dateTo) {
+        try {
+            LocalDate from = parseDate(dateFrom);
+            LocalDate to = parseDate(dateTo);
+            if (from != null && to != null && from.isAfter(to)) throw invalidDateRange();
+            return new SubmittedWindow(from == null ? null : from.atStartOfDay(),
+                    to == null ? null : to.plusDays(1).atStartOfDay());
+        } catch (DateTimeParseException | ArithmeticException exception) {
+            throw invalidDateRange();
+        }
+    }
+
+    private LocalDate parseDate(String value) {
+        return value == null || value.isBlank() ? null : LocalDate.parse(value.trim());
+    }
+
+    private BusinessException invalidDateRange() {
+        return new BusinessException(ProcessErrorCode.QUERY_DATE_RANGE_INVALID,
+                "日期范围必须使用 YYYY-MM-DD，且开始日期不能晚于结束日期", HttpStatus.BAD_REQUEST);
+    }
+
+    private record SubmittedWindow(LocalDateTime from, LocalDateTime before) {
     }
 }

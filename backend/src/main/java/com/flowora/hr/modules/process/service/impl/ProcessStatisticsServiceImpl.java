@@ -62,7 +62,7 @@ public class ProcessStatisticsServiceImpl implements ProcessStatisticsService {
                 days,
                 range.fromDate(),
                 range.toDate(),
-                taskMapper.countPending(principal.userId(), null, null),
+                taskMapper.countPending(principal.userId(), null, null, null, null),
                 handled.getTotal(),
                 submitted.getTotal(),
                 instanceMapper.countMyCompletedInRange(principal.userId(), range.startAt(), range.endAt()),

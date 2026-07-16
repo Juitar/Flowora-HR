@@ -2,9 +2,8 @@ package com.flowora.hr.modules.process.service.impl;
 
 import com.flowora.hr.common.security.CurrentUser;
 import com.flowora.hr.modules.permission.dto.DataScopeResolveRequest;
-import com.flowora.hr.modules.permission.model.PermissionContext;
+import com.flowora.hr.modules.permission.model.DataScopeContext;
 import com.flowora.hr.modules.permission.service.DataScopeApplicationService;
-import com.flowora.hr.modules.permission.service.PermissionApplicationService;
 import com.flowora.hr.modules.process.entity.ProcessInstance;
 import com.flowora.hr.modules.process.entity.ProcessTask;
 import com.flowora.hr.modules.process.mapper.ProcessInstanceMapper;
@@ -14,7 +13,6 @@ import com.flowora.hr.modules.process.service.ProcessAttachmentAccessService;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
-import java.util.Arrays;
 import java.util.Objects;
 import java.util.Set;
 
@@ -25,16 +23,13 @@ public class ProcessAttachmentAccessServiceImpl implements ProcessAttachmentAcce
 
     private final ProcessInstanceMapper instances;
     private final ProcessTaskMapper tasks;
-    private final PermissionApplicationService permissions;
     private final DataScopeApplicationService dataScopes;
 
     public ProcessAttachmentAccessServiceImpl(ProcessInstanceMapper instances,
                                               ProcessTaskMapper tasks,
-                                              PermissionApplicationService permissions,
                                               DataScopeApplicationService dataScopes) {
         this.instances = instances;
         this.tasks = tasks;
-        this.permissions = permissions;
         this.dataScopes = dataScopes;
     }
 
@@ -61,31 +56,11 @@ public class ProcessAttachmentAccessServiceImpl implements ProcessAttachmentAcce
         }
         if (user.employeeId() == null || instance.getApplicantEmployeeId() == null) return false;
 
-        PermissionContext context = permissions.getPermissionContext(user.userId());
-        if (context == null || !Objects.equals(context.userId(), user.userId())
-                || !Objects.equals(context.employeeId(), user.employeeId())
-                || !roleCanView(context, instance)) {
-            return false;
-        }
-        return dataScopes.resolve(new DataScopeResolveRequest(
+        DataScopeContext scope = dataScopes.resolve(new DataScopeResolveRequest(
                 user.userId(), user.employeeId(), instance.getBusinessModule(),
                 "process:instance:view", null, instance.getApplicantEmployeeId(),
                 LocalDateTime.now(), "process-attachment:" + processInstanceId + ":" + user.userId()
-        )).allowed();
-    }
-
-    private boolean roleCanView(PermissionContext context, ProcessInstance instance) {
-        return context.roleCodes().contains("HR_SPECIALIST")
-                || context.roleCodes().contains("DEPARTMENT_MANAGER")
-                || (context.roleCodes().contains("FINANCE_SPECIALIST")
-                    && "SALARY".equals(instance.getBusinessModule()))
-                || (context.roleCodes().contains("CEO") && hasCeoNode(instance));
-    }
-
-    private boolean hasCeoNode(ProcessInstance instance) {
-        if (instance.getRouteNodeKeys() == null) return false;
-        return Arrays.stream(instance.getRouteNodeKeys().split(","))
-                .map(String::trim)
-                .anyMatch(key -> key.contains("CEO"));
+        ));
+        return scope != null && scope.allowed();
     }
 }

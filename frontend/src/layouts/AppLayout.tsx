@@ -1,4 +1,4 @@
-import { BellOutlined, LogoutOutlined, MenuFoldOutlined, MenuUnfoldOutlined, MoonOutlined, SearchOutlined, SunOutlined } from '@ant-design/icons'
+import { BellOutlined, LogoutOutlined, MenuFoldOutlined, MenuUnfoldOutlined, MoonOutlined, SafetyCertificateOutlined, SearchOutlined, SunOutlined } from '@ant-design/icons'
 import { Avatar, Badge, Button, ConfigProvider, Empty, Input, Layout, Menu, Tooltip, Typography, theme } from 'antd'
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useState, useEffect, useMemo } from 'react'
@@ -182,6 +182,12 @@ export function AppLayout() {
                 />
               </div>
             ))}
+            {!collapsed && location.pathname.startsWith('/organization') && (
+              <div className="organization-sidebar-note">
+                <div><SafetyCertificateOutlined /><strong>管理视图</strong></div>
+                <span>普通员工不可见</span>
+              </div>
+            )}
             {!collapsed && (
               <div className="sidebar-footer-decor">
                 {themeMode === 'light' ? (

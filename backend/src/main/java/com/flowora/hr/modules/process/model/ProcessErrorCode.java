@@ -16,6 +16,7 @@ public final class ProcessErrorCode {
     public static final int OUTBOX_RETRY_CONFLICT = 2_06_051;
     public static final int OUTBOX_FILTER_INVALID = 2_06_052;
     public static final int STATISTICS_RANGE_INVALID = 2_06_060;
+    public static final int QUERY_DATE_RANGE_INVALID = 2_06_061;
 
     private ProcessErrorCode() {
     }

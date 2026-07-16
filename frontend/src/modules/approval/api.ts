@@ -16,6 +16,8 @@ export interface ApprovalFilters {
   processType?: string
   status?: string
   keyword?: string
+  dateFrom?: string
+  dateTo?: string
 }
 
 export interface ProcessOutboxFilters {
