@@ -29,6 +29,7 @@ class TransferScheduledJobsTests {
         new TransferScheduledJobs(redisson, effects, processes).daily();
 
         verify(effects).applyDueResignations();
+        verify(effects).sendRegularizationReminders();
         verify(processes, times(1)).selectList(any());
         verify(lock).unlock();
     }

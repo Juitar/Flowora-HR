@@ -3,6 +3,7 @@ package com.flowora.hr.modules.transfer.service.impl;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.flowora.hr.common.exception.BusinessException;
+import com.flowora.hr.modules.auth.service.UserIdentityQueryService;
 import com.flowora.hr.modules.employee.crypto.EmployeeCryptoService;
 import com.flowora.hr.modules.employee.dto.CreateEmployeeCommand;
 import com.flowora.hr.modules.employee.dto.EmployeeAccountSyncCommand;
@@ -10,6 +11,8 @@ import com.flowora.hr.modules.employee.dto.EmployeeLifecycleChangeCommand;
 import com.flowora.hr.modules.employee.enums.LifecycleChangeType;
 import com.flowora.hr.modules.employee.service.EmployeeApplicationService;
 import com.flowora.hr.modules.employee.service.EmployeeQueryService;
+import com.flowora.hr.modules.organization.service.OrganizationApprovalQueryService;
+import com.flowora.hr.modules.permission.service.PermissionRecipientQueryService;
 import com.flowora.hr.modules.transfer.constant.TransferErrorCode;
 import com.flowora.hr.modules.transfer.entity.*;
 import com.flowora.hr.modules.transfer.enums.*;
@@ -50,6 +53,9 @@ public class TransferEffectServiceImpl implements TransferEffectService {
     private final AccountLifecycleGateway accounts;
     private final AttendanceLifecycleGateway attendance;
     private final TransferNotificationGateway notifications;
+    private final PermissionRecipientQueryService permissionRecipients;
+    private final OrganizationApprovalQueryService organizations;
+    private final UserIdentityQueryService identities;
 
     private final ObjectProvider<TransferApplicationService> transferApplicationService;
     private final ObjectMapper objectMapper;
@@ -86,7 +92,7 @@ public class TransferEffectServiceImpl implements TransferEffectService {
             TransferOnboarding form = onboarding(id);
             var employee = employeeQuery.lifecycleSnapshot(p.getEmployeeId());
             return new OnboardingCoreResult(id, employee.employeeId(), employee.employeeNo(),
-                    p.getOrganizationVersion(), form.getName(), form.getPhone(), form.getEmail(),
+                    p.getOrganizationVersion(), form.getName(), form.getPhone(), form.getEmail(), form.getDepartmentId(),
                     employee.hireDate());
         }
         if (p.getStatus() != TransferStatus.APPROVED.code()) {
@@ -111,7 +117,7 @@ public class TransferEffectServiceImpl implements TransferEffectService {
         complete(p, created.organizationVersion());
         outbox(p, created.organizationVersion(), created.affectedDepartmentIds());
         return new OnboardingCoreResult(id, created.id(), created.employeeNo(), created.organizationVersion(),
-                f.getName(), f.getPhone(), f.getEmail(), actual);
+                f.getName(), f.getPhone(), f.getEmail(), f.getDepartmentId(), actual);
     }
 
     private ConfirmOnboardResult provisionAccount(OnboardingCoreResult core, String request) {
@@ -143,6 +149,14 @@ public class TransferEffectServiceImpl implements TransferEffectService {
             LOG.warn("入职欢迎通知发送失败，employeeId={}, failureType={}",
                     core.employeeId(), exception.getClass().getSimpleName());
         }
+        try {
+            notifications.send("ONBOARD_CONFIRM", onboardingConfirmationRecipients(core.departmentId()),
+                    core.processId(), Map.of("employeeName", core.employeeName(), "employeeNo", core.employeeNo()),
+                    request + "-confirm-notice");
+        } catch (RuntimeException exception) {
+            LOG.warn("入职确认通知发送失败，employeeId={}, failureType={}",
+                    core.employeeId(), exception.getClass().getSimpleName());
+        }
         return new ConfirmOnboardResult(core.employeeId(), core.employeeNo(), account.userId(),
                 account.accountStatus(), true, core.organizationVersion(),
                 "入职生效已完成，工号已生成，账号已创建", false);
@@ -164,12 +178,15 @@ public class TransferEffectServiceImpl implements TransferEffectService {
 
     @Override
     public TransferActionResult applyApproved(Long id, String request) {
+        TransferActionResult result;
         try {
-            return self.getObject().applyApprovedTx(id, request);
+            result = self.getObject().applyApprovedTx(id, request);
         } catch (RuntimeException ex) {
             persistFailureAfterRollback(id, ex);
             throw ex;
         }
+        notifyTransferEffectiveAfterCommit(id, request, result);
+        return result;
     }
 
     @Transactional
@@ -220,6 +237,37 @@ public class TransferEffectServiceImpl implements TransferEffectService {
                 .le(TransferProcess::getEffectiveDate, LocalDate.now())
                 .in(TransferProcess::getEffectStatus, EffectStatus.PENDING.name(), EffectStatus.FAILED.name()));
         rows.forEach(p -> safelyApply(p, "scheduled-resignation-"));
+    }
+
+    @Override
+    public void sendRegularizationReminders() {
+        LocalDate reminderDate = LocalDate.now().plusDays(7);
+        for (TransferProcess onboardingProcess : processMapper.selectList(new LambdaQueryWrapper<TransferProcess>()
+                .eq(TransferProcess::getTransferType, TransferType.ONBOARDING.name())
+                .eq(TransferProcess::getStatus, TransferStatus.EFFECTIVE.code()))) {
+            try {
+                sendRegularizationReminder(onboardingProcess, reminderDate);
+            } catch (RuntimeException exception) {
+                LOG.warn("转正提醒处理失败，processId={}, failureType={}",
+                        onboardingProcess.getId(), exception.getClass().getSimpleName());
+            }
+        }
+    }
+
+    private void sendRegularizationReminder(TransferProcess onboardingProcess, LocalDate reminderDate) {
+        if (onboardingProcess.getEmployeeId() == null || onboardingProcess.getApplicantId() == null) return;
+        var employee = employeeQuery.lifecycleSnapshot(onboardingProcess.getEmployeeId());
+        if (employee.status() != 1 || hasPendingRegularization(onboardingProcess.getEmployeeId())) return;
+        TransferOnboarding form = onboarding(onboardingProcess.getId());
+        LocalDate probationEnd = latestProbationEnd(onboardingProcess.getEmployeeId(),
+                employee.hireDate().plusMonths(form.getProbationMonths()));
+        if (!probationEnd.equals(reminderDate)) return;
+        String employeeName = employeeQuery.batchSummaries(List.of(employee.employeeId()), LocalDateTime.now())
+                .values().stream().findFirst().map(summary -> summary.name()).orElse(employee.employeeNo());
+        notifications.send("REGULARIZATION_REMINDER", List.of(onboardingProcess.getApplicantId()),
+                onboardingProcess.getId(),
+                Map.of("employeeName", employeeName, "probationEndDate", probationEnd),
+                "regularization-reminder-" + onboardingProcess.getId() + "-" + probationEnd);
     }
 
     @Override
@@ -283,6 +331,87 @@ public class TransferEffectServiceImpl implements TransferEffectService {
         p.setOrganizationVersion(changed.organizationVersion());
         recordStep(p.getId(), "TRANSFER", request + "-transfer", changed);
         outbox(p, changed.organizationVersion(), changed.affectedDepartmentIds());
+    }
+
+    private void notifyTransferEffectiveAfterCommit(Long processId, String request, TransferActionResult result) {
+        if (result.status() != TransferStatus.EFFECTIVE.code()) return;
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            safelyNotifyTransferEffective(processId, request);
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                safelyNotifyTransferEffective(processId, request);
+            }
+        });
+    }
+
+    private void safelyNotifyTransferEffective(Long processId, String request) {
+        try {
+            notifyTransferEffective(processId, request);
+        } catch (RuntimeException exception) {
+            LOG.warn("调岗生效通知处理失败，processId={}, failureType={}",
+                    processId, exception.getClass().getSimpleName());
+        }
+    }
+
+    private void notifyTransferEffective(Long processId, String request) {
+        TransferProcess process = processMapper.selectById(processId);
+        if (process == null || !TransferType.TRANSFER.name().equals(process.getTransferType())) return;
+        TransferJobChange form = jobMapper.selectOne(new LambdaQueryWrapper<TransferJobChange>()
+                .eq(TransferJobChange::getProcessId, processId));
+        if (form == null) return;
+        LinkedHashSet<Long> recipients = new LinkedHashSet<>();
+        identities.findActiveByEmployeeId(process.getEmployeeId()).map(UserIdentityQueryService.UserIdentity::userId)
+                .ifPresent(recipients::add);
+        departmentManagerUserId(form.getOldDeptId()).ifPresent(recipients::add);
+        departmentManagerUserId(form.getNewDeptId()).ifPresent(recipients::add);
+        String employeeName = employeeQuery.batchSummaries(List.of(process.getEmployeeId()), LocalDateTime.now())
+                .values().stream().findFirst().map(summary -> summary.name()).orElse(String.valueOf(process.getEmployeeId()));
+        notifications.send("TRANSFER_NOTIFY", recipients, processId,
+                Map.of("employeeName", employeeName, "effectiveDate", process.getEffectiveDate()),
+                request + "-transfer-notify");
+    }
+
+    private List<Long> onboardingConfirmationRecipients(Long departmentId) {
+        LinkedHashSet<Long> recipients = new LinkedHashSet<>();
+        permissionRecipients.findByRoleCode("HR_SPECIALIST").forEach(account -> recipients.add(account.userId()));
+        departmentManagerUserId(departmentId).ifPresent(recipients::add);
+        return List.copyOf(recipients);
+    }
+
+    private Optional<Long> departmentManagerUserId(Long departmentId) {
+        if (departmentId == null) return Optional.empty();
+        OrganizationApprovalQueryService.DepartmentManagerRef manager = organizations.departmentManager(departmentId);
+        if (manager == null) return Optional.empty();
+        Long managerEmployeeId = manager.managerEmployeeId();
+        return identities.findActiveByEmployeeId(managerEmployeeId).map(UserIdentityQueryService.UserIdentity::userId);
+    }
+
+    private boolean hasPendingRegularization(Long employeeId) {
+        for (TransferRegularization form : regularizationMapper.selectList(
+                new LambdaQueryWrapper<TransferRegularization>().eq(TransferRegularization::getEmployeeId, employeeId))) {
+            TransferProcess process = processMapper.selectById(form.getProcessId());
+            if (process != null && (process.getStatus() == TransferStatus.DRAFT.code()
+                    || process.getStatus() == TransferStatus.PENDING_APPROVAL.code()
+                    || process.getStatus() == TransferStatus.APPROVED.code())) return true;
+        }
+        return false;
+    }
+
+    private LocalDate latestProbationEnd(Long employeeId, LocalDate originalEnd) {
+        LocalDate latest = originalEnd;
+        for (TransferRegularization form : regularizationMapper.selectList(
+                new LambdaQueryWrapper<TransferRegularization>().eq(TransferRegularization::getEmployeeId, employeeId)
+                        .eq(TransferRegularization::getResultType, 2))) {
+            TransferProcess process = processMapper.selectById(form.getProcessId());
+            if (process != null && process.getStatus() == TransferStatus.EFFECTIVE.code()
+                    && form.getExtendedProbationEnd() != null && form.getExtendedProbationEnd().isAfter(latest)) {
+                latest = form.getExtendedProbationEnd();
+            }
+        }
+        return latest;
     }
 
     private void leave(TransferProcess p, String request) {
@@ -424,6 +553,6 @@ public class TransferEffectServiceImpl implements TransferEffectService {
 
     public record OnboardingCoreResult(Long processId, Long employeeId, String employeeNo,
                                        String organizationVersion, String employeeName,
-                                       String phone, String email, LocalDate actualHireDate) {
+                                       String phone, String email, Long departmentId, LocalDate actualHireDate) {
     }
 }

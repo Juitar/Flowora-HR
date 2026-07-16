@@ -26,7 +26,7 @@ public class TransferScheduledJobs {
     public void daily(){
         var lock=redisson.getLock("lock:resignation:job");
         if(!lock.tryLock())return;
-        try{effects.applyDueResignations();expireOnboarding();}
+        try{effects.applyDueResignations();effects.sendRegularizationReminders();expireOnboarding();}
         finally{if(lock.isHeldByCurrentThread())lock.unlock();}
     }
 
