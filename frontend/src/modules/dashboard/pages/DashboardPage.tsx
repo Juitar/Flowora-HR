@@ -1,4 +1,4 @@
-import { AppstoreOutlined, ArrowRightOutlined, AuditOutlined, BellOutlined, BulbOutlined, CalendarOutlined, CheckCircleFilled, ClockCircleOutlined, FileTextOutlined, ReloadOutlined, RobotOutlined, TeamOutlined, UserOutlined, WalletOutlined } from '@ant-design/icons'
+import { AppstoreOutlined, ArrowRightOutlined, AuditOutlined, BellOutlined, BulbOutlined, CalendarOutlined, CheckCircleFilled, ClockCircleOutlined, FileTextOutlined, ReloadOutlined, TeamOutlined, UserOutlined, WalletOutlined } from '@ant-design/icons'
 import { Alert, Button, Card, Skeleton, Space, Tag, Typography, message } from 'antd'
 import dayjs from 'dayjs'
 import { useCallback, useEffect, useMemo, useState } from 'react'
@@ -87,7 +87,7 @@ export default function DashboardPage() {
       <NotificationCard notifications={notifications} onOpen={openNotification} />
       <PersonalSnapshot dashboard={dashboard} loading={loading} userName={user?.realName ?? user?.employeeNo ?? '--'} onOpenProfile={() => navigate('/profile')} />
       <QuickAccess entries={quickEntries} onOpen={(path) => navigate(path)} />
-      <Card className="glass-card dashboard-card dashboard-ai-card" bordered={false}><div className="dashboard-card-heading"><span className="dashboard-card-icon ai"><RobotOutlined /></span><div><Typography.Text strong>Flora 今日建议</Typography.Text><Typography.Text type="secondary">基于当前工作台，帮你整理下一步。</Typography.Text></div></div><FloraAgent state="reminder" size={74} className="dashboard-flora-agent" /><Button type="primary" block onClick={() => window.dispatchEvent(new CustomEvent('trigger-flora', { detail: '请根据今日人事工作台帮我安排工作优先级' }))}>与 AI 对话 <ArrowRightOutlined /></Button></Card>
+      <Card className="glass-card dashboard-card dashboard-ai-card" bordered={false}><div className="dashboard-card-heading"><FloraAgent state="reminder" size={40} className="dashboard-flora-icon" /><div><Typography.Text strong>Flora 今日建议</Typography.Text><Typography.Text type="secondary">基于当前工作台，帮你整理下一步。</Typography.Text></div></div><Button type="primary" block onClick={() => window.dispatchEvent(new CustomEvent('trigger-flora', { detail: '请根据今日人事工作台帮我安排工作优先级' }))}>与 AI 对话 <ArrowRightOutlined /></Button></Card>
     </section>
   </main>
 }
