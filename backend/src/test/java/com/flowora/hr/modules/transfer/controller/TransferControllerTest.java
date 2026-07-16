@@ -4,4 +4,5 @@ import com.flowora.hr.common.config.SecurityConfig;import com.flowora.hr.common.
  @Test@WithMockUser(authorities="emp-flow:transfer:view")void returnsStandardPageShape()throws Exception{when(service.page(any())).thenReturn(new PageResult<>(0,1,20,List.of()));mvc.perform(get("/api/v1/transfers")).andExpect(status().isOk()).andExpect(jsonPath("$.data.pageSize").value(20)).andExpect(jsonPath("$.data.records").isArray());}
  @Test@WithMockUser void rejectsMissingAuthority()throws Exception{mvc.perform(get("/api/v1/transfers")).andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value(202001));}
  @Test@WithMockUser(authorities="emp-flow:transfer:view")void validatesPageSize()throws Exception{mvc.perform(get("/api/v1/transfers").param("size","0")).andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value(200400));}
+ @Test@WithMockUser(authorities="emp-flow:onboarding:create")void creatorAuthorityCanLoadOwnTransferDetail()throws Exception{mvc.perform(get("/api/v1/transfers/100")).andExpect(status().isOk());}
 }

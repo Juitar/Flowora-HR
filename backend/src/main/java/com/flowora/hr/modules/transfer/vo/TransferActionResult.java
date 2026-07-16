@@ -1,1 +1,1 @@
-package com.flowora.hr.modules.transfer.vo;public record TransferActionResult(Long processId,Integer status,String statusDesc,String effectStatus,Integer version,boolean replayed){}
+package com.flowora.hr.modules.transfer.vo;import com.fasterxml.jackson.databind.annotation.JsonSerialize;import com.fasterxml.jackson.databind.ser.std.ToStringSerializer;public record TransferActionResult(@JsonSerialize(using=ToStringSerializer.class) Long processId,Integer status,String statusDesc,String effectStatus,Integer version,boolean replayed){}
