@@ -1,5 +1,6 @@
 import { ArrowRightOutlined, BellOutlined, BulbOutlined, ClockCircleOutlined, ReloadOutlined } from '@ant-design/icons'
 import { Alert, Button, Card, Empty, Skeleton, Space, Tag, Typography, message } from 'antd'
+import dayjs from 'dayjs'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import HeroArtwork from '../../../assets/illustrations/heroes/hero_main.svg?react'
@@ -20,10 +21,17 @@ export default function DashboardPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [checkinPending, setCheckinPending] = useState(false)
-  const [checkinResult, setCheckinResult] = useState<CheckinResult | null>(null)
+  const [lastCheckin, setLastCheckin] = useState<{ type: 'ON_DUTY' | 'OFF_DUTY'; result: CheckinResult } | null>(null)
   const notifications = useNotifications(true)
   const canOpenProfile = useMemo(() => flattenPaths(menus).some((path) => path === '/profile' || path.startsWith('/profile/')), [menus])
   const canCheckin = permissions.includes('att:record:checkin')
+  const todayCheckins = useMemo(() => todayCheckinTypes(dashboard), [dashboard])
+  const completedTypes = useMemo(() => new Set([
+    ...todayCheckins,
+    ...(lastCheckin?.result.checkRequired ? [lastCheckin.type] : []),
+  ]), [lastCheckin, todayCheckins])
+  const nextCheckinType = completedTypes.has('OFF_DUTY') ? null : completedTypes.has('ON_DUTY') ? 'OFF_DUTY' : 'ON_DUTY'
+  const checkinComplete = lastCheckin?.result.checkRequired === false
 
   const reload = useCallback(async () => {
     setLoading(true)
@@ -34,20 +42,21 @@ export default function DashboardPage() {
   useEffect(() => { void reload() }, [reload])
 
   const checkin = async () => {
+    if (!nextCheckinType) return
     setCheckinPending(true)
     try {
       const position = await currentPosition()
       const result = await attendanceApi.checkin({
-        checkType: 'ON_DUTY',
+        checkType: nextCheckinType,
         deviceId: browserDeviceId(),
         longitude: position.coords.longitude,
         latitude: position.coords.latitude,
       })
-      setCheckinResult(result)
-      message.success(result.reason || '上班打卡已提交')
+      setLastCheckin({ type: nextCheckinType, result })
+      message.success(result.reason || `${nextCheckinType === 'ON_DUTY' ? '上班' : '下班'}打卡已提交`)
       void reload()
     } catch (error) {
-      const display = error instanceof AttendanceApiError ? error.message : error instanceof Error ? error.message : '上班打卡失败'
+      const display = error instanceof AttendanceApiError ? error.message : error instanceof Error ? error.message : `${nextCheckinType === 'ON_DUTY' ? '上班' : '下班'}打卡失败`
       message.error(display)
     } finally {
       setCheckinPending(false)
@@ -62,10 +71,10 @@ export default function DashboardPage() {
         <Typography.Paragraph>从你的个人摘要、通知和已授权入口开始今天的工作。</Typography.Paragraph>
         <Space wrap>
           <Button type="primary" className="dashboard-hero-action" onClick={() => window.dispatchEvent(new CustomEvent('trigger-flora', { detail: '帮我梳理今天的计划' }))}>与 AI 聊聊今天的计划 <ArrowRightOutlined /></Button>
-          {canCheckin && <Button icon={<ClockCircleOutlined />} loading={checkinPending} disabled={Boolean(checkinResult)} onClick={() => void checkin()}>{checkinResult ? '已完成上班打卡' : '上班打卡'}</Button>}
+          {canCheckin && <Button icon={<ClockCircleOutlined />} loading={checkinPending} disabled={!nextCheckinType || checkinComplete} onClick={() => void checkin()}>{checkinComplete ? '今日无需打卡' : !nextCheckinType ? '今日打卡已完成' : nextCheckinType === 'ON_DUTY' ? '上班打卡' : '下班打卡'}</Button>}
           <Button icon={<BellOutlined />} onClick={() => window.dispatchEvent(new Event('open-notifications'))}>查看通知</Button>
         </Space>
-        {checkinResult && <Typography.Text type="secondary">{checkinResult.checkRequired ? `打卡状态：${checkinResult.status}，时间：${checkinResult.checkTime}` : checkinResult.reason || '当前无需打卡'}</Typography.Text>}
+        {(lastCheckin || todayCheckins.length > 0) && <Typography.Text type="secondary">{lastCheckin ? (lastCheckin.result.checkRequired ? `${lastCheckin.type === 'ON_DUTY' ? '上班' : '下班'}打卡状态：${lastCheckin.result.status}，时间：${lastCheckin.result.checkTime}` : lastCheckin.result.reason || '当前无需打卡') : checkinSummary(todayCheckins)}</Typography.Text>}
       </div>
       <div className="dashboard-hero-art" aria-hidden="true"><HeroArtwork className="hero-artwork" /><LeafBlue className="hero-leaf leaf-blue" /><LeafPurple className="hero-leaf leaf-purple" /></div>
     </section>
@@ -96,6 +105,21 @@ function asRecord(value: unknown): Record<string, unknown> | undefined { return 
 function arrayValue(value: Record<string, unknown>, key: string): unknown[] { return Array.isArray(value[key]) ? value[key] : [] }
 function stringValue(value: Record<string, unknown> | undefined, key: string): string | undefined { const item = value?.[key]; return typeof item === 'string' || typeof item === 'number' ? String(item) : undefined }
 function flattenPaths(menus: ReturnType<typeof useAuthStore.getState>['menus']): string[] { return menus.flatMap((menu) => [...(menu.path ? [menu.path] : []), ...flattenPaths(menu.children)]) }
+
+function todayCheckinTypes(dashboard: Record<string, unknown> | null): Array<'ON_DUTY' | 'OFF_DUTY'> {
+  const attendance = asRecord(dashboard?.attendance)
+  const records = arrayValue(attendance ?? {}, 'records')
+  const today = dayjs().format('YYYY-MM-DD')
+  return records.flatMap((record) => {
+    const value = asRecord(record)
+    const checkType = stringValue(value, 'checkType')
+    return stringValue(value, 'workDate') === today && (checkType === 'ON_DUTY' || checkType === 'OFF_DUTY') ? [checkType] : []
+  })
+}
+
+function checkinSummary(types: Array<'ON_DUTY' | 'OFF_DUTY'>): string {
+  return types.includes('OFF_DUTY') ? '今日上下班打卡已完成' : '已完成上班打卡，可进行下班打卡'
+}
 
 const deviceStorageKey = 'flowora-attendance-device-id'
 
