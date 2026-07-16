@@ -6,12 +6,11 @@ import { useNotifications } from '../hooks/useNotifications'
 
 type NotificationDrawerProps = {
   open: boolean
-  canMarkRead: boolean
   onClose: () => void
   onUnreadCountChange: (count: number) => void
 }
 
-export function NotificationDrawer({ open, canMarkRead, onClose, onUnreadCountChange }: NotificationDrawerProps) {
+export function NotificationDrawer({ open, onClose, onUnreadCountChange }: NotificationDrawerProps) {
   const notifications = useNotifications(true)
   const [selected, setSelected] = useState<NotificationMessage | null>(null)
   const [markingAll, setMarkingAll] = useState(false)
@@ -21,7 +20,7 @@ export function NotificationDrawer({ open, canMarkRead, onClose, onUnreadCountCh
   }, [notifications.unreadCount, onUnreadCountChange])
 
   const openMessage = async (item: NotificationMessage) => {
-    if (canMarkRead && item.readStatus === 'UNREAD') {
+    if (item.readStatus === 'UNREAD') {
       try {
         await notifications.markRead(item)
       } catch {
@@ -50,7 +49,7 @@ export function NotificationDrawer({ open, canMarkRead, onClose, onUnreadCountCh
       onClose={onClose}
       width="min(460px, 100vw)"
       destroyOnHidden
-      extra={<Space><Button type="link" icon={<ReloadOutlined />} onClick={() => void notifications.reload()}>刷新</Button>{canMarkRead && <Button type="link" disabled={!notifications.unreadCount} loading={markingAll} onClick={() => void markAllRead()}>全部已读</Button>}</Space>}
+      extra={<Space><Button type="link" icon={<ReloadOutlined />} onClick={() => void notifications.reload()}>刷新</Button><Button type="link" disabled={!notifications.unreadCount} loading={markingAll} onClick={() => void markAllRead()}>全部已读</Button></Space>}
     >
       {notifications.error && <Alert type="error" showIcon message="通知加载失败" description={notifications.error} action={<Button size="small" onClick={() => void notifications.reload()}>重试</Button>} />}
       {notifications.loading ? <div className="notification-loading"><Spin /></div> : !notifications.error && notifications.messages.length === 0 ? <Empty description="暂无通知" /> : <List

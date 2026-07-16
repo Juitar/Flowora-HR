@@ -97,8 +97,6 @@ export function AppLayout() {
   const [notificationOpen, setNotificationOpen] = useState(false)
   const [unreadCount, setUnreadCount] = useState(0)
   const [floraState, setFloraState] = useState<FloraState>('idle')
-  const canViewNotifications = permissions.includes('notify:message:view')
-  const canMarkNotificationsRead = permissions.includes('notify:message:read')
 
   const navigate = useNavigate()
   const location = useLocation()
@@ -218,11 +216,11 @@ export function AppLayout() {
                   title={themeMode === 'light' ? '切换到深色模式' : '切换到浅色模式'}
                   className="theme-toggle-btn"
                 />
-                {canViewNotifications && <Tooltip title="通知中心">
+                <Tooltip title="通知中心">
                   <Badge count={unreadCount} size="small" overflowCount={99}>
                     <Button type="text" shape="circle" icon={<BellOutlined />} aria-label="打开通知中心" onClick={() => setNotificationOpen(true)} />
                   </Badge>
-                </Tooltip>}
+                </Tooltip>
                 <Avatar className="user-avatar">{user?.realName?.slice(0, 1) ?? '用'}</Avatar>
                 <div className="user-meta"><strong>{user?.realName ?? user?.employeeNo}</strong><span>{roles.join(' / ')}</span></div>
                 <Tooltip title="退出登录">
@@ -245,9 +243,7 @@ export function AppLayout() {
           </Layout>
         </Layout>
 
-        {canViewNotifications && <NotificationDrawer open={notificationOpen}
-          canMarkRead={canMarkNotificationsRead} onClose={() => setNotificationOpen(false)}
-          onUnreadCountChange={setUnreadCount} />}
+        <NotificationDrawer open={notificationOpen} onClose={() => setNotificationOpen(false)} onUnreadCountChange={setUnreadCount} />
 
         {/* 全局固定 AI 助手 (Flora) */}
         {!floraOpen && <div
