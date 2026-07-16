@@ -6,6 +6,7 @@ import com.flowora.hr.modules.ai.service.AiAssistantService;
 import com.flowora.hr.modules.ai.tool.ToolRegistry;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
@@ -75,6 +76,7 @@ public class AiAssistantController {
     }
 
     @PostMapping("/messages/{id}/cancel")
+    @ResponseStatus(HttpStatus.ACCEPTED)
     public Result<Void> cancel(@PathVariable Long id) {
         permissions.require("ai:assistant:use");
         ai.cancel(id);

@@ -44,7 +44,7 @@ public class AiAssistantServiceImpl implements AiAssistantService {
     private final LlmGateway gateway;
     private final AuditService audit;
     private final AiTodoFacade todoFacade;
-    private final Map<Long, Boolean> cancelled = new ConcurrentHashMap<>();
+    private final Map<Long, ActiveStream> activeStreams = new ConcurrentHashMap<>();
 
     private AiSession ownSession(Long id) {
         AiSession session = sessions.selectById(id);
@@ -157,7 +157,18 @@ public class AiAssistantServiceImpl implements AiAssistantService {
         messages.insert(assistant);
 
         SseEmitter emitter = new SseEmitter(30_000L);
-        CompletableFuture.runAsync(() -> runStream(emitter, assistant, question));
+        ActiveStream active = new ActiveStream(emitter, assistant);
+        activeStreams.put(assistant.getId(), active);
+        emitter.onTimeout(() -> finishCancelled(active));
+        emitter.onError(ignored -> finishCancelled(active));
+        try {
+            sendEvent(emitter, "message.start", new AiStreamEvent(
+                    assistant.getId(), user.getId(), sessionId, requestId, 0, "STREAMING", null, null));
+        } catch (Exception exception) {
+            finishWithFailure(active, exception);
+            return emitter;
+        }
+        CompletableFuture.runAsync(() -> runStream(active, question));
         return emitter;
     }
 
@@ -172,65 +183,111 @@ public class AiAssistantServiceImpl implements AiAssistantService {
         return stream(userMessage.getSessionId(), requestId, "replay-" + messageId + "-" + UUID.randomUUID(), userMessage.getContentSummary(), null);
     }
 
-    private void runStream(SseEmitter emitter, AiMessage message, String question) {
-        StringBuilder content = new StringBuilder();
-        AtomicBoolean finalized = new AtomicBoolean(false);
+    private void runStream(ActiveStream active, String question) {
         try {
-            gateway.stream(message.getRequestId(), question,
-                    delta -> emitDelta(emitter, message, content, delta),
-                    error -> finishWithFailure(emitter, message, finalized, error),
-                    () -> finishSuccessfully(emitter, message, content, finalized));
+            gateway.stream(active.message.getRequestId(), question,
+                    delta -> emitDelta(active, delta),
+                    error -> finishWithFailure(active, error),
+                    () -> finishSuccessfully(active));
         } catch (Exception exception) {
-            finishWithFailure(emitter, message, finalized, exception);
+            finishWithFailure(active, exception);
         }
     }
 
-    private void emitDelta(SseEmitter emitter, AiMessage message, StringBuilder content, String delta) {
-        if (Boolean.TRUE.equals(cancelled.get(message.getId()))) return;
-        synchronized (content) {
-            content.append(delta);
+    private void emitDelta(ActiveStream active, String delta) {
+        if (active.finalized.get()) return;
+        synchronized (active.content) {
+            active.content.append(delta);
         }
-        message.setLastSequence(message.getLastSequence() + 1);
+        active.message.setLastSequence(active.message.getLastSequence() + 1);
         try {
-            emitter.send(SseEmitter.event().name("message.delta").id(String.valueOf(message.getLastSequence())).data(delta));
+            sendEvent(active.emitter, "content.delta", new AiStreamEvent(active.message.getId(),
+                    active.message.getParentMessageId(), active.message.getSessionId(), active.message.getRequestId(),
+                    active.message.getLastSequence(), "STREAMING", delta, null));
         } catch (Exception exception) {
-            cancelled.put(message.getId(), true);
+            finishCancelled(active);
         }
     }
 
-    private void finishSuccessfully(SseEmitter emitter, AiMessage message, StringBuilder content, AtomicBoolean finalized) {
-        if (!finalized.compareAndSet(false, true)) return;
+    private void finishSuccessfully(ActiveStream active) {
+        if (!active.finalized.compareAndSet(false, true)) return;
         try {
-            synchronized (content) {
-                message.setContentSummary(content.toString());
+            synchronized (active.content) {
+                active.message.setContentSummary(active.content.toString());
             }
-            message.setStatus(Boolean.TRUE.equals(cancelled.get(message.getId())) ? "CANCELLED" : "SUCCESS");
-            messages.updateById(message);
-            emitter.send(SseEmitter.event().name("message.end").data(Map.of("messageId", message.getId(), "status", message.getStatus())));
-            emitter.complete();
+            active.message.setStatus("SUCCESS");
+            sendTerminalEvent(active, "message.end", null);
         } catch (Exception exception) {
-            emitter.completeWithError(exception);
+            active.emitter.completeWithError(exception);
         } finally {
-            cancelled.remove(message.getId());
+            activeStreams.remove(active.message.getId(), active);
         }
     }
 
-    private void finishWithFailure(SseEmitter emitter, AiMessage message, AtomicBoolean finalized, Throwable error) {
-        if (!finalized.compareAndSet(false, true)) return;
+    private void finishWithFailure(ActiveStream active, Throwable error) {
+        if (!active.finalized.compareAndSet(false, true)) return;
         try {
-            message.setStatus("FAILED");
-            message.setErrorCode("AI_GATEWAY_ERROR");
-            messages.updateById(message);
-            emitter.completeWithError(error == null ? new IllegalStateException("AI 网关调用失败") : error);
+            active.message.setStatus("FAILED");
+            active.message.setErrorCode("AI_GATEWAY_ERROR");
+            sendTerminalEvent(active, "error", "AI_GATEWAY_ERROR");
+        } catch (Exception exception) {
+            active.emitter.completeWithError(error == null ? exception : error);
         } finally {
-            cancelled.remove(message.getId());
+            activeStreams.remove(active.message.getId(), active);
         }
     }
 
     @Override
     public void cancel(Long messageId) {
         AiMessage message = message(messageId);
-        if ("STREAMING".equals(message.getStatus())) cancelled.put(messageId, true);
+        if (!"STREAMING".equals(message.getStatus())) return;
+        ActiveStream active = activeStreams.get(messageId);
+        if (active != null) {
+            finishCancelled(active);
+            return;
+        }
+        message.setStatus("CANCELLED");
+        messages.updateById(message);
+    }
+
+    private void finishCancelled(ActiveStream active) {
+        if (!active.finalized.compareAndSet(false, true)) return;
+        try {
+            active.message.setStatus("CANCELLED");
+            sendTerminalEvent(active, "message.end", null);
+        } catch (Exception exception) {
+            active.emitter.completeWithError(exception);
+        } finally {
+            activeStreams.remove(active.message.getId(), active);
+        }
+    }
+
+    private void sendTerminalEvent(ActiveStream active, String eventName, String errorCode) throws Exception {
+        active.message.setLastSequence(active.message.getLastSequence() + 1);
+        messages.updateById(active.message);
+        sendEvent(active.emitter, eventName, new AiStreamEvent(active.message.getId(),
+                active.message.getParentMessageId(), active.message.getSessionId(), active.message.getRequestId(),
+                active.message.getLastSequence(), active.message.getStatus(), null, errorCode));
+        active.emitter.complete();
+    }
+
+    private void sendEvent(SseEmitter emitter, String name, AiStreamEvent event) throws Exception {
+        emitter.send(SseEmitter.event().name(name).id(event.requestId() + ":" + event.sequence()).data(event));
+    }
+
+    private record AiStreamEvent(Long messageId, Long userMessageId, Long sessionId, String requestId,
+                                 Integer sequence, String status, String delta, String errorCode) { }
+
+    private static final class ActiveStream {
+        private final SseEmitter emitter;
+        private final AiMessage message;
+        private final StringBuilder content = new StringBuilder();
+        private final AtomicBoolean finalized = new AtomicBoolean(false);
+
+        private ActiveStream(SseEmitter emitter, AiMessage message) {
+            this.emitter = emitter;
+            this.message = message;
+        }
     }
 
     @Override

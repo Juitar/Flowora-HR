@@ -92,6 +92,31 @@ class AiAssistantServiceImplTests {
     }
 
     @Test
+    void cancellationFinalizesAnActiveStreamExactlyOnce() {
+        AiSession active = session(1L, 10L);
+        AtomicReference<AiMessage> assistant = new AtomicReference<>();
+        when(sessions.selectById(1L)).thenReturn(active);
+        when(messages.selectOne(any())).thenReturn(null);
+        doAnswer(invocation -> {
+            AiMessage value = invocation.getArgument(0);
+            value.setId("USER".equals(value.getRole()) ? 11L : 12L);
+            if ("ASSISTANT".equals(value.getRole())) assistant.set(value);
+            return 1;
+        }).when(messages).insert(any(AiMessage.class));
+        when(messages.selectById(12L)).thenAnswer(invocation -> assistant.get());
+        doAnswer(invocation -> null).when(gateway).stream(any(), any(), any(), any(), any());
+
+        service.stream(1L, "request-cancel", "client-cancel", "请总结待办", "/dashboard");
+        verify(gateway, timeout(TimeUnit.SECONDS.toMillis(1))).stream(any(), any(), any(), any(), any());
+
+        service.cancel(12L);
+        service.cancel(12L);
+
+        verify(messages, times(1)).updateById((AiMessage) argThat((AiMessage message) ->
+                "CANCELLED".equals(message.getStatus()) && Integer.valueOf(1).equals(message.getLastSequence())));
+    }
+
+    @Test
     void permitsOnlyLowAndMediumRiskDrafts() {
         when(sessions.selectById(1L)).thenReturn(session(1L, 10L));
         when(messages.selectById(2L)).thenReturn(message(2L, 1L, 10L));
