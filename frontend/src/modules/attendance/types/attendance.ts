@@ -96,6 +96,21 @@ export interface AttendanceRecord {
   abnormalReason?: string | null
 }
 
+export interface CheckinPayload {
+  checkType: 'ON_DUTY' | 'OFF_DUTY'
+  deviceId: string
+  longitude: number
+  latitude: number
+}
+
+export interface CheckinResult {
+  checkRequired: boolean
+  recordId?: Identifier | null
+  status: string
+  reason?: string | null
+  checkTime: string
+}
+
 export interface MonthlySummary {
   id: Identifier
   employeeId: Identifier
