@@ -91,7 +91,7 @@ public class SalaryQueryServiceImpl implements SalaryQueryService {
         Page<SalaryAccount> result = accountMapper.selectPage(Page.of(page, size), query);
         return new PageResult<>(result.getTotal(), page, size, result.getRecords().stream().map(item ->
                 new SalaryAccountView(item.getId(), item.getAccountName(), item.getDescription(), item.getScopeType(),
-                        decode(item.getScopeValues()), item.getEffectiveDate(), item.getStatus(), item.getCreateTime(),
+                        com.flowora.hr.modules.salary.support.SalaryAccountScopeCodec.decodeOrEmpty(item.getScopeValues()), item.getEffectiveDate(), item.getStatus(), item.getCreateTime(),
                         item.getUpdateTime())).toList());
     }
 
