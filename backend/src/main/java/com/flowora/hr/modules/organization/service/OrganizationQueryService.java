@@ -13,6 +13,7 @@ import com.flowora.hr.common.result.PageResult;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 public interface OrganizationQueryService {
@@ -25,6 +26,13 @@ public interface OrganizationQueryService {
     List<OrganizationSearchResultVO> search(String keyword, int size);
 
     List<DepartmentVO> departmentTree(LocalDateTime effectiveTime);
+
+    /**
+     * Provides department labels to internal, already-authorized business projections.
+     * This does not resolve the caller's data scope; callers must pass only a frozen,
+     * revalidated department set.
+     */
+    Map<Long, String> departmentNameProjection(Set<Long> departmentIds);
 
     PageResult<AttendanceDepartmentCandidateVO> attendanceDepartmentCandidates(
             String keyword, List<Long> departmentIds, long page, long pageSize);
