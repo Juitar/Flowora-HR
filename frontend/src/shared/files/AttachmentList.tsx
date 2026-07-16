@@ -7,10 +7,12 @@ import type { AttachmentMeta, FileScope } from './types'
 
 type AttachmentListProps = {
   scope: Required<Pick<FileScope, 'businessType' | 'businessId'>>
+  allowPreview?: boolean
+  allowDownload?: boolean
   allowDelete?: boolean
 }
 
-export function AttachmentList({ scope, allowDelete = false }: AttachmentListProps) {
+export function AttachmentList({ scope, allowPreview = true, allowDownload = true, allowDelete = false }: AttachmentListProps) {
   const [attachments, setAttachments] = useState<AttachmentMeta[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -63,9 +65,9 @@ export function AttachmentList({ scope, allowDelete = false }: AttachmentListPro
     size="small"
     dataSource={attachments}
     renderItem={(attachment) => <List.Item actions={[
-      <Button key="preview" type="text" icon={<EyeOutlined />} aria-label={`预览 ${attachment.originalName}`} loading={pendingId === attachment.id} onClick={() => void openAuthorizedUrl(attachment.id, 'preview')} />,
-      <Button key="download" type="text" icon={<DownloadOutlined />} aria-label={`下载 ${attachment.originalName}`} loading={pendingId === attachment.id} onClick={() => void openAuthorizedUrl(attachment.id, 'download')} />,
-      allowDelete ? <Popconfirm key="delete" title="删除附件" description="删除后无法继续从当前业务记录访问此附件。" onConfirm={() => remove(attachment.id)}><Button danger type="text" icon={<DeleteOutlined />} aria-label={`删除 ${attachment.originalName}`} loading={pendingId === attachment.id} /></Popconfirm> : null,
+      ...(allowPreview ? [<Button key="preview" type="text" icon={<EyeOutlined />} aria-label={`预览 ${attachment.originalName}`} loading={pendingId === attachment.id} onClick={() => void openAuthorizedUrl(attachment.id, 'preview')} />] : []),
+      ...(allowDownload ? [<Button key="download" type="text" icon={<DownloadOutlined />} aria-label={`下载 ${attachment.originalName}`} loading={pendingId === attachment.id} onClick={() => void openAuthorizedUrl(attachment.id, 'download')} />] : []),
+      ...(allowDelete ? [<Popconfirm key="delete" title="删除附件" description="删除后无法继续从当前业务记录访问此附件。" onConfirm={() => remove(attachment.id)}><Button danger type="text" icon={<DeleteOutlined />} aria-label={`删除 ${attachment.originalName}`} loading={pendingId === attachment.id} /></Popconfirm>] : []),
     ]}>
       <List.Item.Meta
         title={<Space><Typography.Text ellipsis>{attachment.originalName}</Typography.Text><Tag>{attachment.fileStatus}</Tag></Space>}
