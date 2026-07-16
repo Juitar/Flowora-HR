@@ -163,7 +163,7 @@ public class AiAssistantServiceImpl implements AiAssistantService {
         emitter.onError(ignored -> finishCancelled(active));
         try {
             sendEvent(emitter, "message.start", new AiStreamEvent(
-                    assistant.getId(), user.getId(), sessionId, requestId, 0, "STREAMING", null, null));
+                    assistant.getId(), user.getId(), sessionId, requestId, 0, "STREAMING", null, null, null));
         } catch (Exception exception) {
             finishWithFailure(active, exception);
             return emitter;
@@ -185,7 +185,7 @@ public class AiAssistantServiceImpl implements AiAssistantService {
 
     private void runStream(ActiveStream active, String question) {
         try {
-            gateway.stream(active.message.getRequestId(), question,
+            gateway.streamWithEvents(active.message.getRequestId(), question,
                     delta -> emitDelta(active, delta),
                     error -> finishWithFailure(active, error),
                     () -> finishSuccessfully(active));
@@ -194,16 +194,18 @@ public class AiAssistantServiceImpl implements AiAssistantService {
         }
     }
 
-    private void emitDelta(ActiveStream active, String delta) {
+    private void emitDelta(ActiveStream active, LlmGateway.Delta delta) {
         if (active.finalized.get()) return;
-        synchronized (active.content) {
-            active.content.append(delta);
+        if (delta.type() == LlmGateway.Delta.Type.ANSWER) {
+            synchronized (active.content) {
+                active.content.append(delta.content());
+            }
         }
         active.message.setLastSequence(active.message.getLastSequence() + 1);
         try {
             sendEvent(active.emitter, "content.delta", new AiStreamEvent(active.message.getId(),
                     active.message.getParentMessageId(), active.message.getSessionId(), active.message.getRequestId(),
-                    active.message.getLastSequence(), "STREAMING", delta, null));
+                    active.message.getLastSequence(), "STREAMING", delta.content(), delta.type().name(), null));
         } catch (Exception exception) {
             finishCancelled(active);
         }
@@ -267,7 +269,7 @@ public class AiAssistantServiceImpl implements AiAssistantService {
         messages.updateById(active.message);
         sendEvent(active.emitter, eventName, new AiStreamEvent(active.message.getId(),
                 active.message.getParentMessageId(), active.message.getSessionId(), active.message.getRequestId(),
-                active.message.getLastSequence(), active.message.getStatus(), null, errorCode));
+                active.message.getLastSequence(), active.message.getStatus(), null, null, errorCode));
         active.emitter.complete();
     }
 
@@ -276,7 +278,7 @@ public class AiAssistantServiceImpl implements AiAssistantService {
     }
 
     private record AiStreamEvent(Long messageId, Long userMessageId, Long sessionId, String requestId,
-                                 Integer sequence, String status, String delta, String errorCode) { }
+                                  Integer sequence, String status, String delta, String deltaType, String errorCode) { }
 
     private static final class ActiveStream {
         private final SseEmitter emitter;

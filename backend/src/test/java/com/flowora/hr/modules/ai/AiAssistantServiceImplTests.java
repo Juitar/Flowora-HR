@@ -104,10 +104,10 @@ class AiAssistantServiceImplTests {
             return 1;
         }).when(messages).insert(any(AiMessage.class));
         when(messages.selectById(12L)).thenAnswer(invocation -> assistant.get());
-        doAnswer(invocation -> null).when(gateway).stream(any(), any(), any(), any(), any());
+        doAnswer(invocation -> null).when(gateway).streamWithEvents(any(), any(), any(), any(), any());
 
         service.stream(1L, "request-cancel", "client-cancel", "请总结待办", "/dashboard");
-        verify(gateway, timeout(TimeUnit.SECONDS.toMillis(1))).stream(any(), any(), any(), any(), any());
+        verify(gateway, timeout(TimeUnit.SECONDS.toMillis(1))).streamWithEvents(any(), any(), any(), any(), any());
 
         service.cancel(12L);
         service.cancel(12L);
@@ -173,11 +173,11 @@ class AiAssistantServiceImplTests {
             return 1;
         }).when(messages).insert(any(AiMessage.class));
         doAnswer(invocation -> {
-            @SuppressWarnings("unchecked") java.util.function.Consumer<String> onDelta = invocation.getArgument(2);
+            @SuppressWarnings("unchecked") java.util.function.Consumer<LlmGateway.Delta> onDelta = invocation.getArgument(2);
             Runnable onComplete = invocation.getArgument(4);
-            onDelta.accept("已处理"); onComplete.run();
+            onDelta.accept(new LlmGateway.Delta("已处理", LlmGateway.Delta.Type.ANSWER)); onComplete.run();
             return null;
-        }).when(gateway).stream(any(), any(), any(), any(), any());
+        }).when(gateway).streamWithEvents(any(), any(), any(), any(), any());
 
         service.stream(1L, "request-1", "client-1", "请总结待办", "/dashboard");
 
@@ -195,19 +195,19 @@ class AiAssistantServiceImplTests {
             value.setId("USER".equals(value.getRole()) ? 11L : 12L);
             return 1;
         }).when(messages).insert(any(AiMessage.class));
-        AtomicReference<Consumer<String>> onDelta = new AtomicReference<>();
+        AtomicReference<Consumer<LlmGateway.Delta>> onDelta = new AtomicReference<>();
         AtomicReference<Runnable> onComplete = new AtomicReference<>();
         doAnswer(invocation -> {
             onDelta.set(invocation.getArgument(2));
             onComplete.set(invocation.getArgument(4));
             return null;
-        }).when(gateway).stream(any(), any(), any(), any(), any());
+        }).when(gateway).streamWithEvents(any(), any(), any(), any(), any());
 
         service.stream(1L, "request-1", "client-async", "请总结待办", "/dashboard");
 
-        verify(gateway, timeout(TimeUnit.SECONDS.toMillis(1))).stream(any(), any(), any(), any(), any());
+        verify(gateway, timeout(TimeUnit.SECONDS.toMillis(1))).streamWithEvents(any(), any(), any(), any(), any());
         verify(messages, never()).updateById(any(AiMessage.class));
-        onDelta.get().accept("异步内容");
+        onDelta.get().accept(new LlmGateway.Delta("异步内容", LlmGateway.Delta.Type.ANSWER));
         verify(messages, never()).updateById(any(AiMessage.class));
         onComplete.get().run();
         verify(messages).updateById((AiMessage) argThat((AiMessage message) ->
@@ -228,11 +228,11 @@ class AiAssistantServiceImplTests {
         doAnswer(invocation -> {
             onError.set(invocation.getArgument(3));
             return null;
-        }).when(gateway).stream(any(), any(), any(), any(), any());
+        }).when(gateway).streamWithEvents(any(), any(), any(), any(), any());
 
         service.stream(1L, "request-1", "client-error", "请总结待办", "/dashboard");
 
-        verify(gateway, timeout(TimeUnit.SECONDS.toMillis(1))).stream(any(), any(), any(), any(), any());
+        verify(gateway, timeout(TimeUnit.SECONDS.toMillis(1))).streamWithEvents(any(), any(), any(), any(), any());
         onError.get().accept(new IllegalStateException("模型超时"));
         verify(messages).updateById((AiMessage) argThat((AiMessage message) ->
                 "FAILED".equals(message.getStatus()) && "AI_GATEWAY_ERROR".equals(message.getErrorCode())));

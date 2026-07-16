@@ -1,11 +1,11 @@
 import { CloseOutlined, FileTextOutlined, PlusOutlined, StopOutlined } from '@ant-design/icons'
-import { Alert, Button, Empty, Input, List, Skeleton, Space } from 'antd'
+import { Alert, Button, Collapse, Empty, Input, List, Skeleton, Space } from 'antd'
 import { useCallback, useEffect, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { FloraAgent, type FloraState } from '../../../shared/components/FloraAgent'
 import { aiApi, streamAiMessage, type AiMessage, type AiSession } from '../api'
 
-type RenderMessage = { id: string; role: 'USER' | 'ASSISTANT'; content: string; status: string }
+type RenderMessage = { id: string; role: 'USER' | 'ASSISTANT'; content: string; thinking?: string; status: string }
 
 export function AssistantPanel({ open, onClose, onStateChange }: { open: boolean; onClose: () => void; onStateChange: (state: FloraState) => void }) {
   const location = useLocation()
@@ -39,7 +39,7 @@ export function AssistantPanel({ open, onClose, onStateChange }: { open: boolean
     try {
       await streamAiMessage({ sessionId: session.id, question, route: location.pathname, onEvent: (name, event) => {
         if (name === 'message.start') { setAssistantId(event.messageId); setMessages((current) => [...current, { id: event.messageId, role: 'ASSISTANT', content: '', status: 'STREAMING' }]); return }
-        if (name === 'content.delta') setMessages((current) => current.map((item) => item.id === event.messageId ? { ...item, content: item.content + (event.delta ?? '') } : item))
+        if (name === 'content.delta') setMessages((current) => current.map((item) => item.id === event.messageId ? event.deltaType === 'THINKING' ? { ...item, thinking: (item.thinking ?? '') + (event.delta ?? '') } : { ...item, content: item.content + (event.delta ?? '') } : item))
         if (name === 'message.end') { setMessages((current) => current.map((item) => item.id === event.messageId ? { ...item, status: event.status } : item)); setAssistantId(null); onStateChange(event.status === 'SUCCESS' ? 'happy' : 'concerned') }
         if (name === 'error') { setMessages((current) => current.map((item) => item.id === event.messageId ? { ...item, status: 'FAILED' } : item)); setAssistantId(null); setError(event.errorCode || 'AI 回复失败'); onStateChange('concerned') }
       } })
@@ -51,7 +51,7 @@ export function AssistantPanel({ open, onClose, onStateChange }: { open: boolean
     <div className="flora-panel-header"><div className="flora-panel-title"><FloraAgent state={assistantId ? 'thinking' : 'listening'} size={28} /><h3>Flora 智能助手</h3></div><Button type="text" icon={<CloseOutlined />} aria-label="关闭智能助手" onClick={onClose} /></div>
     <div className="flora-session-bar"><Button icon={<PlusOutlined />} onClick={() => void createSession()}>新会话</Button><Button type="text" icon={<FileTextOutlined />} aria-label="草稿入口" disabled>草稿</Button></div>
     <div className="flora-session-list">{loading ? <Skeleton active paragraph={{ rows: 2 }} /> : sessions.length ? <List size="small" dataSource={sessions} renderItem={(item) => <List.Item className={item.id === activeSession?.id ? 'flora-session-active' : undefined} onClick={() => setActiveSession(item)}>{item.title || '未命名会话'}</List.Item>} /> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无会话" />}</div>
-    <div className="flora-panel-body">{error && <Alert type="error" showIcon message={error} action={lastQuestion ? <Button size="small" onClick={() => void send(lastQuestion)}>重新生成</Button> : undefined} />}{messages.map((item) => <div key={item.id} className={`flora-msg-bubble ${item.role === 'USER' ? 'user' : 'bot'}`}>{item.content || (item.status === 'STREAMING' ? '正在生成...' : '未返回内容')}</div>)}</div>
+    <div className="flora-panel-body">{error && <Alert type="error" showIcon message={error} action={lastQuestion ? <Button size="small" onClick={() => void send(lastQuestion)}>重新生成</Button> : undefined} />}{messages.map((item) => <div key={item.id} className={`flora-msg-bubble ${item.role === 'USER' ? 'user' : 'bot'}`}>{item.role === 'ASSISTANT' && item.thinking && <Collapse ghost size="small" items={[{ key: 'thinking', label: item.content ? '思考过程' : '正在思考', children: <div>{item.thinking}</div> }]} />}{item.content || (item.status === 'STREAMING' ? item.thinking ? '' : '正在生成...' : '未返回内容')}</div>)}</div>
     <div className="flora-panel-footer"><Space.Compact block><Input value={input} onChange={(event) => setInput(event.target.value)} onPressEnter={() => void send()} disabled={Boolean(assistantId)} placeholder="输入你的问题" /><Button type="primary" disabled={!input.trim() || Boolean(assistantId)} onClick={() => void send()}>发送</Button>{assistantId && <Button danger icon={<StopOutlined />} aria-label="停止生成" onClick={() => void cancel()} />}</Space.Compact></div>
   </aside>
 }

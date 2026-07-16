@@ -4,7 +4,7 @@ import type { Result } from '../../shared/types/api'
 
 export type AiSession = { id: string; title: string; status: string; version: number; lastMessageTime?: string }
 export type AiMessage = { id: string; role: 'USER' | 'ASSISTANT' | string; contentSummary: string; status: string; errorCode?: string }
-export type AiStreamEvent = { messageId: string; userMessageId?: string; sessionId?: string; sequence: number; status: string; delta?: string; errorCode?: string }
+export type AiStreamEvent = { messageId: string; userMessageId?: string; sessionId?: string; sequence: number; status: string; delta?: string; deltaType?: 'THINKING' | 'ANSWER'; errorCode?: string }
 
 const aiIdFields = '(?:id|sessionId|messageId|userMessageId|parentMessageId)'
 
