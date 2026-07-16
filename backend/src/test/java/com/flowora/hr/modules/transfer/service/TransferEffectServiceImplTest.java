@@ -134,7 +134,7 @@ class TransferEffectServiceImplTest {
                 "Shanghai", 1, 1, LocalDate.now().plusDays(7).minusMonths(3), BigDecimal.TEN,
                 "13800000000", "employee@example.com"));
         when(fixture.employeeQuery.batchSummaries(eq(List.of(100L)), any())).thenReturn(Map.of(100L,
-                new EmployeeSummary(100L, "E100", "Employee", 10L, 20L, "Engineer", "P1", "PROBATION")));
+                new EmployeeSummary(100L, "E100", "Employee", 10L, 20L, "Engineer", "P1", "PROBATION", LocalDate.now(), 1L)));
         when(fixture.regularizations.selectList(any())).thenReturn(List.of());
 
         fixture.service.sendRegularizationReminders();
@@ -174,7 +174,7 @@ class TransferEffectServiceImplTest {
         when(fixture.identities.findActiveByEmployeeId(2000L)).thenReturn(Optional.of(
                 new UserIdentityQueryService.UserIdentity(400L, 2000L, "New manager")));
         when(fixture.employeeQuery.batchSummaries(eq(List.of(100L)), any())).thenReturn(Map.of(100L,
-                new EmployeeSummary(100L, "E100", "Employee", 20L, 21L, "Engineer", "P2", "REGULAR")));
+                new EmployeeSummary(100L, "E100", "Employee", 20L, 21L, "Engineer", "P2", "REGULAR", LocalDate.now(), 1L)));
 
         fixture.service.applyApproved(1L, "transfer-1");
 
