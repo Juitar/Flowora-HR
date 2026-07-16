@@ -10,6 +10,7 @@ import { FloraAgent } from '../../../shared/components/FloraAgent'
 import { useThemeStore } from '../../../shared/utils/themeStore'
 import { useAuthStore } from '../store'
 import { useCaptcha } from '../hooks/useCaptcha'
+import { safeRedirect } from '../safeRedirect'
 
 const lightTheme = {
   algorithm: theme.defaultAlgorithm,
@@ -140,15 +141,4 @@ export default function LoginPage() {
       </div>
     </ConfigProvider>
   )
-}
-
-function safeRedirect(requested: string | null, menus: ReturnType<typeof useAuthStore.getState>['menus']): string {
-  if (!requested || !requested.startsWith('/') || requested.startsWith('//')) return '/dashboard'
-  const pathname = requested.split(/[?#]/, 1)[0]
-  const allowedPaths = menus.flatMap(function flatten(menu): string[] {
-    return [...(menu.path ? [menu.path] : []), ...menu.children.flatMap(flatten)]
-  })
-  return allowedPaths.some((allowed) => pathname === allowed || pathname.startsWith(`${allowed}/`))
-    ? requested
-    : '/dashboard'
 }
