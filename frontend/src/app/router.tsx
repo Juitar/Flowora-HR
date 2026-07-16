@@ -15,6 +15,7 @@ const AttendancePage = lazy(() => import('../modules/attendance/pages/Attendance
 const SalaryPage = lazy(() => import('../modules/salary/pages/SalaryPage'))
 const ReportPage = lazy(() => import('../modules/report/pages/ReportPage'))
 const ProfilePage = lazy(() => import('../modules/profile/pages/ProfilePage'))
+const SystemManagementPage = lazy(() => import('../modules/system/pages/SystemManagementPage'))
 
 function PageRoute({ path }: { path: string }) {
   const menus = useAuthStore((state) => state.menus)
@@ -70,6 +71,7 @@ export function AppRouter() {
             <Route path="/salary/*" element={<MenuProtectedPage path="/salary"><SalaryPage /></MenuProtectedPage>} />
             <Route path="/reports" element={<MenuProtectedPage path="/reports"><ReportPage /></MenuProtectedPage>} />
             <Route path="/profile" element={<MenuProtectedPage path="/profile"><ProfilePage /></MenuProtectedPage>} />
+            <Route path="/system" element={<MenuProtectedPage path="/system"><SystemManagementPage /></MenuProtectedPage>} />
             {Object.keys(pages).filter((path) => path !== '/dashboard' && !path.startsWith('/attendance') && !path.startsWith('/salary') && path !== '/reports').map((path) => <Route key={path} path={path} element={<PageRoute path={path} />} />)}
             <Route path="/hr/flows/:processId" element={<DynamicPageRoute type="flowDetail" />} />
             <Route path="/system/roles/:roleId" element={<DynamicPageRoute type="roleDetail" />} />

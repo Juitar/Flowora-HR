@@ -6259,6 +6259,10 @@ body {
   gap: 10px;
 }
 
+.system-page { display: grid; gap: 18px; }
+.system-hero { min-height: 160px; padding: 30px; }
+.system-hero h1.ant-typography { margin: 6px 0; }
+
 @media (max-width: 760px) {
   .profile-hero {
     min-height: 0;
