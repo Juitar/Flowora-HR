@@ -6156,3 +6156,42 @@ body {
   border-radius: 20px;
   box-shadow: 0 18px 50px rgb(40 58 110 / 12%);
 }
+
+.notification-loading {
+  min-height: 220px;
+  display: grid;
+  place-items: center;
+}
+
+.notification-list .ant-list-item {
+  cursor: pointer;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 16px 10px;
+  border-radius: 12px;
+}
+
+.notification-list .ant-list-item:hover {
+  background: color-mix(in srgb, var(--accent-blue, #687bff) 8%, transparent);
+}
+
+.notification-unread {
+  background: color-mix(in srgb, var(--accent-mint, #65d6be) 8%, transparent);
+}
+
+.notification-summary {
+  margin: 6px 0 0 !important;
+}
+
+.notification-unread-dot {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  margin-top: 8px;
+  background: var(--accent-blue, #687bff);
+}
+
+.notification-detail {
+  width: 100%;
+}

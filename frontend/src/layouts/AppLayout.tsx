@@ -13,6 +13,7 @@ import sidebarDecor1Light from '../assets/illustrations/sidebars/sidebar-bottom-
 import sidebarDecor2Light from '../assets/illustrations/sidebars/sidebar-bottom-r1-c2.svg?url'
 import sidebarDecor3Light from '../assets/illustrations/sidebars/sidebar-bottom-r1-c3.svg?url'
 import { useAuthStore } from '../modules/auth/store'
+import { NotificationDrawer } from '../modules/notification/components/NotificationDrawer'
 
 
 const { Header, Sider, Content } = Layout
@@ -92,6 +93,8 @@ export function AppLayout() {
   const { themeMode, toggleTheme } = useThemeStore()
   const { menus, user, roles, logout } = useAuthStore()
   const [floraOpen, setFloraOpen] = useState(false)
+  const [notificationOpen, setNotificationOpen] = useState(false)
+  const [unreadCount, setUnreadCount] = useState(0)
   const [floraState, setFloraState] = useState<FloraState>('idle')
   const [messages, setMessages] = useState<{ sender: 'bot' | 'user'; text: string }[]>([
     { sender: 'bot', text: '你好，我是 Flora。检测到当前页面是系统配置中心。需要我帮你快捷更改角色权限、备份数据或优化通知模板吗？' }
@@ -226,9 +229,9 @@ export function AppLayout() {
                   title={themeMode === 'light' ? '切换到深色模式' : '切换到浅色模式'}
                   className="theme-toggle-btn"
                 />
-                <Tooltip title="通知中心将在认证后启用">
-                  <Badge dot>
-                    <Button type="text" shape="circle" icon={<BellOutlined />} />
+                <Tooltip title="通知中心">
+                  <Badge count={unreadCount} size="small" overflowCount={99}>
+                    <Button type="text" shape="circle" icon={<BellOutlined />} aria-label="打开通知中心" onClick={() => setNotificationOpen(true)} />
                   </Badge>
                 </Tooltip>
                 <Avatar className="user-avatar">{user?.realName?.slice(0, 1) ?? '用'}</Avatar>
@@ -252,6 +255,8 @@ export function AppLayout() {
             </Content>
           </Layout>
         </Layout>
+
+        <NotificationDrawer open={notificationOpen} onClose={() => setNotificationOpen(false)} onUnreadCountChange={setUnreadCount} />
 
         {/* 全局固定 AI 助手 (Flora) */}
         <div 
