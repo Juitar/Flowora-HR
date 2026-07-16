@@ -54,6 +54,7 @@ class EmployeeOrganizationGatewayImplTest {
         when(commandRecordMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(null);
         when(workMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(work));
         when(workMapper.updateById(work)).thenReturn(1);
+        when(workMapper.selectCount(any(LambdaQueryWrapper.class))).thenReturn(1L);
 
         int migrated = gateway.reassignDepartmentForMerge(10L, 11L, List.of(101L),
                 LocalDateTime.of(2026, 7, 15, 9, 0), "merge-1");
@@ -76,8 +77,9 @@ class EmployeeOrganizationGatewayImplTest {
     void replaysStoredMergeResultWithoutWritingAgain() {
         EmployeeCommandRecord replay = new EmployeeCommandRecord();
         replay.setStatus("SUCCESS");
-        replay.setResultJson("{\"migrated\":2}");
+        replay.setResultJson("{\"migrated\":2,\"sourceDepartmentId\":10,\"targetDepartmentId\":11,\"employeeIds\":[101,102]}");
         when(commandRecordMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(replay);
+        when(workMapper.selectCount(any(LambdaQueryWrapper.class))).thenReturn(2L);
 
         int migrated = gateway.reassignDepartmentForMerge(10L, 11L, List.of(101L, 102L),
                 LocalDateTime.now(), "merge-1");
@@ -99,6 +101,20 @@ class EmployeeOrganizationGatewayImplTest {
 
         verify(workMapper, never()).updateById(any(EmployeeWorkInfo.class));
         verify(commandRecordMapper, never()).insert(any(EmployeeCommandRecord.class));
+    }
+
+    @Test
+    void rejectsReplayWhenCurrentEmployeeOwnershipNoLongerMatchesStoredMerge() {
+        EmployeeCommandRecord replay = new EmployeeCommandRecord();
+        replay.setStatus("SUCCESS");
+        replay.setResultJson("{\"migrated\":1,\"sourceDepartmentId\":10,\"targetDepartmentId\":11,\"employeeIds\":[101]}");
+        when(commandRecordMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(replay);
+        when(workMapper.selectCount(any(LambdaQueryWrapper.class))).thenReturn(0L);
+
+        assertThrows(BusinessException.class, () -> gateway.reassignDepartmentForMerge(10L, 11L,
+                List.of(101L), LocalDateTime.now(), "merge-1"));
+
+        verify(workMapper, never()).updateById(any(EmployeeWorkInfo.class));
     }
 
     private EmployeeWorkInfo workInfo(Long employeeId, Long departmentId, Long positionId) {

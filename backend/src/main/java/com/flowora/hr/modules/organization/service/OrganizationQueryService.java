@@ -8,6 +8,8 @@ import com.flowora.hr.modules.organization.vo.OrganizationChildrenVO;
 import com.flowora.hr.modules.organization.vo.OrganizationSearchResultVO;
 import com.flowora.hr.modules.organization.vo.OrganizationTreeVO;
 import com.flowora.hr.modules.organization.vo.OrganizationValidationVO;
+import com.flowora.hr.modules.organization.vo.AttendanceDepartmentCandidateVO;
+import com.flowora.hr.common.result.PageResult;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -23,6 +25,9 @@ public interface OrganizationQueryService {
     List<OrganizationSearchResultVO> search(String keyword, int size);
 
     List<DepartmentVO> departmentTree(LocalDateTime effectiveTime);
+
+    PageResult<AttendanceDepartmentCandidateVO> attendanceDepartmentCandidates(
+            String keyword, List<Long> departmentIds, long page, long pageSize);
 
     OrganizationValidationVO validate(ValidateOrganizationRequest request);
 

@@ -22,5 +22,7 @@ public interface EmployeeQueryService {
  EmployeeLifecycleSnapshot lifecycleSnapshot(Long employeeId);
  boolean phoneExists(String phone);
  List<SalaryProfileVO> batchSalaryProfiles(SalaryProfileBatchQuery query);
+ PageResult<AttendanceEmployeeCandidateVO> attendanceCandidates(String keyword, List<Long> departmentIds, long page, long pageSize);
+ ManagedDepartmentScopeVO managedDepartmentScope();
  record EmployeeChangeLogView(@JsonSerialize(using = ToStringSerializer.class) Long id,String fieldName,String fieldDesc,String oldValue,String newValue,String changeType,@JsonSerialize(using = ToStringSerializer.class) Long operatorId,LocalDateTime createTime) {}
 }
