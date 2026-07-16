@@ -14,6 +14,7 @@ import com.flowora.hr.modules.ai.mapper.AiMessageMapper;
 import com.flowora.hr.modules.ai.mapper.AiSessionMapper;
 import com.flowora.hr.modules.ai.service.AiAssistantService;
 import com.flowora.hr.modules.ai.service.AiTodoFacade;
+import com.flowora.hr.modules.ai.service.FloraSystemPrompt;
 import com.flowora.hr.modules.ai.service.LlmGateway;
 import com.flowora.hr.modules.system.service.AuditEvent;
 import com.flowora.hr.modules.system.service.AuditService;
@@ -188,7 +189,7 @@ public class AiAssistantServiceImpl implements AiAssistantService {
 
     private void runStream(ActiveStream active, String question) {
         try {
-            gateway.streamWithEvents(active.message.getRequestId(), question,
+            gateway.streamWithSystemEvents(active.message.getRequestId(), FloraSystemPrompt.CONTENT, question,
                     delta -> emitDelta(active, delta),
                     error -> finishWithFailure(active, error),
                     () -> finishSuccessfully(active));

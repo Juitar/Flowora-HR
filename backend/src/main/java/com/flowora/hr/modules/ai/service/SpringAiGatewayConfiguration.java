@@ -19,7 +19,20 @@ class SpringAiGatewayConfiguration {
             return new DeepSeekLlmGateway(baseUrl, apiKey, model);
         }
         ChatClient client = builder.build();
-        return (requestId, prompt, onDelta, onError, onComplete) -> client.prompt(prompt).stream().content()
-                .subscribe(onDelta, onError, onComplete);
+        return new LlmGateway() {
+            @Override
+            public void stream(String requestId, String prompt, java.util.function.Consumer<String> onDelta,
+                               java.util.function.Consumer<Throwable> onError, Runnable onComplete) {
+                client.prompt(prompt).stream().content().subscribe(onDelta, onError, onComplete);
+            }
+
+            @Override
+            public void streamWithSystemEvents(String requestId, String systemPrompt, String userPrompt,
+                                               java.util.function.Consumer<Delta> onDelta,
+                                               java.util.function.Consumer<Throwable> onError, Runnable onComplete) {
+                client.prompt().system(systemPrompt).user(userPrompt).stream().content()
+                        .subscribe(content -> onDelta.accept(new Delta(content, Delta.Type.ANSWER)), onError, onComplete);
+            }
+        };
     }
 }

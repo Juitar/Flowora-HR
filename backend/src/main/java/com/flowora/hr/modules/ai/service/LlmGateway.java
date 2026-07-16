@@ -8,6 +8,12 @@ public interface LlmGateway {
         stream(requestId, prompt, content -> onDelta.accept(new Delta(content, Delta.Type.ANSWER)), onError, onComplete);
     }
 
+    default void streamWithSystemEvents(String requestId, String systemPrompt, String userPrompt,
+                                        Consumer<Delta> onDelta, Consumer<Throwable> onError, Runnable onComplete) {
+        streamWithEvents(requestId, "[System instructions]\\n" + systemPrompt + "\\n\\n[User message]\\n" + userPrompt,
+                onDelta, onError, onComplete);
+    }
+
     record Delta(String content, Type type) {
         public enum Type { THINKING, ANSWER }
     }

@@ -39,8 +39,14 @@ final class DeepSeekLlmGateway implements LlmGateway {
     @Override
     public void streamWithEvents(String requestId, String prompt, Consumer<Delta> onDelta,
                                  Consumer<Throwable> onError, Runnable onComplete) {
+        streamWithSystemEvents(requestId, null, prompt, onDelta, onError, onComplete);
+    }
+
+    @Override
+    public void streamWithSystemEvents(String requestId, String systemPrompt, String userPrompt,
+                                       Consumer<Delta> onDelta, Consumer<Throwable> onError, Runnable onComplete) {
         try {
-            HttpResponse<Stream<String>> response = client.send(request(prompt), HttpResponse.BodyHandlers.ofLines());
+            HttpResponse<Stream<String>> response = client.send(request(systemPrompt, userPrompt), HttpResponse.BodyHandlers.ofLines());
             try (Stream<String> lines = response.body()) {
                 if (response.statusCode() < 200 || response.statusCode() >= 300) {
                     throw new IOException("DeepSeek request failed: HTTP " + response.statusCode() + " "
@@ -54,12 +60,16 @@ final class DeepSeekLlmGateway implements LlmGateway {
         }
     }
 
-    private HttpRequest request(String prompt) throws IOException {
+    private HttpRequest request(String systemPrompt, String userPrompt) throws IOException {
+        var messages = objectMapper.createArrayNode();
+        if (systemPrompt != null && !systemPrompt.isBlank()) {
+            messages.add(objectMapper.createObjectNode().put("role", "system").put("content", systemPrompt));
+        }
+        messages.add(objectMapper.createObjectNode().put("role", "user").put("content", userPrompt));
         JsonNode request = objectMapper.createObjectNode()
                 .put("model", model)
                 .put("stream", true)
-                .set("messages", objectMapper.createArrayNode().add(objectMapper.createObjectNode()
-                        .put("role", "user").put("content", prompt)));
+                .set("messages", messages);
         ((com.fasterxml.jackson.databind.node.ObjectNode) request).putObject("thinking").put("type", "enabled");
         return HttpRequest.newBuilder(URI.create(endpoint))
                 .header("Authorization", "Bearer " + apiKey)
