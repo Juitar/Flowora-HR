@@ -18,7 +18,6 @@ import type { TableColumnsType } from 'antd'
 import dayjs, { type Dayjs } from 'dayjs'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
-import { profilePaths, profileViewFromPathname } from '../../../app/routePaths'
 import { ApiError } from '../../../shared/http/client'
 import emptyNoData from '../../../assets/illustrations/empties/empty-no-data.svg?url'
 import { useAuthStore } from '../../auth/store'
@@ -32,7 +31,18 @@ import { createRequestGate } from '../requestGate'
 import type { AttendanceData, AttendanceRecord, EditableProfile, LoginLog, Payslip, PayslipDetail, Preference, ProfileData } from '../types'
 import HeroArtwork from '../../../assets/illustrations/heroes/hero_main3.svg?react'
 
+type ProfileView = 'home' | 'info' | 'attendance' | 'payslips' | 'security' | 'applications'
+
 const editableFields: Array<keyof EditableProfile> = ['email', 'currentAddress', 'birthday', 'emergencyContact', 'emergencyPhone']
+
+function getView(pathname: string): ProfileView {
+  if (pathname.endsWith('/info')) return 'info'
+  if (pathname.endsWith('/attendance')) return 'attendance'
+  if (pathname.endsWith('/payslips')) return 'payslips'
+  if (pathname.endsWith('/security')) return 'security'
+  if (pathname.endsWith('/applications')) return 'applications'
+  return 'home'
+}
 
 export default function ProfilePage() {
   const location = useLocation()
@@ -40,7 +50,7 @@ export default function ProfilePage() {
   const [params, setParams] = useSearchParams()
   const permissions = useAuthStore((state) => state.permissions)
   const menus = useAuthStore((state) => state.menus)
-  const view = profileViewFromPathname(location.pathname)
+  const view = getView(location.pathname)
   const month = /^\d{4}-\d{2}$/.test(params.get('month') ?? '') ? params.get('month')! : dayjs().format('YYYY-MM')
   const year = Number(params.get('year')) || dayjs().year()
   const [profile, setProfile] = useState<ProfileData | null>(null)
@@ -127,9 +137,9 @@ export default function ProfilePage() {
   const canEdit = permissions.includes('profile:me:update')
   const title = view === 'home' ? '个人中心' : ({ info: '我的档案', attendance: '我的考勤', applications: '我的申请', payslips: '我的工资条', security: '账号安全' } as const)[view]
   return <main className="profile-page" aria-label={title}>
-    {view === 'home' ? <ProfileHome profile={profile} dashboard={dashboard} canEdit={canEdit} canAttendance={permissions.includes('profile:attendance:view')} canPayslips={permissions.includes('profile:payslip:view')} canSecurity={permissions.includes('profile:security:manage') || canEdit} onEdit={() => setEditing(true)} onOpen={(target) => navigate(profilePaths[target])} /> : <>
-      <Breadcrumb items={[{ title: '个人中心', onClick: () => navigate(profilePaths.home) }, { title }]} />
-      <section className="profile-subpage-header glass-card"><div><Typography.Text className="profile-kicker">MY WORKSPACE</Typography.Text><Typography.Title level={2}>{title}</Typography.Title><Typography.Text type="secondary">仅展示当前账号有权限访问的本人数据。</Typography.Text></div><Button icon={<LeftOutlined />} onClick={() => navigate(profilePaths.home)}>返回个人中心</Button></section>
+    {view === 'home' ? <ProfileHome profile={profile} dashboard={dashboard} canEdit={canEdit} canAttendance={permissions.includes('profile:attendance:view')} canPayslips={permissions.includes('profile:payslip:view')} canSecurity={permissions.includes('profile:security:manage') || canEdit} onEdit={() => setEditing(true)} onOpen={(target) => navigate(`/profile/${target}`)} /> : <>
+      <Breadcrumb items={[{ title: '个人中心', onClick: () => navigate('/profile') }, { title }]} />
+      <section className="profile-subpage-header glass-card"><div><Typography.Text className="profile-kicker">MY WORKSPACE</Typography.Text><Typography.Title level={2}>{title}</Typography.Title><Typography.Text type="secondary">仅展示当前账号有权限访问的本人数据。</Typography.Text></div><Button icon={<LeftOutlined />} onClick={() => navigate('/profile')}>返回个人中心</Button></section>
       {view === 'info' && <ProfileInfo profile={profile} canEdit={canEdit} onEdit={() => setEditing(true)} />}
       {view === 'attendance' && <AttendanceWorkspace data={attendance} loading={attendanceLoading} error={attendanceError} month={month} onMonthChange={(next) => updateQuery({ month: next })} onCheckin={() => navigate('/attendance/records')} />}
       {view === 'applications' && <ApplicationsWorkspace permissions={permissions} canOpenResignationIntents={canAccessMenu('/me/resignation-intents', menus)} onNavigate={navigate} />}
