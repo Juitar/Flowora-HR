@@ -27,4 +27,7 @@ export const fileApi = {
   downloadUrl(id: string) {
     return unwrap(httpClient.get<Result<string>>(`/files/${id}/download-url`))
   },
+  remove(id: string) {
+    return unwrap(httpClient.delete<Result<null>>(`/files/${id}`))
+  },
 }

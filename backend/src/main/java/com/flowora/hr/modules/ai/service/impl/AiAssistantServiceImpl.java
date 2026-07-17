@@ -382,20 +382,51 @@ public class AiAssistantServiceImpl implements AiAssistantService {
 
     private void applyLeaveDates(ObjectNode payload, String question) {
         LocalDate today = LocalDate.now();
-        if (question.contains("今天")) payload.put("startDate", today.toString());
-        else if (question.contains("明天")) payload.put("startDate", today.plusDays(1).toString());
-        if (question.contains("后天")) payload.put("endDate", today.plusDays(2).toString());
-        else if (question.contains("明天")) payload.put("endDate", today.plusDays(1).toString());
-        java.util.regex.Matcher dates = java.util.regex.Pattern.compile("(\\d{4}-\\d{2}-\\d{2})").matcher(question);
-        if (dates.find()) payload.put("startDate", dates.group(1));
-        if (dates.find()) payload.put("endDate", dates.group(1));
+        List<LocalDate> dates = mentionedDates(question);
+        LocalDate start = dates.isEmpty() ? null : dates.getFirst();
+        LocalDate end = dates.size() > 1 ? dates.get(1) : null;
+        if (start == null && question.contains("今天")) start = today;
+        else if (start == null && question.contains("明天")) start = today.plusDays(1);
+        if (end == null && question.contains("后天")) end = today.plusDays(2);
+        else if (end == null && question.contains("明天") && question.contains("结束")) end = today.plusDays(1);
+        Integer days = mentionedDurationDays(question);
+        if (end == null && start != null && days != null) end = start.plusDays(days - 1L);
+        if (start != null) payload.put("startDate", start.toString());
+        if (end != null) payload.put("endDate", end.toString());
+        if (days != null) payload.put("durationDays", days);
+    }
+
+    private List<LocalDate> mentionedDates(String question) {
+        java.util.List<LocalDate> dates = new java.util.ArrayList<>();
+        java.util.regex.Matcher iso = java.util.regex.Pattern.compile("(\\d{4})-(\\d{1,2})-(\\d{1,2})").matcher(question);
+        while (iso.find()) addDate(dates, iso.group(1), iso.group(2), iso.group(3));
+        if (!dates.isEmpty()) return dates;
+        java.util.regex.Matcher shortDate = java.util.regex.Pattern.compile("(?<!\\d)(\\d{1,2})[/.](\\d{1,2})(?!\\d)").matcher(question);
+        while (shortDate.find()) addDate(dates, String.valueOf(LocalDate.now().getYear()), shortDate.group(1), shortDate.group(2));
+        java.util.regex.Matcher chineseDate = java.util.regex.Pattern.compile("(?<!\\d)(\\d{1,2})月(\\d{1,2})日?").matcher(question);
+        while (chineseDate.find()) addDate(dates, String.valueOf(LocalDate.now().getYear()), chineseDate.group(1), chineseDate.group(2));
+        return dates;
+    }
+
+    private void addDate(List<LocalDate> dates, String year, String month, String day) {
+        try { dates.add(LocalDate.of(Integer.parseInt(year), Integer.parseInt(month), Integer.parseInt(day))); }
+        catch (RuntimeException ignored) { }
+    }
+
+    private Integer mentionedDurationDays(String question) {
+        java.util.regex.Matcher matcher = java.util.regex.Pattern.compile("(?:为期|共|请假)?\\s*(\\d+|一|两|三|四|五|六|七|八|九|十)\\s*(?:天|日)").matcher(question);
+        if (!matcher.find()) return null;
+        String value = matcher.group(1);
+        if (value.matches("\\d+")) return Integer.parseInt(value);
+        return Map.of("一", 1, "两", 2, "三", 3, "四", 4, "五", 5, "六", 6, "七", 7, "八", 8, "九", 9, "十", 10).get(value);
     }
 
     private boolean isDraftFollowUp(AiIntentType type, String question) {
         if (type != AiIntentType.GENERAL_QA) return false;
         String value = question == null ? "" : question.trim();
         return value.contains("今天") || value.contains("明天") || value.contains("后天")
-                || value.matches(".*\\d{4}-\\d{2}-\\d{2}.*") || value.matches(".*\\d+(?:\\.\\d+)?\\s*小时.*")
+                || value.matches(".*\\d{4}-\\d{2}-\\d{2}.*") || value.matches(".*\\d{1,2}[/.]\\d{1,2}.*") || value.matches(".*\\d{1,2}月\\d{1,2}日?.*")
+                || value.matches(".*(?:\\d+|一|两|三|四|五|六|七|八|九|十)\\s*(?:天|日).*") || value.matches(".*\\d+(?:\\.\\d+)?\\s*小时.*")
                 || value.contains("家里") || value.contains("家庭") || value.contains("原因") || value.contains("事由")
                 || value.contains("开始") || value.contains("结束") || value.matches("(?i).*(ok|好的|写一下|帮我写).*" );
     }
@@ -410,7 +441,9 @@ public class AiAssistantServiceImpl implements AiAssistantService {
                 if (!payload.hasNonNull("reason")) missing.add("请假原因");
                 String range = payload.hasNonNull("startDate") || payload.hasNonNull("endDate")
                         ? "已记录日期范围 " + payload.path("startDate").asText("待确认") + " 至 " + payload.path("endDate").asText("待确认") + "。" : "";
-                String prefix = created ? "已创建年假申请草稿。" : "已更新年假申请草稿。";
+                String leaveName = Map.of("ANNUAL", "年假", "SICK", "病假", "PERSONAL", "事假", "MARRIAGE", "婚假", "MATERNITY", "产假", "BEREAVEMENT", "丧假", "COMP_TIME", "调休")
+                        .getOrDefault(payload.path("leaveType").asText(), "请假");
+                String prefix = created ? "已创建" + leaveName + "申请草稿。" : "已更新" + leaveName + "申请草稿。";
                 return prefix + range + (missing.isEmpty() ? "请打开草稿并采用，原表单会再次校验后提交。" : "还需要确认：" + String.join("、", missing) + "。你可以继续告诉我，或先打开草稿在原表单补全。");
             }
             return (created ? "已创建" : "已更新") + "草稿。请打开草稿抽屉核对并采用，原业务页面负责最终校验和提交。";
@@ -482,6 +515,7 @@ public class AiAssistantServiceImpl implements AiAssistantService {
             Map<String, String> types = Map.of("年假", "ANNUAL", "病假", "SICK", "事假", "PERSONAL", "婚假", "MARRIAGE", "产假", "MATERNITY", "丧假", "BEREAVEMENT", "调休", "COMP_TIME");
             types.forEach((label, code) -> { if (question.contains(label)) payload.put("leaveType", code); });
         }
+        if (decision.type() == AiIntentType.LEAVE_DRAFT) applyLeaveDates(payload, question);
         try { return objectMapper.writeValueAsString(payload); }
         catch (Exception exception) { throw new BusinessException(ErrorCodes.INVALID_REQUEST, "草稿字段格式非法"); }
     }

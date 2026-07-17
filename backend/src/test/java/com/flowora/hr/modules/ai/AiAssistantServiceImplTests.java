@@ -275,14 +275,15 @@ class AiAssistantServiceImplTests {
         when(intents.classify(anyString(), anyString(), any())).thenReturn(new AiIntentDecision(AiIntentType.LEAVE_DRAFT, 1D, null, false));
         doAnswer(invocation -> { invocation.getArgument(0, AiActionDraft.class).setId(22L); return 1; }).when(drafts).insert(any(AiActionDraft.class));
 
-        service.stream(1L, "request-leave", "client-leave", "帮我写个请假草稿，我想申请年假", "/dashboard");
+        service.stream(1L, "request-leave", "client-leave", "我要申请一个病假，为期两天，7/17开始", "/dashboard");
 
         verify(drafts, timeout(TimeUnit.SECONDS.toMillis(1))).insert(org.mockito.ArgumentMatchers.<AiActionDraft>argThat(draft ->
-                "LEAVE_DRAFT".equals(draft.getActionType()) && draft.getBusinessPayload().contains("ANNUAL")));
+                "LEAVE_DRAFT".equals(draft.getActionType()) && draft.getBusinessPayload().contains("SICK")
+                        && draft.getBusinessPayload().contains("2026-07-17") && draft.getBusinessPayload().contains("durationDays")));
         verify(gateway, after(TimeUnit.MILLISECONDS.toMillis(200)).never()).streamWithSystemEvents(any(), any(), any(), any(), any(), any());
         verify(messages, timeout(TimeUnit.SECONDS.toMillis(1))).updateById(org.mockito.ArgumentMatchers.<AiMessage>argThat(message ->
                 "SUCCESS".equals(message.getStatus()) && message.getContentSummary() != null
-                        && message.getContentSummary().contains("已创建年假申请草稿")));
+                        && message.getContentSummary().contains("已创建病假申请草稿")));
         assertNotNull(assistant.get());
     }
 
@@ -308,7 +309,7 @@ class AiAssistantServiceImplTests {
             verify(drafts, timeout(TimeUnit.SECONDS.toMillis(1))).insert(any(AiActionDraft.class));
             verify(messages, timeout(TimeUnit.SECONDS.toMillis(1))).updateById(org.mockito.ArgumentMatchers.<AiMessage>argThat(message ->
                     "SUCCESS".equals(message.getStatus()) && message.getContentSummary() != null
-                            && message.getContentSummary().contains("已创建年假申请草稿")));
+                            && message.getContentSummary().contains("已创建请假申请草稿")));
         } finally {
             SecurityContextHolder.clearContext();
         }
