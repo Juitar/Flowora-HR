@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.flowora.hr.common.exception.BusinessException;
 import com.flowora.hr.modules.attendance.dto.CheckinCommand;
 import com.flowora.hr.modules.attendance.vo.CheckinResult;
+import com.flowora.hr.modules.attendance.vo.TodayCheckinStatusView;
 import com.flowora.hr.modules.attendance.entity.AttendanceRecord;
 import com.flowora.hr.modules.attendance.mapper.AttendanceRecordMapper;
 import com.flowora.hr.modules.attendance.service.AttendanceCheckinService;
@@ -49,6 +50,33 @@ public class AttendanceCheckinServiceImpl implements AttendanceCheckinService {
         this.ruleResolver = ruleResolver;
         this.geoFenceService = geoFenceService;
         this.redisTemplate = redisTemplate;
+    }
+
+    @Override
+    public TodayCheckinStatusView todayStatus(Long employeeId) {
+        if (employeeId == null || employeeId <= 0) {
+            throw invalid("当前账号尚未关联有效员工");
+        }
+        LocalDate workDate = LocalDate.now();
+        if (!calendarQueryService.isWorkday(workDate)) {
+            return new TodayCheckinStatusView(workDate, false, "NON_WORKDAY", "NONE", null, null);
+        }
+        var rule = ruleResolver.resolve(employeeId, workDate);
+        if (rule.isField()) {
+            return new TodayCheckinStatusView(workDate, false, "FIELD", "NONE", null, null);
+        }
+        List<AttendanceRecord> records = recordMapper.selectList(new LambdaQueryWrapper<AttendanceRecord>()
+                .eq(AttendanceRecord::getEmployeeId, employeeId)
+                .eq(AttendanceRecord::getWorkDate, workDate)
+                .in(AttendanceRecord::getCheckType, CHECK_TYPES)
+                .orderByAsc(AttendanceRecord::getCheckTime));
+        AttendanceRecord onDuty = records.stream()
+                .filter(record -> "ON_DUTY".equals(record.getCheckType())).findFirst().orElse(null);
+        AttendanceRecord offDuty = records.stream()
+                .filter(record -> "OFF_DUTY".equals(record.getCheckType())).findFirst().orElse(null);
+        String nextAction = onDuty == null ? "ON_DUTY" : offDuty == null ? "OFF_DUTY" : "COMPLETED";
+        return new TodayCheckinStatusView(workDate, true, null, nextAction,
+                statusRecord(onDuty), statusRecord(offDuty));
     }
 
     @Override
@@ -135,6 +163,12 @@ public class AttendanceCheckinServiceImpl implements AttendanceCheckinService {
 
     private CheckinResult noCheck(String reason, LocalDateTime now) {
         return CheckinResult.builder().checkRequired(false).status("NO_CHECK_REQUIRED").reason(reason).checkTime(now).build();
+    }
+
+    private TodayCheckinStatusView.CheckinRecordView statusRecord(AttendanceRecord record) {
+        if (record == null) return null;
+        return new TodayCheckinStatusView.CheckinRecordView(record.getId(), record.getCheckType(),
+                record.getCheckTime(), record.getStatus(), record.getAbnormalReason());
     }
 
     private BusinessException invalid(String message) {

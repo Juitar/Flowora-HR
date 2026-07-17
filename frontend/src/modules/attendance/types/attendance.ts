@@ -159,6 +159,23 @@ export interface CheckinResult {
   checkTime: string
 }
 
+export interface TodayCheckinRecord {
+  recordId: Identifier
+  checkType: 'ON_DUTY' | 'OFF_DUTY'
+  checkTime: string
+  status: string
+  abnormalReason?: string | null
+}
+
+export interface TodayCheckinStatus {
+  workDate: string
+  checkRequired: boolean
+  reason?: 'NON_WORKDAY' | 'FIELD' | string | null
+  nextAction: 'ON_DUTY' | 'OFF_DUTY' | 'COMPLETED' | 'NONE'
+  onDuty?: TodayCheckinRecord | null
+  offDuty?: TodayCheckinRecord | null
+}
+
 export interface MonthlySummary {
   id: Identifier
   employeeId: Identifier
