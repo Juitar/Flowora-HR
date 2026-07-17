@@ -18,6 +18,7 @@ import { ApiError } from '../../../shared/http/client'
 import emptyNoData from '../../../assets/illustrations/empties/empty-no-data.svg?url'
 import { useAuthStore } from '../../auth/store'
 import { profileApi } from '../api'
+import { aiApi } from '../../ai/api'
 import { createRequestGate } from '../requestGate'
 import type { AttendanceData, AttendanceRecord, EditableProfile, LoginLog, Payslip, PayslipDetail, Preference, ProfileData } from '../types'
 import HeroArtwork from '../../../assets/illustrations/heroes/hero_main3.svg?react'
@@ -48,6 +49,7 @@ export default function ProfilePage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [editing, setEditing] = useState(false)
+  const [aiPrefill, setAiPrefill] = useState<EditableProfile | null>(null)
   const [attendance, setAttendance] = useState<AttendanceData | null>(null)
   const [attendanceLoading, setAttendanceLoading] = useState(false)
   const [payslips, setPayslips] = useState<Payslip[] | null>(null)
@@ -83,6 +85,21 @@ export default function ProfilePage() {
   }, [params, setParams])
 
   useEffect(() => { void reloadBase() }, [reloadBase])
+  useEffect(() => {
+    const token = (location.state as { aiPrefillToken?: string } | null)?.aiPrefillToken
+    if (!token) return
+    let cancelled = false
+    void aiApi.consumePrefill(token).then((prefill) => {
+      if (cancelled || prefill.actionType !== 'PROFILE_EDIT') return
+      const values = Object.fromEntries(editableFields.filter((field) => typeof prefill.payload[field] === 'string').map((field) => [field, prefill.payload[field]])) as EditableProfile
+      setAiPrefill(values)
+      setEditing(true)
+      message.info('已载入 AI 资料草稿，请核对后保存')
+    }).catch((cause) => { if (!cancelled) showRequestError(cause) }).finally(() => {
+      if (!cancelled) navigate(location.pathname, { replace: true, state: null })
+    })
+    return () => { cancelled = true }
+  }, [location.pathname, location.state, navigate])
   useEffect(() => {
     if (view === 'applications') navigate('/approvals?tab=mine', { replace: true })
   }, [navigate, view])
@@ -123,7 +140,7 @@ export default function ProfilePage() {
       {view === 'payslips' && <PayslipWorkspace payslips={payslips} loading={payslipsLoading} error={payslipError} year={year} onYearChange={(next) => updateQuery({ year: String(next) })} onSelect={setSelectedPayslip} />}
       {view === 'security' && <SecurityWorkspace canReadLogs={permissions.includes('profile:security:manage')} logs={logs} preference={preference} onPreferenceChange={setPreference} />}
     </>}
-    <EditableProfileDrawer open={editing} profile={profile} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); void reloadBase() }} onConflict={() => { setEditing(false); void reloadBase() }} />
+    <EditableProfileDrawer open={editing} profile={profile} prefill={aiPrefill} onClose={() => { setEditing(false); setAiPrefill(null) }} onSaved={() => { setEditing(false); setAiPrefill(null); void reloadBase() }} onConflict={() => { setEditing(false); void reloadBase() }} />
     <SecondFactorModal payslip={selectedPayslip} open={Boolean(selectedPayslip && !payslipDetail)} loading={verifying} onCancel={() => setSelectedPayslip(null)} onVerify={async (password) => {
       if (!selectedPayslip) return
       setVerifying(true)
@@ -182,9 +199,9 @@ function SecurityWorkspace({ canReadLogs, logs, preference, onPreferenceChange }
 
 function ChangePasswordModal({ open, onClose, onSubmit }: { open: boolean; onClose: () => void; onSubmit: (values: { currentPassword: string; newPassword: string; confirmPassword: string }) => Promise<void> }) { const [form] = Form.useForm<{ currentPassword: string; newPassword: string; confirmPassword: string }>(); const [saving, setSaving] = useState(false); const submit = async () => { const values = await form.validateFields(); setSaving(true); try { await onSubmit(values) } finally { setSaving(false) } }; return <Modal title="修改登录密码" open={open} onCancel={onClose} onOk={() => void submit()} confirmLoading={saving} okText="修改并重新登录" destroyOnHidden><Alert type="warning" showIcon message="修改后当前会话将失效" description="请使用新密码重新登录。" /><Form form={form} layout="vertical" className="profile-edit-form"><Form.Item label="当前密码" name="currentPassword" rules={[{ required: true, message: '请输入当前密码' }]}><Input.Password autoComplete="current-password" /></Form.Item><Form.Item label="新密码" name="newPassword" rules={[{ required: true, min: 8, max: 128, message: '新密码长度为 8 至 128 位' }, { pattern: /(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/, message: '新密码需同时包含大小写字母和数字' }]}><Input.Password autoComplete="new-password" /></Form.Item><Form.Item label="确认新密码" name="confirmPassword" dependencies={['newPassword']} rules={[{ required: true, message: '请再次输入新密码' }, ({ getFieldValue }) => ({ validator(_, value) { return !value || getFieldValue('newPassword') === value ? Promise.resolve() : Promise.reject(new Error('两次输入的新密码不一致')) } })]}><Input.Password autoComplete="new-password" /></Form.Item></Form></Modal> }
 
-function EditableProfileDrawer({ open, profile, onClose, onSaved, onConflict }: { open: boolean; profile: ProfileData; onClose: () => void; onSaved: () => void; onConflict: () => void }) {
+function EditableProfileDrawer({ open, profile, prefill, onClose, onSaved, onConflict }: { open: boolean; profile: ProfileData; prefill: EditableProfile | null; onClose: () => void; onSaved: () => void; onConflict: () => void }) {
   const [form] = Form.useForm<EditableProfile>(); const [saving, setSaving] = useState(false); const [conflict, setConflict] = useState(false)
-  useEffect(() => { if (open) { setConflict(false); form.setFieldsValue(pickEditable(profile.personalInfo)) } }, [form, open, profile.personalInfo])
+  useEffect(() => { if (open) { setConflict(false); form.setFieldsValue({ ...pickEditable(profile.personalInfo), ...prefill }) } }, [form, open, prefill, profile.personalInfo])
   const save = async () => { const values = await form.validateFields(); setSaving(true); try { await profileApi.updateEditableInfo(values, profile.version); message.success('资料已更新'); onSaved() } catch (cause) { if (cause instanceof ApiError && cause.status === 409) setConflict(true); else showRequestError(cause) } finally { setSaving(false) } }
   return <Drawer title="编辑个人资料" open={open} onClose={onClose} width="min(520px, 100vw)" destroyOnHidden extra={<Button type="primary" loading={saving} onClick={() => void save()}>保存</Button>}><Space direction="vertical" size={16} className="full-width"><Alert showIcon type="info" message="仅可编辑个人联系信息" description="姓名、工号、部门、岗位、薪资和身份信息由后端控制。" />{conflict && <Alert type="warning" showIcon message="资料已被更新" description="刷新后载入最新资料，请确认后重新编辑。" action={<Button size="small" onClick={onConflict}>刷新资料</Button>} />}</Space><Form form={form} layout="vertical" className="profile-edit-form"><Form.Item label="邮箱" name="email" rules={[{ type: 'email', message: '请输入有效的邮箱地址' }]}><Input /></Form.Item><Form.Item label="现居住地址" name="currentAddress"><Input.TextArea rows={3} maxLength={200} /></Form.Item><Form.Item label="生日" name="birthday"><Input placeholder="YYYY-MM-DD" /></Form.Item><Form.Item label="紧急联系人" name="emergencyContact"><Input maxLength={64} /></Form.Item><Form.Item label="紧急联系电话" name="emergencyPhone"><Input maxLength={32} /></Form.Item></Form></Drawer>
 }

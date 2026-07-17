@@ -3,13 +3,17 @@ import { tokenStorage } from '../../shared/auth/tokenStorage'
 import type { Result } from '../../shared/types/api'
 
 export type AiSession = { id: string; title: string; status: string; version: number; lastMessageTime?: string }
-export type AiMessage = { id: string; requestId?: string; role: 'USER' | 'ASSISTANT' | string; contentSummary: string; status: string; lastSequence?: number; evidence?: string; warnings?: string; errorCode?: string }
+export type AiMessage = { id: string; requestId?: string; role: 'USER' | 'ASSISTANT' | string; contentSummary: string; intentType?: string; status: string; lastSequence?: number; evidence?: string; warnings?: string; errorCode?: string }
 export type AiToolDefinition = { code: string; description: string; riskLevel: string }
 export type AiNavigationSuggestion = { type: 'NAVIGATE'; route: string; label: string }
-export type AiCapabilities = { route: string; tools: AiToolDefinition[]; availableActions: string[]; suggestedQuestions: string[]; navigationSuggestions: AiNavigationSuggestion[]; contextVersion: string }
+export type AiPageSuggestion = { type: 'ASK' | 'DRAFT' | 'NAVIGATE'; text: string; route: string; requiredPermission: string }
+export type AiCapabilities = { route: string; tools: AiToolDefinition[]; availableActions: string[]; suggestedQuestions: AiPageSuggestion[]; navigationSuggestions: AiNavigationSuggestion[]; contextVersion: number }
 export type AiDraft = { id: string; sessionId: string; messageId: string; actionType: string; targetModule: string; businessPayload: string; riskLevel: string; status: string; expireTime: string; version: number }
 export type AiDraftAdoption = { redirectRoute: string; prefillToken: string; expiresAt: string }
-export type AiTodos = { approvals?: unknown[]; attendance?: Record<string, unknown>; payslips?: unknown[]; warnings?: string[]; evidence?: string[]; generatedAt?: string }
+export type AiDraftPrefill = { draftId: string; actionType: 'PROFILE_EDIT' | 'LEAVE_DRAFT' | 'OVERTIME_DRAFT' | 'REPAIR_DRAFT' | string; targetModule: string; redirectRoute: string; payload: Record<string, unknown>; expiresAt: string }
+export type AiTodoItem = { id: string; type: string; title: string; route: string; dueTime?: string; sourceModule: string }
+export type AiTodos = { items?: AiTodoItem[]; total?: number; partial?: boolean; approvals?: unknown[]; attendance?: Record<string, unknown>; payslips?: unknown[]; warnings?: string[]; evidence?: string[]; generatedAt?: string }
+export type AiPageContext = { route: string; module?: string; pageName?: string; entity?: Record<string, unknown>; selection?: Record<string, unknown>; uiState?: Record<string, unknown>; contextVersion: number }
 export type AiStreamEvent = { messageId: string; userMessageId?: string; sessionId?: string; requestId?: string; sequence: number; status: string; delta?: string; deltaType?: 'THINKING' | 'ANSWER'; errorCode?: string; evidence?: unknown; action?: unknown; warnings?: unknown }
 
 const aiIdFields = '(?:id|sessionId|messageId|userMessageId|parentMessageId)'
@@ -36,19 +40,20 @@ export const aiApi = {
   async cancel(id: string): Promise<void> { await httpClient.post<Result<null>>(`/v1/ai/messages/${id}/cancel`) },
   async feedback(id: string, type: 'HELPFUL' | 'NOT_HELPFUL' | 'REPORTED', reason?: string): Promise<void> { await httpClient.post<Result<null>>(`/v1/ai/messages/${id}/feedback`, { type, reason }) },
   async todos(): Promise<AiTodos> { const response = await httpClient.post<Result<AiTodos>>('/v1/ai/todos'); return response.data.data },
-  async pageSuggestions(route: string): Promise<{ route: string; suggestions: string[] }> { const response = await httpClient.post<Result<{ route: string; suggestions: string[] }>>('/v1/ai/page-suggestions', { route }); return response.data.data },
+  async pageSuggestions(context: AiPageContext): Promise<{ route: string; contextVersion: number; suggestions: AiPageSuggestion[] }> { const response = await httpClient.post<Result<{ route: string; contextVersion: number; suggestions: AiPageSuggestion[] }>>('/v1/ai/page-suggestions', { route: context.route, context }); return response.data.data },
   async drafts(): Promise<AiDraft[]> { const response = await httpClient.get<Result<AiDraft[]>>('/v1/ai/action-drafts', aiResponseConfig); return response.data.data },
   async adoptDraft(id: string, version: number): Promise<AiDraftAdoption> { const response = await httpClient.post<Result<AiDraftAdoption>>(`/v1/ai/action-drafts/${id}/adopt`, { version }); return response.data.data },
+  async consumePrefill(prefillToken: string): Promise<AiDraftPrefill> { const response = await httpClient.post<Result<AiDraftPrefill>>('/v1/ai/action-drafts/prefill/consume', { prefillToken }, aiResponseConfig); return response.data.data },
   async cancelDraft(id: string, version: number): Promise<void> { await httpClient.post<Result<null>>(`/v1/ai/action-drafts/${id}/cancel`, { version }) },
 }
 
-export async function streamAiMessage(input: { sessionId: string; question: string; route: string; requestId?: string; clientMessageId?: string; onEvent: (name: string, event: AiStreamEvent) => void }): Promise<void> {
+export async function streamAiMessage(input: { sessionId: string; question: string; context: AiPageContext; requestId?: string; clientMessageId?: string; onEvent: (name: string, event: AiStreamEvent) => void }): Promise<void> {
   const token = tokenStorage.get()
   const requestId = input.requestId ?? crypto.randomUUID()
   const clientMessageId = input.clientMessageId ?? crypto.randomUUID()
   const response = await fetch(`/api/v1/ai/sessions/${input.sessionId}/messages/stream`, {
     method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json', 'X-Request-Id': requestId, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-    body: JSON.stringify({ clientMessageId, question: input.question, route: input.route }),
+    body: JSON.stringify({ clientMessageId, question: input.question, content: input.question, route: input.context.route, context: input.context, mode: 'ANSWER' }),
   })
   await consumeAiStream(response, input.onEvent)
 }
