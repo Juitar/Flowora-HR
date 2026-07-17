@@ -6309,6 +6309,44 @@ body {
 .flowora-dark .flora-markdown code,
 .flowora-dark .flora-markdown pre { background: rgba(255, 255, 255, 0.08); }
 
+.flora-context-strip,
+.flora-suggestion-row,
+.flora-message-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.flora-context-strip {
+  padding: 8px 0;
+  font-size: 12px;
+}
+
+.flora-suggestion-row {
+  padding-bottom: 8px;
+}
+
+.flora-navigation-row {
+  display: flex;
+  justify-content: flex-end;
+  min-height: 28px;
+}
+
+.flora-suggestion-row .ant-btn {
+  max-width: 100%;
+  height: auto;
+  min-height: 28px;
+  white-space: normal;
+  text-align: left;
+}
+
+.flora-message-meta {
+  justify-content: flex-end;
+  margin-top: 6px;
+  min-height: 24px;
+}
+
 .notification-loading {
   min-height: 220px;
   display: grid;
