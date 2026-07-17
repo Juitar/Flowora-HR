@@ -15,6 +15,8 @@ import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.util.StringUtils;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -28,6 +30,9 @@ public class NotificationDeliveryServiceImpl implements NotificationDeliveryServ
     private final NotificationRecipientResolver recipients;
     private final ObjectProvider<JavaMailSender> mailSenders;
     private final RedissonClient redisson;
+
+    @Value("${notification.mail.from:}")
+    private String mailFrom;
 
     @Override
     @Scheduled(fixedDelayString = "${notification.retry-interval-ms:60000}")
@@ -65,6 +70,7 @@ public class NotificationDeliveryServiceImpl implements NotificationDeliveryServ
                 return;
             }
             SimpleMailMessage mail = new SimpleMailMessage();
+            if (StringUtils.hasText(mailFrom)) mail.setFrom(mailFrom);
             mail.setTo(address); mail.setSubject(message.getTitle()); mail.setText(message.getContent());
             JavaMailSender mailSender = mailSenders.getIfAvailable();
             if (mailSender == null) throw new IllegalStateException("邮件通道未配置");

@@ -6,6 +6,10 @@ export type DictType = { id: string; dictCode: string; dictName: string; enabled
 export type Job = { id: string; jobCode: string; jobName: string; cronExpression: string; enabled: boolean; remark?: string }
 export type AuditLog = { id: string; operatorName?: string; module?: string; operation?: string; businessType?: string; operationStatus?: string; clientIp?: string; createTime?: string; errorMessage?: string }
 export type LoginLog = { id: string; employeeNo?: string; loginIp?: string; userAgent?: string; loginResult?: string; failReason?: string; loginTime?: string }
+export type NotificationChannel = 'IN_APP' | 'EMAIL' | 'ALL'
+export type NotificationTemplate = { id: string; templateCode: string; templateName: string; channel: NotificationChannel; titleTemplate: string; contentTemplate: string; variablesSchema?: string | null; enabled: boolean }
+export type NotificationTemplatePayload = Omit<NotificationTemplate, 'id'>
+export type NotificationSendLog = { id: string; messageId: string; receiverUserId: string; channel: string; targetAddress?: string | null; sendStatus: string; retryCount: number; nextRetryTime?: string | null; errorMessage?: string | null; sentTime?: string | null }
 
 export const systemApi = {
   async configs() { return unwrap<SystemConfig[]>(httpClient.get('/admin/system/configs')) },
@@ -16,6 +20,11 @@ export const systemApi = {
   async triggerJob(id: string) { await unwrap<null>(httpClient.post(`/admin/system/jobs/${id}/trigger`)) },
   async auditLogs() { return unwrap<AuditLog[]>(httpClient.get('/admin/system/audit-logs')) },
   async loginLogs() { return unwrap<LoginLog[]>(httpClient.get('/admin/system/login-logs')) },
+  async notificationTemplates() { return unwrap<NotificationTemplate[]>(httpClient.get('/admin/notifications/templates')) },
+  async createNotificationTemplate(payload: NotificationTemplatePayload) { return unwrap<NotificationTemplate>(httpClient.post('/admin/notifications/templates', payload)) },
+  async updateNotificationTemplate(id: string, payload: NotificationTemplatePayload) { return unwrap<NotificationTemplate>(httpClient.put(`/admin/notifications/templates/${id}`, payload)) },
+  async notificationSendLogs() { return unwrap<NotificationSendLog[]>(httpClient.get('/admin/notifications/send-logs')) },
+  async retryNotificationSendLog(id: string) { await unwrap<null>(httpClient.post(`/admin/notifications/send-logs/${id}/retry`)) },
 }
 
 async function unwrap<T>(request: Promise<{ data: Result<T> }>): Promise<T> { return (await request).data.data }

@@ -11,7 +11,9 @@ import org.junit.jupiter.api.Test;
 import org.redisson.api.RLock;
 import org.redisson.api.RedissonClient;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -56,6 +58,26 @@ class NotificationDeliveryServiceImplTests {
         verify(sender).send(any(org.springframework.mail.SimpleMailMessage.class));
         verify(logs).updateById(log);
         verify(lock).unlock();
+    }
+
+    @Test
+    void usesConfiguredFromAddressForOutgoingEmail() {
+        NotificationSendLog log = pendingLog(4L, 0);
+        NotificationMessage message = new NotificationMessage();
+        message.setTitle("提醒"); message.setContent("请处理待办");
+        JavaMailSender sender = mock(JavaMailSender.class);
+        ReflectionTestUtils.setField(service, "mailFrom", "no-reply@example.test");
+        when(lock.tryLock()).thenReturn(true);
+        when(logs.selectList(any())).thenReturn(List.of(log));
+        when(messages.selectById(4L)).thenReturn(message);
+        when(recipients.emailOf(10L)).thenReturn(Optional.of("employee@example.com"));
+        when(mailSenders.getIfAvailable()).thenReturn(sender);
+
+        service.retryPendingEmails();
+
+        var mail = org.mockito.ArgumentCaptor.forClass(SimpleMailMessage.class);
+        verify(sender).send(mail.capture());
+        assertEquals("no-reply@example.test", mail.getValue().getFrom());
     }
 
     @Test
