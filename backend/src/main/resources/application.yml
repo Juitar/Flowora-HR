@@ -29,10 +29,11 @@ spring:
     default-encoding: UTF-8
     test-connection: ${MAIL_TEST_CONNECTION:false}
     ssl:
-      enabled: ${MAIL_SSL_ENABLED:false}
+      enabled: ${MAIL_SMTP_SSL_ENABLE:false}
     properties:
       "[mail.smtp.auth]": ${MAIL_SMTP_AUTH:true}
-      "[mail.smtp.starttls.enable]": ${MAIL_STARTTLS_ENABLED:true}
+      "[mail.smtp.starttls.enable]": ${MAIL_SMTP_STARTTLS_ENABLE:false}
+      "[mail.smtp.starttls.required]": ${MAIL_SMTP_STARTTLS_REQUIRED:false}
       "[mail.smtp.connectiontimeout]": ${MAIL_CONNECTION_TIMEOUT_MS:5000}
       "[mail.smtp.timeout]": ${MAIL_READ_TIMEOUT_MS:5000}
       "[mail.smtp.writetimeout]": ${MAIL_WRITE_TIMEOUT_MS:5000}
