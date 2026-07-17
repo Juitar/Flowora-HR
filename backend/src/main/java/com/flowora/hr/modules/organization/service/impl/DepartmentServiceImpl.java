@@ -38,7 +38,6 @@ import java.util.Collection;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -71,7 +70,7 @@ public class DepartmentServiceImpl implements DepartmentService {
         }
 
         long departmentId = IdWorker.getId();
-        String code = generatedCode(departmentId);
+        String code = generatedCode();
         ensureCodeUnique(code);
         Department department = new Department();
         department.setId(departmentId);
@@ -423,13 +422,14 @@ public class DepartmentServiceImpl implements DepartmentService {
         }
     }
 
-    private String generatedCode(long departmentId) {
-        long space = 78_364_164L;
-        long candidate = Math.floorMod(departmentId, space);
-        for (long offset = 0; offset < space; offset++) {
-            String suffix = Long.toString((candidate + offset) % space, 36).toUpperCase(Locale.ROOT);
-            String code = "D" + "0".repeat(7 - suffix.length()) + suffix;
-            if (departmentMapper.selectCount(new LambdaQueryWrapper<Department>().eq(Department::getCode, code)) == 0) {
+    private String generatedCode() {
+        Set<String> occupiedCodes = departmentMapper.selectAllIncludingDeleted().stream()
+                .map(Department::getCode)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        for (int value = 0; value < 100; value++) {
+            String code = String.format("%02d", value);
+            if (!occupiedCodes.contains(code)) {
                 return code;
             }
         }
