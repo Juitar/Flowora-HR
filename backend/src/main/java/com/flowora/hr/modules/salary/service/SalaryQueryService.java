@@ -7,6 +7,7 @@ import com.flowora.hr.modules.salary.vo.SalaryBatchView;
 import com.flowora.hr.modules.salary.entity.SalaryAccount;
 import com.flowora.hr.modules.salary.vo.SalaryAccountView;
 import com.flowora.hr.modules.salary.vo.SalaryItemView;
+import com.flowora.hr.modules.salary.vo.SalaryOverviewView;
 
 import java.util.List;
 
@@ -21,4 +22,6 @@ public interface SalaryQueryService {
     SalaryBatchDetailsView batchDetails(Long batchId);
 
     List<PayslipListView> myPayslips(Long employeeId);
+
+    SalaryOverviewView overview(String month, List<Long> employeeIds);
 }

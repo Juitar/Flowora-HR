@@ -116,5 +116,17 @@ export interface SalaryBatchDetails {
   adjustments: SalaryAdjustment[]
 }
 
+export interface SalaryOverview {
+  salaryMonth: string
+  batchCount: number
+  employeeCount: number
+  totalGrossSalary: number
+  totalDeduction: number
+  totalTax: number
+  totalNetSalary: number
+  statusDistribution: Array<{ status: string; count: number }>
+  netSalaryTrend: Array<{ month: string; value: number }>
+}
+
 export type RemoteStatus = 'idle' | 'loading' | 'success' | 'empty' | 'forbidden' | 'unavailable' | 'error'
 export interface RemoteState<T> { status: RemoteStatus; data?: T; message?: string }
