@@ -100,9 +100,6 @@ public class ReportDashboardServiceImpl implements ReportDashboardService {
         if (requesterId == null || requesterId <= 0) {
             return invalidHr(month, departments, "HR 概览缺少查询人上下文");
         }
-        if (!employees.isEmpty() && departments.isEmpty()) {
-            return invalidHr(month, departments, "HR 概览缺少对应的授权部门范围");
-        }
         ReportEmployeeDimensionGateway employeeGateway = employeeGatewayProvider.getIfAvailable();
         ReportDepartureStatisticsGateway departureGateway = departureGatewayProvider.getIfAvailable();
         ReportPendingApprovalGateway approvalGateway = pendingApprovalGatewayProvider.getIfAvailable();
@@ -113,21 +110,25 @@ public class ReportDashboardServiceImpl implements ReportDashboardService {
             String requestId = UUID.randomUUID().toString();
             Map<Long, ReportEmployeeDimensionSource> dimensions = employeeDimensions(
                     employeeGateway, employees, value, requesterId);
-            if (dimensions.values().stream().anyMatch(item -> !departments.contains(item.departmentId()))) {
-                return invalidHr(month, departments, "HR 概览员工与授权部门范围不一致");
+            if (departments.isEmpty()) {
+                departments = departmentIds(dimensions);
+            }
+            List<Long> resolvedDepartments = departments;
+            if (dimensions.values().stream().anyMatch(item -> !resolvedDepartments.contains(item.departmentId()))) {
+                return invalidHr(month, resolvedDepartments, "HR 概览员工与授权部门范围不一致");
             }
             List<Long> activeEmployees = dimensions.values().stream()
                     .filter(item -> ACTIVE_STATUSES.contains(item.employmentStatus()))
                     .map(ReportEmployeeDimensionSource::employeeId).toList();
             Map<Long, ConfirmedMonthlySummary> attendance = attendance(activeEmployees, month);
             if (attendance.size() != activeEmployees.size()) {
-                return invalidHr(month, departments, "HR 概览存在缺失或未确认的考勤月报");
+                return invalidHr(month, resolvedDepartments, "HR 概览存在缺失或未确认的考勤月报");
             }
             ReportDepartureStatisticsResult departures = departureGateway.query(
-                    new ReportDepartureStatisticsQuery(month, departments, requesterId, requestId));
+                    new ReportDepartureStatisticsQuery(month, resolvedDepartments, requesterId, requestId));
             int pending = approvalGateway.countPending(requesterId, requestId);
             if (departures == null || departures.effectiveDepartureCount() < 0 || pending < 0) {
-                return invalidHr(month, departments, "HR 概览跨模块统计结果不合法");
+                return invalidHr(month, resolvedDepartments, "HR 概览跨模块统计结果不合法");
             }
 
             Map<String, BigDecimal> metrics = new LinkedHashMap<>();
@@ -142,7 +143,7 @@ public class ReportDashboardServiceImpl implements ReportDashboardService {
             metrics.put("ATTENDANCE_ANOMALY_COUNT", decimal(attendance.values().stream()
                     .filter(this::hasAttendanceAnomaly).count()));
             return new ReportQualityResponse<>(new HrDashboardData(month, Map.copyOf(metrics)), "VALID",
-                    LocalDateTime.now(), issueCount(month, departments), false, null);
+                    LocalDateTime.now(), issueCount(month, resolvedDepartments), false, null);
         } catch (RuntimeException exception) {
             return invalidHr(month, departments, "HR 概览实时聚合失败");
         }
@@ -153,6 +154,12 @@ public class ReportDashboardServiceImpl implements ReportDashboardService {
                                                                            List<Long> employeeIds,
                                                                            List<Long> departmentIds,
                                                                            Long requesterId) {
+        return department(month, employeeIds, departmentIds, requesterId, null);
+    }
+
+    private ReportQualityResponse<List<DepartmentDashboardRow>> department(
+            String month, List<Long> employeeIds, List<Long> departmentIds, Long requesterId,
+            Map<Long, ReportEmployeeDimensionSource> preparedDimensions) {
         YearMonth value = parseMonth(month);
         List<Long> employees;
         List<Long> departments;
@@ -162,19 +169,18 @@ public class ReportDashboardServiceImpl implements ReportDashboardService {
         } catch (IllegalArgumentException exception) {
             return invalidDepartment(month, List.of(), "部门仪表盘数据范围不合法");
         }
-        if (departments.isEmpty()) {
-            return new ReportQualityResponse<>(List.of(), "VALID", LocalDateTime.now(), 0, false, null);
-        }
-        List<ReportDeptMonthlySummary> sources = departmentMapper.selectList(
-                new LambdaQueryWrapper<ReportDeptMonthlySummary>()
-                        .eq(ReportDeptMonthlySummary::getSummaryMonth, month)
-                        .in(ReportDeptMonthlySummary::getDepartmentId, departments)
-                        .orderByAsc(ReportDeptMonthlySummary::getDepartmentId));
-        if (sources.size() == departments.size() && sources.stream().allMatch(this::validStoredDepartment)) {
-            LocalDateTime asOf = sources.stream().map(ReportDeptMonthlySummary::getQualityCheckedTime)
-                    .max(LocalDateTime::compareTo).orElse(LocalDateTime.now());
-            return new ReportQualityResponse<>(sources.stream().map(this::row).toList(), "VALID", asOf,
-                    issueCount(month, departments), false, null);
+        if (!departments.isEmpty()) {
+            List<ReportDeptMonthlySummary> sources = departmentMapper.selectList(
+                    new LambdaQueryWrapper<ReportDeptMonthlySummary>()
+                            .eq(ReportDeptMonthlySummary::getSummaryMonth, month)
+                            .in(ReportDeptMonthlySummary::getDepartmentId, departments)
+                            .orderByAsc(ReportDeptMonthlySummary::getDepartmentId));
+            if (sources.size() == departments.size() && sources.stream().allMatch(this::validStoredDepartment)) {
+                LocalDateTime asOf = sources.stream().map(ReportDeptMonthlySummary::getQualityCheckedTime)
+                        .max(LocalDateTime::compareTo).orElse(LocalDateTime.now());
+                return new ReportQualityResponse<>(sources.stream().map(this::row).toList(), "VALID", asOf,
+                        issueCount(month, departments), false, null);
+            }
         }
         if (requesterId == null || requesterId <= 0) {
             return invalidDepartment(month, departments, "部门仪表盘缺少查询人上下文");
@@ -184,11 +190,19 @@ public class ReportDashboardServiceImpl implements ReportDashboardService {
             return invalidDepartment(month, departments, "部门仪表盘实时聚合依赖尚未装配");
         }
         try {
-            Map<Long, ReportEmployeeDimensionSource> allDimensions = employeeDimensions(
-                    employeeGateway, employees, value, requesterId);
+            Map<Long, ReportEmployeeDimensionSource> allDimensions = preparedDimensions == null
+                    ? employeeDimensions(employeeGateway, employees, value, requesterId)
+                    : preparedDimensions;
+            if (departments.isEmpty()) {
+                departments = departmentIds(allDimensions);
+            }
+            if (departments.isEmpty()) {
+                return new ReportQualityResponse<>(List.of(), "VALID", LocalDateTime.now(), 0, false, null);
+            }
+            List<Long> resolvedDepartments = departments;
             Map<Long, ReportEmployeeDimensionSource> scopedDimensions = new LinkedHashMap<>();
             allDimensions.forEach((employeeId, dimension) -> {
-                if (departments.contains(dimension.departmentId())) {
+                if (resolvedDepartments.contains(dimension.departmentId())) {
                     scopedDimensions.put(employeeId, dimension);
                 }
             });
@@ -202,17 +216,17 @@ public class ReportDashboardServiceImpl implements ReportDashboardService {
             Map<Long, ConfirmedMonthlySummary> attendance = attendance(activeEmployees, month);
             if (attendance.size() != activeEmployees.size()
                     || attendance.values().stream().anyMatch(item -> !validDepartmentAttendance(item))) {
-                return invalidDepartment(month, departments, "部门仪表盘存在缺失或不合法的考勤月报");
+                return invalidDepartment(month, resolvedDepartments, "部门仪表盘存在缺失或不合法的考勤月报");
             }
             Map<Long, SalaryCostSource> salaryCosts = actualSalaryCosts(
                     List.copyOf(scopedDimensions.keySet()), month);
             if (!salaryCosts.isEmpty() && !salaryCosts.keySet().containsAll(activeEmployees)) {
-                return invalidDepartment(month, departments, "部门仪表盘实际薪资成本仅完成部分员工，不能汇总");
+                return invalidDepartment(month, resolvedDepartments, "部门仪表盘实际薪资成本仅完成部分员工，不能汇总");
             }
-            List<DepartmentDashboardRow> rows = departments.stream().map(departmentId -> aggregateDepartment(
+            List<DepartmentDashboardRow> rows = resolvedDepartments.stream().map(departmentId -> aggregateDepartment(
                     departmentId, month, dimensions, scopedDimensions, attendance, salaryCosts)).toList();
             return new ReportQualityResponse<>(rows, "VALID", LocalDateTime.now(),
-                    issueCount(month, departments), false, null);
+                    issueCount(month, resolvedDepartments), false, null);
         } catch (RuntimeException exception) {
             return invalidDepartment(month, departments, "部门仪表盘实时聚合失败");
         }
@@ -243,18 +257,34 @@ public class ReportDashboardServiceImpl implements ReportDashboardService {
     public ReportQualityResponse<DecisionDashboardData> decision(String month, List<Long> employeeIds,
                                                                   List<Long> departmentIds,
                                                                   Long requesterId) {
+        Map<Long, ReportEmployeeDimensionSource> dimensions;
+        try {
+            ReportEmployeeDimensionGateway gateway = employeeGatewayProvider.getIfAvailable();
+            if (gateway == null || requesterId == null || requesterId <= 0) {
+                throw new IllegalStateException("决策看板员工维度查询依赖尚未装配");
+            }
+            dimensions = employeeDimensions(gateway, normalizedScope(employeeIds), parseMonth(month), requesterId);
+        } catch (RuntimeException exception) {
+            LOG.warn("Decision dashboard employee dimension query failed, requesterId={}, month={}, failureType={}",
+                    requesterId, month, exception.getClass().getSimpleName());
+            return new ReportQualityResponse<>(null, "INVALID", LocalDateTime.now(), 1, false,
+                    "决策看板员工范围聚合失败");
+        }
         ReportQualityResponse<List<DepartmentDashboardRow>> departments = department(
-                month, employeeIds, departmentIds, requesterId);
+                month, employeeIds, departmentIds, requesterId, dimensions);
         if (!"VALID".equals(departments.dataQualityStatus())) {
             return new ReportQualityResponse<>(null, departments.dataQualityStatus(), departments.dataAsOf(),
                     departments.qualityIssueCount(), departments.fallbackUsed(), departments.qualityMessage());
         }
         List<DepartmentDashboardRow> rows = departments.data();
+        List<Long> resolvedDepartmentIds = rows.stream().map(DepartmentDashboardRow::departmentId)
+                .filter(Objects::nonNull).distinct().toList();
         BigDecimal total = totalActualCost(rows);
         long abnormalBatches;
         try {
-            List<Long> decisionEmployees = scopedEmployees(
-                    month, employeeIds, departmentIds, requesterId);
+            List<Long> decisionEmployees = dimensions.values().stream()
+                    .filter(item -> resolvedDepartmentIds.contains(item.departmentId()))
+                    .map(ReportEmployeeDimensionSource::employeeId).toList();
             abnormalBatches = salaryReportQueryService.countAbnormalBatches(SalaryReportQuery.builder()
                     .salaryMonth(month).caliber("ACTUAL").employeeIds(decisionEmployees).build());
         } catch (RuntimeException exception) {
@@ -264,9 +294,10 @@ public class ReportDashboardServiceImpl implements ReportDashboardService {
                     Math.max(1, departments.qualityIssueCount()), false,
                     "决策看板异常薪资批次统计失败");
         }
-        List<DecisionDashboardData.MonthlyTrendValue> salaryTrend = trend(month, departmentIds, true, rows, total);
+        List<DecisionDashboardData.MonthlyTrendValue> salaryTrend = trend(
+                month, resolvedDepartmentIds, true, rows, total);
         List<DecisionDashboardData.MonthlyTrendValue> employeeTrend = trend(
-                month, departmentIds, false, rows, total);
+                month, resolvedDepartmentIds, false, rows, total);
         return new ReportQualityResponse<>(new DecisionDashboardData(month, "ACTUAL", total,
                 abnormalBatches, rows, salaryTrend, employeeTrend), "VALID", departments.dataAsOf(),
                 departments.qualityIssueCount(), false, null);
@@ -338,6 +369,11 @@ public class ReportDashboardServiceImpl implements ReportDashboardService {
         LinkedHashSet<Long> values = new LinkedHashSet<>(source);
         if (values.size() != source.size()) throw new IllegalArgumentException("统计范围不能重复");
         return List.copyOf(values);
+    }
+
+    private List<Long> departmentIds(Map<Long, ReportEmployeeDimensionSource> dimensions) {
+        return dimensions.values().stream().map(ReportEmployeeDimensionSource::departmentId)
+                .filter(Objects::nonNull).distinct().sorted().toList();
     }
 
     private ReportQualityResponse<HrDashboardData> invalidHr(String month, List<Long> departmentIds,
@@ -480,19 +516,6 @@ public class ReportDashboardServiceImpl implements ReportDashboardService {
         return new DepartmentDashboardRow(departmentId, month, employees.size(), attendanceRate,
                 lateEmployees, leaveEmployees, earlyLeaveEmployees, absenceDays, overtimeHours,
                 salaryCost, averageSalary, "ACTUAL", "VALID");
-    }
-
-    private List<Long> scopedEmployees(String month, List<Long> employeeIds,
-                                       List<Long> departmentIds, Long requesterId) {
-        List<Long> employees = normalizedScope(employeeIds);
-        List<Long> departments = normalizedScope(departmentIds);
-        ReportEmployeeDimensionGateway gateway = employeeGatewayProvider.getIfAvailable();
-        if (gateway == null || requesterId == null || requesterId <= 0) {
-            throw new IllegalStateException("决策看板员工维度查询依赖尚未装配");
-        }
-        return employeeDimensions(gateway, employees, parseMonth(month), requesterId).values().stream()
-                .filter(item -> departments.contains(item.departmentId()))
-                .map(ReportEmployeeDimensionSource::employeeId).toList();
     }
 
     private BigDecimal totalActualCost(List<DepartmentDashboardRow> rows) {
