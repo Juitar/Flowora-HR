@@ -3,6 +3,7 @@ package com.flowora.hr.modules.ai.controller;
 import com.flowora.hr.common.exception.BusinessException;
 import com.flowora.hr.common.exception.ErrorCodes;
 import com.flowora.hr.common.security.PermissionGuard;
+import com.flowora.hr.common.security.CurrentUserProvider;
 import com.flowora.hr.modules.ai.service.AiAssistantService;
 import com.flowora.hr.modules.ai.tool.ToolRegistry;
 import org.junit.jupiter.api.Test;
@@ -27,7 +28,7 @@ class AiAssistantControllerPermissionTests {
         PermissionGuard permissions = mock(PermissionGuard.class);
         doThrow(new BusinessException(ErrorCodes.FORBIDDEN, "denied"))
                 .when(permissions).require(deniedPermission);
-        return new AiAssistantController(ai, tools, permissions);
+        return new AiAssistantController(ai, tools, permissions, mock(CurrentUserProvider.class));
     }
 
     private void assertDenied(Runnable invocation) {

@@ -6,6 +6,7 @@ import com.flowora.hr.common.security.CurrentUserProvider;
 import com.flowora.hr.modules.ai.entity.AiActionDraft;
 import com.flowora.hr.modules.ai.entity.AiMessage;
 import com.flowora.hr.modules.ai.entity.AiSession;
+import com.flowora.hr.modules.ai.entity.AiFeedback;
 import com.flowora.hr.modules.ai.mapper.AiActionDraftMapper;
 import com.flowora.hr.modules.ai.mapper.AiFeedbackMapper;
 import com.flowora.hr.modules.ai.mapper.AiMessageMapper;
@@ -13,6 +14,12 @@ import com.flowora.hr.modules.ai.mapper.AiSessionMapper;
 import com.flowora.hr.modules.ai.service.LlmGateway;
 import com.flowora.hr.modules.ai.service.FloraSystemPrompt;
 import com.flowora.hr.modules.ai.service.AiTodoFacade;
+import com.flowora.hr.modules.ai.service.AiRuntimeStore;
+import com.flowora.hr.modules.ai.service.AiIntentClassifier;
+import com.flowora.hr.modules.ai.service.AiIntentDecision;
+import com.flowora.hr.modules.ai.service.AiIntentType;
+import com.flowora.hr.modules.ai.tool.BusinessTool;
+import com.flowora.hr.modules.ai.tool.ToolRegistry;
 import com.flowora.hr.modules.ai.service.impl.AiAssistantServiceImpl;
 import com.flowora.hr.modules.system.service.AuditService;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
@@ -23,6 +30,8 @@ import org.junit.jupiter.api.Test;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 
 import java.time.LocalDateTime;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
@@ -42,16 +51,26 @@ class AiAssistantServiceImplTests {
     private final LlmGateway gateway = mock(LlmGateway.class);
     private final AuditService audit = mock(AuditService.class);
     private final AiTodoFacade todoFacade = mock(AiTodoFacade.class);
+    private final AiRuntimeStore runtime = mock(AiRuntimeStore.class);
+    private final AiIntentClassifier intents = mock(AiIntentClassifier.class);
+    private final ToolRegistry tools = mock(ToolRegistry.class);
     private AiAssistantServiceImpl service;
 
     @BeforeEach
     void setUp() {
-        reset(users, sessions, messages, drafts, feedbacks, gateway, audit, todoFacade);
+        reset(users, sessions, messages, drafts, feedbacks, gateway, audit, todoFacade, runtime, intents, tools);
         if (TableInfoHelper.getTableInfo(AiSession.class) == null) {
             TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""), AiSession.class);
         }
+        if (TableInfoHelper.getTableInfo(AiActionDraft.class) == null) {
+            TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""), AiActionDraft.class);
+        }
         when(users.currentUser()).thenReturn(new CurrentUser(10L, 100L, "employee-10", Set.of()));
-        service = new AiAssistantServiceImpl(users, sessions, messages, drafts, feedbacks, gateway, audit, todoFacade);
+        when(runtime.acquireSessionCreation(anyLong(), anyString(), anyString())).thenReturn(true);
+        when(runtime.acquireSessionRun(anyLong(), anyString())).thenReturn(true);
+        when(runtime.eventsAfter(anyLong(), anyInt())).thenReturn(java.util.List.of());
+        when(intents.classify(anyString(), anyString(), any())).thenReturn(new AiIntentDecision(AiIntentType.GENERAL_QA, 1D, null, false));
+        service = new AiAssistantServiceImpl(users, sessions, messages, drafts, feedbacks, gateway, audit, todoFacade, runtime, intents, tools, new com.fasterxml.jackson.databind.ObjectMapper());
     }
 
     @Test
@@ -69,6 +88,43 @@ class AiAssistantServiceImplTests {
         assertEquals("新会话", result.getTitle());
         verify(sessions).insert(result);
         verify(sessions, never()).selectOne(any());
+    }
+
+    @Test
+    void reusesSessionForTheSameCreationRequest() {
+        AiSession existing = session(9L, 10L);
+        when(runtime.findCreatedSession(10L, "request-same")).thenReturn(9L);
+        when(sessions.selectById(9L)).thenReturn(existing);
+
+        assertSame(existing, service.createSession("request-same", "ignored", "/dashboard"));
+        verify(sessions, never()).insert(any(AiSession.class));
+    }
+
+    @Test
+    void rejectsASecondGenerationInTheSameSession() {
+        when(sessions.selectById(1L)).thenReturn(session(1L, 10L));
+        when(messages.selectOne(any())).thenReturn(null);
+        when(runtime.acquireSessionRun(eq(1L), anyString())).thenReturn(false);
+
+        assertThrows(BusinessException.class,
+                () -> service.stream(1L, "request-lock", "client-lock", "继续生成", "/dashboard"));
+        verify(messages, never()).insert(any(AiMessage.class));
+    }
+
+    @Test
+    void updatesExistingFeedbackForTheSameUserAndMessage() {
+        AiMessage assistant = message(12L, 1L, 10L);
+        assistant.setRole("ASSISTANT");
+        AiFeedback existing = new AiFeedback();
+        existing.setId(20L);
+        when(messages.selectById(12L)).thenReturn(assistant);
+        when(feedbacks.selectOne(any())).thenReturn(existing);
+
+        service.feedback(12L, "HELPFUL", null, "有帮助");
+
+        assertEquals("HELPFUL", existing.getFeedbackType());
+        verify(feedbacks).updateById(existing);
+        verify(feedbacks, never()).insert(any(AiFeedback.class));
     }
 
     @Test
@@ -108,7 +164,7 @@ class AiAssistantServiceImplTests {
         service.cancel(12L);
 
         verify(messages, times(1)).updateById((AiMessage) argThat((AiMessage message) ->
-                "CANCELLED".equals(message.getStatus()) && Integer.valueOf(1).equals(message.getLastSequence())));
+                "CANCELLED".equals(message.getStatus()) && Integer.valueOf(2).equals(message.getLastSequence())));
     }
 
     @Test
@@ -117,9 +173,9 @@ class AiAssistantServiceImplTests {
         when(messages.selectById(2L)).thenReturn(message(2L, 1L, 10L));
 
         assertThrows(BusinessException.class,
-                () -> service.createDraft(1L, 2L, "CREATE_LEAVE", "approval", "HIGH", "{}"));
+                () -> service.createDraft(1L, 2L, "LEAVE_DRAFT", "attendance", "HIGH", "{}"));
         assertThrows(BusinessException.class,
-                () -> service.createDraft(1L, 2L, "CREATE_LEAVE", "approval", "CRITICAL", "{}"));
+                () -> service.createDraft(1L, 2L, "LEAVE_DRAFT", "attendance", "CRITICAL", "{}"));
         verify(drafts, never()).insert(any(AiActionDraft.class));
     }
 
@@ -129,7 +185,7 @@ class AiAssistantServiceImplTests {
         when(messages.selectById(2L)).thenReturn(message(2L, 3L, 10L));
 
         assertThrows(BusinessException.class,
-                () -> service.createDraft(1L, 2L, "CREATE_LEAVE", "approval", "LOW", "{}"));
+                () -> service.createDraft(1L, 2L, "LEAVE_DRAFT", "attendance", "LOW", "{}"));
     }
 
     @Test
@@ -145,16 +201,113 @@ class AiAssistantServiceImplTests {
     void returnsOneTimePrefillTokenWhenAdoptingAnActiveDraft() {
         AiActionDraft active = draft(5L, "ACTIVE", LocalDateTime.now().plusMinutes(10), 0);
         when(drafts.selectById(5L)).thenReturn(active);
+        active.setActionType("LEAVE_DRAFT");
+        active.setTargetModule("attendance");
 
         Map<String, Object> response = service.adoptDraft(5L, 0);
 
-        assertEquals("/approval", response.get("redirectRoute"));
+        assertEquals("/me/attendance/leaves/new", response.get("redirectRoute"));
         assertTrue(((String) response.get("prefillToken")).length() > 20);
         assertEquals("ADOPTED", active.getStatus());
         assertNotNull(active.getPrefillTokenHash());
         assertEquals(1, active.getVersion());
         verify(drafts).updateById(active);
         verify(audit).record(any());
+    }
+
+    @Test
+    void consumesAnAdoptedPrefillTokenOnlyWhenTheConditionalUpdateSucceeds() throws Exception {
+        String token = "prefill-once";
+        AiActionDraft adopted = draft(8L, "ADOPTED", LocalDateTime.now().plusMinutes(10), 1);
+        adopted.setActionType("LEAVE_DRAFT");
+        adopted.setTargetModule("attendance");
+        adopted.setBusinessPayload("{\"leaveType\":\"ANNUAL\"}");
+        adopted.setPrefillTokenHash(java.util.HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                .digest(token.getBytes(StandardCharsets.UTF_8))));
+        when(users.currentUser()).thenReturn(new CurrentUser(10L, 100L, "employee-10", Set.of("att:leave:apply")));
+        when(drafts.selectOne(any())).thenReturn(adopted);
+        when(drafts.update(any(), any())).thenReturn(1);
+
+        Map<String, Object> prefill = service.consumePrefill(token);
+
+        assertEquals("/me/attendance/leaves/new", prefill.get("redirectRoute"));
+        assertEquals("LEAVE_DRAFT", prefill.get("actionType"));
+        verify(drafts).update(any(), any());
+    }
+
+    @Test
+    void rejectsASecondPrefillConsumptionWhenTheConditionalUpdateMisses() throws Exception {
+        String token = "prefill-used";
+        AiActionDraft adopted = draft(8L, "ADOPTED", LocalDateTime.now().plusMinutes(10), 1);
+        adopted.setActionType("LEAVE_DRAFT");
+        adopted.setTargetModule("attendance");
+        adopted.setBusinessPayload("{}");
+        adopted.setPrefillTokenHash(java.util.HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                .digest(token.getBytes(StandardCharsets.UTF_8))));
+        when(users.currentUser()).thenReturn(new CurrentUser(10L, 100L, "employee-10", Set.of("att:leave:apply")));
+        when(drafts.selectOne(any())).thenReturn(adopted);
+        when(drafts.update(any(), any())).thenReturn(0);
+
+        assertThrows(BusinessException.class, () -> service.consumePrefill(token));
+    }
+
+    @Test
+    void createsLeaveDraftWithADirectReplyWithoutCallingTheLlm() {
+        AiSession active = session(1L, 10L);
+        AtomicReference<AiMessage> assistant = streamMessages(active);
+        when(users.currentUser()).thenReturn(new CurrentUser(10L, 100L, "employee-10", Set.of("att:leave:apply")));
+        when(intents.classify(anyString(), anyString(), any())).thenReturn(new AiIntentDecision(AiIntentType.LEAVE_DRAFT, 1D, null, false));
+        doAnswer(invocation -> { invocation.getArgument(0, AiActionDraft.class).setId(22L); return 1; }).when(drafts).insert(any(AiActionDraft.class));
+
+        service.stream(1L, "request-leave", "client-leave", "帮我写个请假草稿，我想申请年假", "/dashboard");
+
+        verify(drafts, timeout(TimeUnit.SECONDS.toMillis(1))).insert(org.mockito.ArgumentMatchers.<AiActionDraft>argThat(draft ->
+                "LEAVE_DRAFT".equals(draft.getActionType()) && draft.getBusinessPayload().contains("ANNUAL")));
+        verify(gateway, after(TimeUnit.MILLISECONDS.toMillis(200)).never()).streamWithSystemEvents(any(), any(), any(), any(), any(), any());
+        verify(messages, timeout(TimeUnit.SECONDS.toMillis(1))).updateById(org.mockito.ArgumentMatchers.<AiMessage>argThat(message ->
+                "SUCCESS".equals(message.getStatus()) && message.getContentSummary() != null
+                        && message.getContentSummary().contains("已创建年假申请草稿")));
+        assertNotNull(assistant.get());
+    }
+
+    @Test
+    void fillsPendingLeaveDraftFromFollowUpWithoutCallingTheLlm() {
+        AiSession active = session(1L, 10L);
+        streamMessages(active);
+        AiActionDraft pending = draft(22L, "PENDING", LocalDateTime.now().plusMinutes(10), 0);
+        pending.setSessionId(1L);
+        pending.setActionType("LEAVE_DRAFT");
+        pending.setTargetModule("attendance");
+        pending.setBusinessPayload("{\"leaveType\":\"ANNUAL\"}");
+        when(intents.classify(anyString(), anyString(), any())).thenReturn(new AiIntentDecision(AiIntentType.GENERAL_QA, 0D, null, false));
+        when(drafts.selectOne(any())).thenReturn(pending);
+        when(drafts.updateById(pending)).thenReturn(1);
+
+        service.stream(1L, "request-follow-up", "client-follow-up", "今天开始，后天结束，我家里有事情", "/dashboard");
+
+        verify(drafts, timeout(TimeUnit.SECONDS.toMillis(1))).updateById(pending);
+        assertTrue(pending.getBusinessPayload().contains("家庭事务"));
+        assertTrue(pending.getBusinessPayload().contains(LocalDateTime.now().toLocalDate().toString()));
+        verify(gateway, after(TimeUnit.MILLISECONDS.toMillis(200)).never()).streamWithSystemEvents(any(), any(), any(), any(), any(), any());
+        verify(messages, timeout(TimeUnit.SECONDS.toMillis(1))).updateById(org.mockito.ArgumentMatchers.<AiMessage>argThat(message ->
+                "SUCCESS".equals(message.getStatus()) && message.getContentSummary() != null
+                        && message.getContentSummary().contains("已更新年假申请草稿")));
+    }
+
+    @Test
+    void returnsActualToolFailureInsteadOfPromptingTheLlm() {
+        AiSession active = session(1L, 10L);
+        streamMessages(active);
+        when(intents.classify(anyString(), anyString(), any())).thenReturn(new AiIntentDecision(AiIntentType.TODO_SUMMARY, 1D, null, false));
+        when(tools.execute(any(), any(), eq("self.todos"), any(), any()))
+                .thenReturn(new BusinessTool.ToolResult("BLOCKED", null, null, "TOOL_NOT_AVAILABLE"));
+
+        service.stream(1L, "request-todos", "client-todos", "总结我的今日待办", "/dashboard");
+
+        verify(gateway, after(TimeUnit.MILLISECONDS.toMillis(200)).never()).streamWithSystemEvents(any(), any(), any(), any(), any(), any());
+        verify(messages, timeout(TimeUnit.SECONDS.toMillis(1))).updateById(org.mockito.ArgumentMatchers.<AiMessage>argThat(message ->
+                "PARTIAL_SUCCESS".equals(message.getStatus()) && message.getContentSummary() != null
+                        && message.getContentSummary().contains("没有这项数据的访问权限")));
     }
 
     @Test
@@ -203,9 +356,13 @@ class AiAssistantServiceImplTests {
         service.stream(1L, "request-1", "client-async", "请总结待办", "/dashboard");
 
         verify(gateway, timeout(TimeUnit.SECONDS.toMillis(1))).streamWithSystemEvents(any(), any(), any(), any(), any(), any());
-        verify(messages, never()).updateById(any(AiMessage.class));
+        verify(messages, never()).updateById((AiMessage) argThat((AiMessage message) ->
+                message.getStatus() != null && Set.of("SUCCESS", "PARTIAL_SUCCESS", "FAILED", "CANCELLED").contains(message.getStatus())
+                        && message.getContentSummary() != null));
         onDelta.get().accept(new LlmGateway.Delta("异步内容", LlmGateway.Delta.Type.ANSWER));
-        verify(messages, never()).updateById(any(AiMessage.class));
+        verify(messages, never()).updateById((AiMessage) argThat((AiMessage message) ->
+                message.getStatus() != null && Set.of("SUCCESS", "PARTIAL_SUCCESS", "FAILED", "CANCELLED").contains(message.getStatus())
+                        && message.getContentSummary() != null));
         onComplete.get().run();
         verify(messages).updateById((AiMessage) argThat((AiMessage message) ->
                 "SUCCESS".equals(message.getStatus()) && "异步内容".equals(message.getContentSummary())));
@@ -239,6 +396,20 @@ class AiAssistantServiceImplTests {
         AiSession value = new AiSession();
         value.setId(id); value.setUserId(userId); value.setStatus("ACTIVE"); value.setVersion(0); value.setIsDeleted(0);
         return value;
+    }
+
+    private AtomicReference<AiMessage> streamMessages(AiSession active) {
+        AtomicReference<AiMessage> assistant = new AtomicReference<>();
+        when(sessions.selectById(active.getId())).thenReturn(active);
+        when(messages.selectOne(any())).thenReturn(null);
+        doAnswer(invocation -> {
+            AiMessage value = invocation.getArgument(0);
+            value.setId("USER".equals(value.getRole()) ? 11L : 12L);
+            if ("ASSISTANT".equals(value.getRole())) assistant.set(value);
+            return 1;
+        }).when(messages).insert(any(AiMessage.class));
+        when(messages.selectById(12L)).thenAnswer(invocation -> assistant.get());
+        return assistant;
     }
 
     private AiMessage message(Long id, Long sessionId, Long userId) {

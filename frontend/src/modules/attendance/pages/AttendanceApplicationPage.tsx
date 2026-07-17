@@ -1,10 +1,11 @@
 import { ArrowLeftOutlined, CalendarOutlined, CheckCircleOutlined, ClockCircleOutlined, FileDoneOutlined } from '@ant-design/icons'
 import { Alert, Button, DatePicker, Form, Input, InputNumber, Result, Select, Space, Typography, message } from 'antd'
 import dayjs, { type Dayjs } from 'dayjs'
-import { useRef, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import HeroArtwork from '../../../assets/illustrations/heroes/hero_main2.svg?react'
 import { attendanceApi } from '../api/attendanceApi'
+import { aiApi } from '../../ai/api'
 import type { AttendanceApplicationResult } from '../types/attendance'
 import '../styles/attendance.css'
 
@@ -37,7 +38,29 @@ export default function AttendanceApplicationPage({ kind }: { kind: ApplicationK
   const [result, setResult] = useState<AttendanceApplicationResult>()
   const idempotency = useRef<{ fingerprint: string; requestId: string }>()
   const navigate = useNavigate()
+  const location = useLocation()
   const meta = copy[kind]
+
+  useEffect(() => {
+    const token = (location.state as { aiPrefillToken?: string } | null)?.aiPrefillToken
+    if (!token) return
+    let cancelled = false
+    void aiApi.consumePrefill(token).then((prefill) => {
+      if (cancelled || !matchesPrefill(kind, prefill.actionType)) return
+      const payload = prefill.payload
+      if (kind === 'leave' || kind === 'overtime') {
+        const start = readDate(payload.startTime)
+        const end = readDate(payload.endTime)
+        form.setFieldsValue({ period: start && end ? [start, end] : undefined, durationHours: numberValue(payload.durationHours), reason: stringValue(payload.reason), ...(kind === 'leave' ? { leaveType: leaveTypeValue(payload.leaveType) } : { convertType: convertTypeValue(payload.convertType) }) })
+      } else {
+        form.setFieldsValue({ repairTime: readDate(payload.repairTime), checkType: checkTypeValue(payload.checkType), reason: stringValue(payload.reason) })
+      }
+      message.info('已载入 AI 草稿，请核对后自行提交')
+    }).catch((error) => { if (!cancelled) message.error(error instanceof Error ? error.message : 'AI 草稿预填失败') }).finally(() => {
+      if (!cancelled) navigate(location.pathname, { replace: true, state: null })
+    })
+    return () => { cancelled = true }
+  }, [form, kind, location.pathname, location.state, navigate])
 
   const submit = async () => {
     const values = await form.validateFields()
@@ -110,6 +133,13 @@ export default function AttendanceApplicationPage({ kind }: { kind: ApplicationK
 }
 
 function localDateTime(value: Dayjs): string { return value.format('YYYY-MM-DDTHH:mm:ss') }
+function readDate(value: unknown): Dayjs | undefined { return typeof value === 'string' && dayjs(value).isValid() ? dayjs(value) : undefined }
+function stringValue(value: unknown): string | undefined { return typeof value === 'string' ? value : undefined }
+function numberValue(value: unknown): number | undefined { return typeof value === 'number' && Number.isFinite(value) ? value : undefined }
+function leaveTypeValue(value: unknown): FormValues['leaveType'] { return ['ANNUAL', 'SICK', 'PERSONAL', 'MARRIAGE', 'MATERNITY', 'BEREAVEMENT', 'COMP_TIME'].includes(String(value)) ? String(value) as FormValues['leaveType'] : undefined }
+function convertTypeValue(value: unknown): FormValues['convertType'] { return value === 'PAY' || value === 'COMP_TIME' ? value : undefined }
+function checkTypeValue(value: unknown): FormValues['checkType'] { return value === 'ON_DUTY' || value === 'OFF_DUTY' ? value : undefined }
+function matchesPrefill(kind: ApplicationKind, action: string): boolean { return (kind === 'leave' && action === 'LEAVE_DRAFT') || (kind === 'overtime' && action === 'OVERTIME_DRAFT') || (kind === 'repair' && action === 'REPAIR_DRAFT') }
 function serialize(values: FormValues): Record<string, unknown> {
   return { ...values, period: values.period?.map(localDateTime), repairTime: values.repairTime ? localDateTime(values.repairTime) : undefined, reason: values.reason?.trim() }
 }

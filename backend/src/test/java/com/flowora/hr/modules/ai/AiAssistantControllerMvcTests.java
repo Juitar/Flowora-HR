@@ -4,8 +4,10 @@ import com.flowora.hr.common.config.SecurityConfig;
 import com.flowora.hr.common.exception.BusinessException;
 import com.flowora.hr.common.exception.ErrorCodes;
 import com.flowora.hr.common.security.PermissionGuard;
+import com.flowora.hr.common.security.CurrentUserProvider;
 import com.flowora.hr.modules.ai.controller.AiAssistantController;
 import com.flowora.hr.modules.ai.service.AiAssistantService;
+import com.flowora.hr.modules.ai.service.PageContext;
 import com.flowora.hr.modules.ai.tool.ToolRegistry;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -18,6 +20,8 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -34,6 +38,7 @@ class AiAssistantControllerMvcTests {
     @MockitoBean private AiAssistantService ai;
     @MockitoBean private ToolRegistry tools;
     @MockitoBean private PermissionGuard permissions;
+    @MockitoBean private CurrentUserProvider users;
 
     @Test
     void rejectsAnonymousSessionAccess() throws Exception {
@@ -55,7 +60,7 @@ class AiAssistantControllerMvcTests {
     @WithMockUser(username = "employee-10")
     void opensAnEventStreamForAnAuthenticatedUser() throws Exception {
         SseEmitter emitter = new SseEmitter();
-        when(ai.stream(eq(9L), eq("request-9"), eq("client-9"), eq("请总结待办"), eq("/dashboard")))
+        when(ai.stream(eq(9L), eq("request-9"), eq("client-9"), eq("请总结待办"), any(PageContext.class)))
                 .thenReturn(emitter);
 
         mvc.perform(post("/api/v1/ai/sessions/9/messages/stream")
@@ -66,7 +71,9 @@ class AiAssistantControllerMvcTests {
                 .andExpect(request().asyncStarted())
                 .andExpect(status().isOk());
 
-        verify(ai).stream(9L, "request-9", "client-9", "请总结待办", "/dashboard");
+        verify(ai).stream(eq(9L), eq("request-9"), eq("client-9"), eq("请总结待办"),
+                org.mockito.ArgumentMatchers.<PageContext>argThat(context -> "/dashboard".equals(context.route())
+                        && Integer.valueOf(0).equals(context.contextVersion())));
     }
 
     @Test
