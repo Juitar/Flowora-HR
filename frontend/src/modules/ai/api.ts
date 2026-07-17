@@ -30,6 +30,22 @@ function transformAiResponse(data: unknown): unknown {
 
 const aiResponseConfig = { transformResponse: [transformAiResponse] }
 
+export function createPrefillConsumeSingleFlight<T>(request: (prefillToken: string) => Promise<T>) {
+  const requests = new Map<string, Promise<T>>()
+  return (prefillToken: string): Promise<T> => {
+    const existing = requests.get(prefillToken)
+    if (existing) return existing
+    const pending = request(prefillToken)
+    requests.set(prefillToken, pending)
+    void pending.catch(() => requests.delete(prefillToken))
+    return pending
+  }
+}
+
+const consumePrefillOnce = createPrefillConsumeSingleFlight((prefillToken: string) => httpClient
+  .post<Result<AiDraftPrefill>>('/v1/ai/action-drafts/prefill/consume', { prefillToken }, aiResponseConfig)
+  .then((response) => response.data.data))
+
 export const aiApi = {
   async capabilities(route: string): Promise<AiCapabilities> { const response = await httpClient.get<Result<AiCapabilities>>('/v1/ai/capabilities', { ...aiResponseConfig, params: { route } }); return response.data.data },
   async sessions(): Promise<AiSession[]> { const response = await httpClient.get<Result<AiSession[]>>('/v1/ai/sessions', aiResponseConfig); return response.data.data },
@@ -43,25 +59,25 @@ export const aiApi = {
   async pageSuggestions(context: AiPageContext): Promise<{ route: string; contextVersion: number; suggestions: AiPageSuggestion[] }> { const response = await httpClient.post<Result<{ route: string; contextVersion: number; suggestions: AiPageSuggestion[] }>>('/v1/ai/page-suggestions', { route: context.route, context }); return response.data.data },
   async drafts(): Promise<AiDraft[]> { const response = await httpClient.get<Result<AiDraft[]>>('/v1/ai/action-drafts', aiResponseConfig); return response.data.data },
   async adoptDraft(id: string, version: number): Promise<AiDraftAdoption> { const response = await httpClient.post<Result<AiDraftAdoption>>(`/v1/ai/action-drafts/${id}/adopt`, { version }); return response.data.data },
-  async consumePrefill(prefillToken: string): Promise<AiDraftPrefill> { const response = await httpClient.post<Result<AiDraftPrefill>>('/v1/ai/action-drafts/prefill/consume', { prefillToken }, aiResponseConfig); return response.data.data },
+  consumePrefill(prefillToken: string): Promise<AiDraftPrefill> { return consumePrefillOnce(prefillToken) },
   async cancelDraft(id: string, version: number): Promise<void> { await httpClient.post<Result<null>>(`/v1/ai/action-drafts/${id}/cancel`, { version }) },
 }
 
-export async function streamAiMessage(input: { sessionId: string; question: string; context: AiPageContext; requestId?: string; clientMessageId?: string; onEvent: (name: string, event: AiStreamEvent) => void }): Promise<void> {
+export async function streamAiMessage(input: { sessionId: string; question: string; context: AiPageContext; requestId?: string; clientMessageId?: string; signal?: AbortSignal; onEvent: (name: string, event: AiStreamEvent) => void }): Promise<void> {
   const token = tokenStorage.get()
   const requestId = input.requestId ?? crypto.randomUUID()
   const clientMessageId = input.clientMessageId ?? crypto.randomUUID()
   const response = await fetch(`/api/v1/ai/sessions/${input.sessionId}/messages/stream`, {
-    method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json', 'X-Request-Id': requestId, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    method: 'POST', credentials: 'include', signal: input.signal, headers: { 'Content-Type': 'application/json', 'X-Request-Id': requestId, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
     body: JSON.stringify({ clientMessageId, question: input.question, content: input.question, route: input.context.route, context: input.context, mode: 'ANSWER' }),
   })
   await consumeAiStream(response, input.onEvent)
 }
 
-export async function reconnectAiMessage(input: { messageId: string; afterSequence: number; requestId?: string; onEvent: (name: string, event: AiStreamEvent) => void }): Promise<void> {
+export async function reconnectAiMessage(input: { messageId: string; afterSequence: number; requestId?: string; signal?: AbortSignal; onEvent: (name: string, event: AiStreamEvent) => void }): Promise<void> {
   const token = tokenStorage.get()
   const response = await fetch(`/api/v1/ai/messages/${input.messageId}/stream/reconnect?afterSequence=${input.afterSequence}`, {
-    method: 'POST', credentials: 'include', headers: { 'Last-Event-ID': `${input.requestId ?? 'recover'}:${input.afterSequence}`, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    method: 'POST', credentials: 'include', signal: input.signal, headers: { 'Last-Event-ID': `${input.requestId ?? 'recover'}:${input.afterSequence}`, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
   })
   await consumeAiStream(response, input.onEvent)
 }

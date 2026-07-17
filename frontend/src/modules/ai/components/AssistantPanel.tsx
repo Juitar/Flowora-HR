@@ -32,6 +32,7 @@ export function AssistantPanel({ open, onClose, onStateChange }: { open: boolean
   const contextVersion = useRef(0)
   const sendGate = useRef(createAiSendGate())
   const streamGeneration = useRef(0)
+  const activeStreamAbort = useRef<AbortController | null>(null)
   const isSending = Boolean(assistantId) || submitting
   const quickActions = [
     { key: 'leave', label: '请假', icon: <CalendarOutlined />, question: '帮我准备请假申请' },
@@ -73,12 +74,17 @@ export function AssistantPanel({ open, onClose, onStateChange }: { open: boolean
     sendGate.current.release()
     setSubmitting(false)
   }
-  const startNewSession = async () => {
-    const runningMessageId = assistantId
+  const clearLocalStream = () => {
     streamGeneration.current += 1
+    activeStreamAbort.current?.abort()
+    activeStreamAbort.current = null
     setAssistantId(null)
     setSubmitting(false)
     sendGate.current.release()
+  }
+  const startNewSession = async () => {
+    const runningMessageId = assistantId
+    clearLocalStream()
     setError(null)
     setInput('')
     if (runningMessageId) void aiApi.cancel(runningMessageId).catch(() => undefined)
@@ -87,6 +93,14 @@ export function AssistantPanel({ open, onClose, onStateChange }: { open: boolean
   const send = async (question = input.trim()) => {
     if (!question || assistantId || !sendGate.current.tryAcquire()) return
     const generation = ++streamGeneration.current
+    const streamAbort = new AbortController()
+    activeStreamAbort.current = streamAbort
+    let idleTimer: number | undefined
+    const refreshIdleTimer = () => {
+      if (idleTimer !== undefined) window.clearTimeout(idleTimer)
+      idleTimer = window.setTimeout(() => streamAbort.abort(), 45_000)
+    }
+    refreshIdleTimer()
     setSubmitting(true)
     try {
       let session: AiSession | undefined = activeSession ?? undefined
@@ -109,6 +123,7 @@ export function AssistantPanel({ open, onClose, onStateChange }: { open: boolean
       let terminal = false
       const applyEvent = (name: string, event: AiStreamEvent) => {
         if (streamGeneration.current !== generation) return
+        refreshIdleTimer()
         const sequenceResult = acceptAiSequence(lastSequence, event.sequence)
         if (sequenceResult === 'duplicate') return
         if (sequenceResult === 'gap') throw new Error('AI 流事件序号不连续')
@@ -132,7 +147,7 @@ export function AssistantPanel({ open, onClose, onStateChange }: { open: boolean
       }
       const recover = async () => {
         if (!streamMessageId) return false
-        try { await reconnectAiMessage({ messageId: streamMessageId, afterSequence: Math.max(lastSequence, 0), requestId: streamRequestId, onEvent: applyEvent }); return terminal }
+        try { await reconnectAiMessage({ messageId: streamMessageId, afterSequence: Math.max(lastSequence, 0), requestId: streamRequestId, signal: streamAbort.signal, onEvent: applyEvent }); return terminal }
         catch {
           const stored = await aiApi.message(streamMessageId)
           setMessages((current) => current.map((item) => item.id === stored.id ? toRenderMessage(stored) : item))
@@ -141,19 +156,37 @@ export function AssistantPanel({ open, onClose, onStateChange }: { open: boolean
         }
       }
       try {
-        await streamAiMessage({ sessionId: session.id, question, context: { route: location.pathname, module: routeModule(location.pathname), pageName: document.title, uiState: {}, contextVersion: contextVersion.current }, onEvent: applyEvent })
+        await streamAiMessage({ sessionId: session.id, question, context: { route: location.pathname, module: routeModule(location.pathname), pageName: document.title, uiState: {}, contextVersion: contextVersion.current }, signal: streamAbort.signal, onEvent: applyEvent })
         if (!terminal && !(await recover())) throw new Error('AI 流提前结束')
       } catch (cause) {
+        if (streamGeneration.current !== generation) return
+        if (streamAbort.signal.aborted) {
+          setError('AI 流连接超时，已解除发送锁。你可以新建会话或重新发送。')
+          setAssistantId(null)
+          onStateChange('concerned')
+          return
+        }
         try { if (!terminal && await recover()) return } catch { /* handled below */ }
         setError(readError(cause, 'AI 请求失败')); setAssistantId(null); onStateChange('concerned')
       }
     } finally {
+      if (idleTimer !== undefined) window.clearTimeout(idleTimer)
+      if (activeStreamAbort.current === streamAbort) activeStreamAbort.current = null
       releaseSend(generation)
     }
   }
-  const cancel = async () => { if (!assistantId) return; try { await aiApi.cancel(assistantId) } catch (error) { setError(error instanceof Error ? error.message : '停止生成失败') } }
+  const cancel = async () => {
+    if (!assistantId) return
+    const messageId = assistantId
+    try {
+      await aiApi.cancel(messageId)
+      clearLocalStream()
+      setMessages((current) => current.map((item) => item.id === messageId ? { ...item, status: 'CANCELLED' } : item))
+      onStateChange('listening')
+    } catch (error) { setError(error instanceof Error ? error.message : '停止生成失败') }
+  }
   const submitFeedback = async (id: string, type: 'HELPFUL' | 'NOT_HELPFUL') => { try { await aiApi.feedback(id, type); setMessages((current) => current.map((item) => item.id === id ? { ...item, feedback: type } : item)); message.success('感谢你的反馈') } catch (cause) { setError(readError(cause, '反馈提交失败')) } }
-  const adoptDraft = async (draft: AiDraft) => { try { const adopted = await aiApi.adoptDraft(draft.id, draft.version); if (!isAllowedRoute(adopted.redirectRoute)) throw new Error('AI 返回了未授权的跳转地址'); setDrafts((current) => current.map((item) => item.id === draft.id ? { ...item, status: 'ADOPTED', version: item.version + 1 } : item)); setDraftsOpen(false); navigate(adopted.redirectRoute, { state: { aiPrefillToken: adopted.prefillToken, aiPrefillExpiresAt: adopted.expiresAt } }) } catch (cause) { setError(readError(cause, '草稿采用失败')) } }
+  const adoptDraft = async (draft: AiDraft) => { try { const adopted = await aiApi.adoptDraft(draft.id, draft.version); if (!isAllowedRoute(adopted.redirectRoute)) throw new Error('AI 返回了未授权的跳转地址'); clearLocalStream(); setDrafts((current) => current.map((item) => item.id === draft.id ? { ...item, status: 'ADOPTED', version: item.version + 1 } : item)); setDraftsOpen(false); navigate(adopted.redirectRoute, { state: { aiPrefillToken: adopted.prefillToken, aiPrefillExpiresAt: adopted.expiresAt } }) } catch (cause) { setError(readError(cause, '草稿采用失败')) } }
   const adoptDraftFromAction = async (draftId?: string) => {
     const draft = drafts.find((item) => item.id === draftId)
     if (!draft) { setDraftsOpen(true); setError('草稿正在同步，请在草稿列表中确认后采用'); return }
