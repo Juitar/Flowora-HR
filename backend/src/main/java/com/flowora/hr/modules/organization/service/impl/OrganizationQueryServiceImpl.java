@@ -224,26 +224,6 @@ public class OrganizationQueryServiceImpl implements OrganizationQueryService {
 
     @Override
     @Transactional(readOnly = true)
-    public Map<Long, String> reportDepartmentNames(Set<Long> departmentIds) {
-        if (departmentIds == null || departmentIds.stream().anyMatch(id -> id == null || id <= 0)) {
-            throw new BusinessException(OrganizationErrorCode.ORGANIZATION_DATA_INCONSISTENT,
-                    "报表部门 ID 集合不合法");
-        }
-        if (departmentIds.isEmpty()) return Map.of();
-        List<Long> requested = departmentIds.stream().sorted().toList();
-        Map<Long, String> names = departmentMapper.selectBatchIds(requested).stream()
-                .collect(Collectors.toMap(Department::getId, Department::getName));
-        if (names.size() != requested.size()) {
-            throw new BusinessException(OrganizationErrorCode.DEPARTMENT_NOT_FOUND,
-                    "报表部门不存在或已删除");
-        }
-        Map<Long, String> result = new LinkedHashMap<>();
-        requested.forEach(id -> result.put(id, names.get(id)));
-        return Map.copyOf(result);
-    }
-
-    @Override
-    @Transactional(readOnly = true)
     public OrganizationValidationVO validate(ValidateOrganizationRequest request) {
         LocalDateTime at = request.effectiveTime() == null ? LocalDateTime.now() : request.effectiveTime();
         Snapshot snapshot = snapshot(at, new ResolvedDataScope(true, false, Set.of()), request.effectiveTime() != null);
