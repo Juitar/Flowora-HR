@@ -18,5 +18,6 @@ public class ReportOrganizationGatewayAdapter implements ReportOrganizationGatew
         if (requesterId == null) throw new IllegalStateException("Report caller is required");
         Map<Long,String> result = new LinkedHashMap<>(); for (DepartmentVO root : organizations.departmentTree(time)) collect(root, ids, result); return result;
     }
+
     private void collect(DepartmentVO department, Set<Long> ids, Map<Long,String> result) { if (ids.contains(department.id())) result.put(department.id(), department.name()); if (department.children()!=null) for (DepartmentVO child:department.children()) collect(child,ids,result); }
 }

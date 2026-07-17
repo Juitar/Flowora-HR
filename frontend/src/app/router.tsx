@@ -15,6 +15,7 @@ const ForceChangePasswordPage = lazy(() => import('../modules/auth/pages/ForceCh
 const ApprovalPage = lazy(() => import('../modules/approval/pages/ApprovalPage'))
 const ProcessOutboxManagementPage = lazy(() => import('../modules/approval/pages/ProcessOutboxManagementPage'))
 const AttendancePage = lazy(() => import('../modules/attendance/pages/AttendancePage'))
+const AttendanceApplicationPage = lazy(() => import('../modules/attendance/pages/AttendanceApplicationPage'))
 const SalaryPage = lazy(() => import('../modules/salary/pages/SalaryPage'))
 const ReportPage = lazy(() => import('../modules/report/pages/ReportPage'))
 const OrganizationPage = lazy(() => import('../modules/organization-employee/OrganizationPage'))
@@ -23,6 +24,8 @@ const MyResignationIntentsPage = lazy(() => import('../modules/transfer/pages/Re
 const PendingResignationIntentsPage = lazy(() => import('../modules/transfer/pages/ResignationIntentsPages').then((module) => ({ default: module.PendingResignationIntentsPage })))
 const ProfilePage = lazy(() => import('../modules/profile/pages/ProfilePage'))
 const SystemManagementPage = lazy(() => import('../modules/system/pages/SystemManagementPage'))
+const NotificationTemplatePage = lazy(() => import('../modules/system/pages/NotificationTemplatePage'))
+const NotificationSendLogsPage = lazy(() => import('../modules/system/pages/NotificationSendLogsPage'))
 
 function PageRoute({ path }: { path: string }) {
   const menus = useAuthStore((state) => state.menus)
@@ -65,6 +68,11 @@ function ProcessOutboxManagementRoute() {
   return permissions.includes('process:outbox:manage') ? <ProcessOutboxManagementPage /> : <PermissionDenied />
 }
 
+function PermissionProtectedPage({ permission, children }: { permission: string; children: ReactNode }) {
+  const permissions = useAuthStore((state) => state.permissions)
+  return permissions.includes(permission) ? children : <PermissionDenied />
+}
+
 function PermissionDenied() {
   return <ScaffoldPage page={{ title: '无权访问', eyebrow: '403', description: '当前账号没有该页面权限。', kind: 'workspace' }} />
 }
@@ -95,14 +103,19 @@ export function AppRouter() {
           <Route element={<><SessionActivityGuard /><AppLayout /></>}>
             <Route path="/dashboard" element={<DashboardRoute />} />
             <Route path="/attendance/*" element={<MenuProtectedPage path="/attendance"><AttendancePage /></MenuProtectedPage>} />
+            <Route path="/me/attendance/leaves/new" element={<PermissionProtectedPage permission="att:leave:apply"><AttendanceApplicationPage kind="leave" /></PermissionProtectedPage>} />
+            <Route path="/me/attendance/overtimes/new" element={<PermissionProtectedPage permission="att:overtime:apply"><AttendanceApplicationPage kind="overtime" /></PermissionProtectedPage>} />
+            <Route path="/me/attendance/repairs/new" element={<PermissionProtectedPage permission="att:repair:apply"><AttendanceApplicationPage kind="repair" /></PermissionProtectedPage>} />
             <Route path="/salary/*" element={<MenuProtectedPage path="/salary"><SalaryPage /></MenuProtectedPage>} />
             <Route path="/reports" element={<MenuProtectedPage path="/reports"><ReportPage /></MenuProtectedPage>} />
             <Route path="/organization/*" element={<MenuProtectedPage path="/organization"><OrganizationPage /></MenuProtectedPage>} />
             <Route path="/me/resignation-intents" element={<MenuProtectedPage path="/me/resignation-intents"><MyResignationIntentsPage /></MenuProtectedPage>} />
             <Route path="/hr/resignation-intents" element={<MenuProtectedPage path="/hr/resignation-intents"><PendingResignationIntentsPage /></MenuProtectedPage>} />
             <Route path={transferFlowRoute} element={<MenuProtectedPage path="/hr/flows"><TransferPage /></MenuProtectedPage>} />
-            <Route path="/profile" element={<MenuProtectedPage path="/profile"><ProfilePage /></MenuProtectedPage>} />
+            <Route path="/profile/*" element={<MenuProtectedPage path="/profile"><ProfilePage /></MenuProtectedPage>} />
             <Route path="/system" element={<MenuProtectedPage path="/system"><SystemManagementPage /></MenuProtectedPage>} />
+            <Route path="/system/notifications/templates" element={<MenuProtectedPage path="/system"><NotificationTemplatePage /></MenuProtectedPage>} />
+            <Route path="/system/notifications/send-logs" element={<MenuProtectedPage path="/system"><NotificationSendLogsPage /></MenuProtectedPage>} />
             <Route path="/approvals" element={<ApprovalRoute />} />
             <Route path="/approvals/outbox" element={<ProcessOutboxManagementRoute />} />
             {Object.keys(pages).filter((path) => !['/dashboard', '/approvals', '/system', '/profile', '/reports'].includes(path) && !path.startsWith('/attendance') && !path.startsWith('/salary') && !path.startsWith('/organization') && !path.startsWith('/hr/flows') && path !== '/me/resignation-intents' && path !== '/hr/resignation-intents').map((path) => <Route key={path} path={path} element={<PageRoute path={path} />} />)}

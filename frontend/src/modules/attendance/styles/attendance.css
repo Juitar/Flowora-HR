@@ -5,6 +5,35 @@
   padding-bottom: 32px;
 }
 
+.attendance-self-service-page { display: grid; gap: 18px; min-width: 0; padding-bottom: 32px; }
+.attendance-self-service-hero { position: relative; min-height: 210px; overflow: hidden; border: 1px solid var(--border-light); border-radius: var(--radius-hero); background: radial-gradient(circle at 82% 20%, rgba(169,139,255,.2), transparent 34%), radial-gradient(circle at 12% 88%, rgba(101,214,190,.15), transparent 36%), var(--glass-light); box-shadow: var(--shadow-soft); }
+.flowora-dark .attendance-self-service-hero { border-color: var(--border-dark); background: radial-gradient(circle at 82% 20%, rgba(169,139,255,.16), transparent 34%), radial-gradient(circle at 12% 88%, rgba(101,214,190,.1), transparent 36%), var(--glass-dark); }
+.attendance-self-service-copy { position: relative; z-index: 2; max-width: 650px; padding: 35px 38px; }
+.attendance-self-service-copy > span, .attendance-application-form-heading span { color: var(--accent-blue); font-size: 11px; font-weight: 750; letter-spacing: .14em; }
+.attendance-self-service-copy h1 { margin: 10px 0 8px; color: var(--text-primary-light); font-size: clamp(30px, 3vw, 42px); letter-spacing: -.04em; }
+.attendance-self-service-copy p { margin: 0; color: var(--text-secondary-light); line-height: 1.75; }
+.flowora-dark .attendance-self-service-copy h1 { color: var(--text-primary-dark); }
+.flowora-dark .attendance-self-service-copy p { color: var(--text-secondary-dark); }
+.attendance-self-service-art { position: absolute; right: 18px; bottom: 0; width: min(35%, 430px); opacity: .72; pointer-events: none; }
+.attendance-self-service-art svg { display: block; width: 100%; height: auto; transform: translateY(38%); }
+.attendance-application-layout { display: grid; grid-template-columns: minmax(250px, 4fr) minmax(520px, 8fr); gap: 18px; align-items: stretch; }
+.attendance-application-guide, .attendance-application-form-card { border: 1px solid var(--border-light); background: var(--surface-light); box-shadow: var(--shadow-soft); }
+.flowora-dark .attendance-application-guide, .flowora-dark .attendance-application-form-card { border-color: var(--border-dark); background: var(--surface-dark); }
+.attendance-application-guide { padding: 28px; border-radius: var(--radius-feature); }
+.attendance-application-icon { display: grid; width: 48px; height: 48px; place-items: center; border-radius: 16px; background: rgba(101,214,190,.14); color: #2a9d84; font-size: 21px; }
+.attendance-application-guide .ant-typography { margin: 22px 0 14px; }
+.attendance-application-guide ol { margin: 0 0 24px; padding-left: 20px; color: var(--text-secondary-light); line-height: 2; }
+.flowora-dark .attendance-application-guide ol { color: var(--text-secondary-dark); }
+.attendance-application-form-card { min-height: 520px; padding: 30px; border-radius: var(--radius-feature); }
+.attendance-application-form-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; margin-bottom: 22px; }
+.attendance-application-form-heading .ant-typography { margin: 7px 0 0; }
+.attendance-application-form-card .ant-picker-range, .attendance-application-form-card .ant-picker, .attendance-application-form-card .ant-input-number { width: 100%; }
+.attendance-application-attachment-note { margin-bottom: 22px; }
+.attendance-application-actions { display: flex; justify-content: flex-end; gap: 10px; padding-top: 4px; }
+
+@media (max-width: 1000px) { .attendance-application-layout { grid-template-columns: 1fr; } .attendance-application-guide { min-height: auto; } }
+@media (max-width: 760px) { .attendance-self-service-copy { max-width: 100%; padding: 28px 24px; } .attendance-self-service-art { display: none; } .attendance-application-form-card { min-height: 0; padding: 22px; } .attendance-application-form-heading { flex-direction: column; } }
+
 .attendance-hero {
   position: relative;
   display: block;
@@ -36,11 +65,12 @@
 .attendance-hero p { max-width: 680px; margin: 0; color: var(--text-secondary-light); line-height: 1.75; }
 .flowora-dark .attendance-hero p { color: var(--text-secondary-dark); }
 .attendance-nav { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 24px; }
-.attendance-nav .ant-btn { border-radius: var(--radius-pill); }
+.attendance-nav .ant-btn { border: 1px solid rgba(72, 102, 210, .38); border-radius: var(--radius-pill); background: linear-gradient(135deg, #687bff, #806ee7); color: #fff; box-shadow: 0 7px 16px rgba(76, 91, 190, .18); }
+.attendance-nav .ant-btn:hover { border-color: rgba(72, 102, 210, .56) !important; background: linear-gradient(135deg, #5d70f2, #735fd9) !important; color: #fff !important; }
 .attendance-nav .ant-btn a { color: inherit; }
-.attendance-nav .ant-btn-primary { border: 1px solid rgba(104, 123, 255, .28); background: rgba(104, 123, 255, .15); color: #31427a; box-shadow: 0 8px 20px rgba(104, 123, 255, .1); font-weight: 700; }
-.attendance-nav .ant-btn-primary:hover { border-color: rgba(104, 123, 255, .38); background: rgba(104, 123, 255, .2); color: #26386f; }
-.flowora-dark .attendance-nav .ant-btn-primary { border-color: rgba(142, 177, 255, .22); background: rgba(72, 127, 217, .14); color: #b9ccff; }
+.attendance-nav .ant-btn-primary { border-color: rgba(255,255,255,.34); background: linear-gradient(135deg, #5068ee, #7055d2); color: #fff; box-shadow: 0 9px 22px rgba(76, 91, 190, .28); font-weight: 700; }
+.attendance-nav .ant-btn-primary:hover { border-color: rgba(255,255,255,.42); background: linear-gradient(135deg, #465fe4, #654ac4); color: #fff; }
+.flowora-dark .attendance-nav .ant-btn-primary { border-color: rgba(255,255,255,.28); background: linear-gradient(135deg, #6077f4, #765ddd); color: #fff; }
 .attendance-hero-extra { position: absolute; z-index: 3; top: 24px; right: 28px; display: flex; justify-content: flex-end; }
 .attendance-hero-art { position: absolute; z-index: 1; right: 22px; bottom: 18px; width: min(38%, 520px); opacity: .8; pointer-events: none; }
 .attendance-hero-art > svg { display: block; width: 100%; height: auto; transform: translateY(39%); }
@@ -112,6 +142,10 @@
 .attendance-workspace-card .ant-table-wrapper .ant-table-thead > tr > th { background: rgba(104,123,255,.045); color: var(--text-secondary-light); font-size: 12px; font-weight: 700; }
 .flowora-dark .attendance-workspace-card .ant-table-wrapper .ant-table-thead > tr > th { background: rgba(72,127,217,.08); color: var(--text-secondary-dark); }
 .attendance-workspace-card .ant-table-wrapper .ant-table-tbody > tr > td { border-bottom-color: rgba(113,132,166,.08); }
+.attendance-workspace-card .ant-table-wrapper .ant-table-tbody > tr.attendance-shift-future > td { background: rgba(104, 123, 255, .035); color: var(--text-secondary-light); }
+.attendance-workspace-card .ant-table-wrapper .ant-table-tbody > tr.attendance-shift-future:hover > td { background: rgba(104, 123, 255, .065); }
+.flowora-dark .attendance-workspace-card .ant-table-wrapper .ant-table-tbody > tr.attendance-shift-future > td { background: rgba(101, 185, 255, .035); color: var(--text-secondary-dark); }
+.flowora-dark .attendance-workspace-card .ant-table-wrapper .ant-table-tbody > tr.attendance-shift-future:hover > td { background: rgba(101, 185, 255, .065); }
 
 @media (max-width: 1200px) {
   .attendance-hero-copy { max-width: min(720px, 66%); }
