@@ -739,8 +739,9 @@ public class AiAssistantServiceImpl implements AiAssistantService {
         String prefillToken = UUID.randomUUID().toString();
         draft.setPrefillTokenHash(hash(prefillToken));
         draft.setStatus("ADOPTED");
-        draft.setVersion(draft.getVersion() + 1);
-        drafts.updateById(draft);
+        if (drafts.updateById(draft) != 1) {
+            throw new BusinessException(ErrorCodes.CONFLICT, "草稿已更新");
+        }
         audit.record(new AuditEvent(users.currentUser().userId(), "ai", "ADOPT_DRAFT", "AI_DRAFT", id, null, null, null, "SUCCESS", null));
         return Map.of("redirectRoute", draftRoute(draft.getActionType()), "prefillToken", prefillToken,
                 "expiresAt", draft.getExpireTime().toString());
@@ -774,8 +775,9 @@ public class AiAssistantServiceImpl implements AiAssistantService {
             throw new BusinessException(ErrorCodes.CONFLICT, "草稿不可取消");
         }
         draft.setStatus("CANCELLED");
-        draft.setVersion(draft.getVersion() + 1);
-        drafts.updateById(draft);
+        if (drafts.updateById(draft) != 1) {
+            throw new BusinessException(ErrorCodes.CONFLICT, "草稿已更新");
+        }
     }
 
     @Override

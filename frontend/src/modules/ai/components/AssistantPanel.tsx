@@ -31,6 +31,7 @@ export function AssistantPanel({ open, onClose, onStateChange }: { open: boolean
   const skipMessageLoadFor = useRef<string | null>(null)
   const contextVersion = useRef(0)
   const sendGate = useRef(createAiSendGate())
+  const streamGeneration = useRef(0)
   const isSending = Boolean(assistantId) || submitting
   const quickActions = [
     { key: 'leave', label: '请假', icon: <CalendarOutlined />, question: '帮我准备请假申请' },
@@ -67,9 +68,25 @@ export function AssistantPanel({ open, onClose, onStateChange }: { open: boolean
     try { const created = await aiApi.createSession('新会话', location.pathname); skipMessageLoadFor.current = created.id; setSessions((current) => [created, ...current]); setActiveSession(created); setMessages([]); return created }
     catch (error) { setError(error instanceof Error ? error.message : '创建会话失败'); return undefined }
   }
-  const releaseSend = () => { sendGate.current.release(); setSubmitting(false) }
+  const releaseSend = (generation: number) => {
+    if (streamGeneration.current !== generation) return
+    sendGate.current.release()
+    setSubmitting(false)
+  }
+  const startNewSession = async () => {
+    const runningMessageId = assistantId
+    streamGeneration.current += 1
+    setAssistantId(null)
+    setSubmitting(false)
+    sendGate.current.release()
+    setError(null)
+    setInput('')
+    if (runningMessageId) void aiApi.cancel(runningMessageId).catch(() => undefined)
+    await createSession()
+  }
   const send = async (question = input.trim()) => {
     if (!question || assistantId || !sendGate.current.tryAcquire()) return
+    const generation = ++streamGeneration.current
     setSubmitting(true)
     try {
       let session: AiSession | undefined = activeSession ?? undefined
@@ -91,6 +108,7 @@ export function AssistantPanel({ open, onClose, onStateChange }: { open: boolean
       let lastSequence = -1
       let terminal = false
       const applyEvent = (name: string, event: AiStreamEvent) => {
+        if (streamGeneration.current !== generation) return
         const sequenceResult = acceptAiSequence(lastSequence, event.sequence)
         if (sequenceResult === 'duplicate') return
         if (sequenceResult === 'gap') throw new Error('AI 流事件序号不连续')
@@ -130,7 +148,7 @@ export function AssistantPanel({ open, onClose, onStateChange }: { open: boolean
         setError(readError(cause, 'AI 请求失败')); setAssistantId(null); onStateChange('concerned')
       }
     } finally {
-      releaseSend()
+      releaseSend(generation)
     }
   }
   const cancel = async () => { if (!assistantId) return; try { await aiApi.cancel(assistantId) } catch (error) { setError(error instanceof Error ? error.message : '停止生成失败') } }
@@ -150,15 +168,11 @@ export function AssistantPanel({ open, onClose, onStateChange }: { open: boolean
 
   return <aside className={`flora-sliding-panel ${open ? 'open' : ''}`} aria-hidden={!open}>
     <div className="flora-panel-header"><div className="flora-panel-title"><FloraAgent state={assistantId ? 'thinking' : 'listening'} size={28} /><h3>Flora 智能助手</h3></div><Button type="text" icon={<CloseOutlined />} aria-label="关闭智能助手" onClick={onClose} /></div>
-    <div className="flora-session-bar"><Button icon={<PlusOutlined />} onClick={() => void createSession()}>新会话</Button><Button type="text" icon={<FileTextOutlined />} aria-label="草稿入口" onClick={() => setDraftsOpen(true)}>草稿{drafts.filter((item) => item.status === 'PENDING' || item.status === 'ACTIVE').length ? ` ${drafts.filter((item) => item.status === 'PENDING' || item.status === 'ACTIVE').length}` : ''}</Button></div>
+    <div className="flora-session-bar"><Button icon={<PlusOutlined />} onClick={() => void startNewSession()}>新会话</Button><Button type="text" icon={<FileTextOutlined />} aria-label="草稿入口" onClick={() => setDraftsOpen(true)}>草稿{drafts.filter((item) => item.status === 'PENDING' || item.status === 'ACTIVE').length ? ` ${drafts.filter((item) => item.status === 'PENDING' || item.status === 'ACTIVE').length}` : ''}</Button></div>
     <div className="flora-session-list">{loading ? <Skeleton active paragraph={{ rows: 2 }} /> : sessions.length ? <><div className="flora-session-heading"><span>最近会话</span>{sessions.length > 3 && <Button type="link" size="small" aria-expanded={historyOpen} aria-controls="flora-history-drawer" onClick={() => setHistoryOpen(true)}>查看全部</Button>}</div>{sessionItems(sessions.slice(0, 3))}</> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无会话" />}
       {historyOpen && <div id="flora-history-drawer" className="flora-history-drawer" role="dialog" aria-label="全部会话">
         <div className="flora-history-drawer-header"><strong>全部会话</strong><Button type="text" icon={<CloseOutlined />} aria-label="关闭全部会话" onClick={() => setHistoryOpen(false)} /></div>
         <div className="flora-history-drawer-list">{sessionItems(sessions)}</div>
-      </div>}
-      {draftsOpen && <div className="flora-history-drawer" role="dialog" aria-label="操作草稿">
-        <div className="flora-history-drawer-header"><strong>操作草稿</strong><Button type="text" icon={<CloseOutlined />} aria-label="关闭操作草稿" onClick={() => setDraftsOpen(false)} /></div>
-        <List size="small" dataSource={drafts} locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无草稿" /> }} renderItem={(draft) => <List.Item actions={(draft.status === 'PENDING' || draft.status === 'ACTIVE') ? [<Button key="adopt" type="link" icon={<CheckOutlined />} onClick={() => void adoptDraft(draft)}>采用并填写</Button>, <Button key="cancel" type="link" danger onClick={() => void cancelDraft(draft)}>取消</Button>] : [<Tag>{draft.status}</Tag>]}><List.Item.Meta title={draftTitle(draft.actionType)} description={draftDescription(draft)} /></List.Item>} />
       </div>}
     </div>
     <div className="flora-panel-body">
@@ -172,6 +186,10 @@ export function AssistantPanel({ open, onClose, onStateChange }: { open: boolean
       </div>)}
     </div>
     <div className="flora-panel-footer"><div className="flora-quick-actions" aria-label="快捷草稿操作">{quickActions.map((action) => <Button key={action.key} size="small" type="text" icon={action.icon} disabled={isSending} onClick={() => void send(action.question)}>{action.label}</Button>)}</div><Space.Compact block><Input value={input} onChange={(event) => setInput(event.target.value)} onPressEnter={() => void send()} disabled={isSending} placeholder="输入你的问题" /><Button type="primary" disabled={!input.trim() || isSending} onClick={() => void send()}>发送</Button>{assistantId && <Button danger icon={<StopOutlined />} aria-label="停止生成" onClick={() => void cancel()} />}</Space.Compact></div>
+    {draftsOpen && <section className="flora-draft-panel" role="dialog" aria-modal="true" aria-label="操作草稿">
+      <div className="flora-draft-panel-header"><div><strong>操作草稿</strong><span>采用后会进入原业务表单，仍需由你核对并提交。</span></div><Button type="text" icon={<CloseOutlined />} aria-label="关闭操作草稿" onClick={() => setDraftsOpen(false)} /></div>
+      <div className="flora-draft-panel-body"><List className="flora-draft-list" split={false} dataSource={drafts} locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无草稿" /> }} renderItem={(draft) => <List.Item className="flora-draft-item"><div className="flora-draft-item-content"><div className="flora-draft-item-title"><strong>{draftTitle(draft.actionType)}</strong><Tag color={draft.status === 'PENDING' || draft.status === 'ACTIVE' ? 'processing' : undefined}>{draftStatusLabel(draft.status)}</Tag></div><p>{draftDescription(draft)}</p><span>有效至 {formatDraftExpiry(draft.expireTime)}</span></div>{(draft.status === 'PENDING' || draft.status === 'ACTIVE') && <div className="flora-draft-actions"><Button type="primary" size="small" icon={<CheckOutlined />} onClick={() => void adoptDraft(draft)}>采用并填写</Button><Button type="text" size="small" danger onClick={() => void cancelDraft(draft)}>取消</Button></div>}</List.Item>} /></div>
+    </section>}
   </aside>
 }
 
@@ -216,7 +234,24 @@ function draftTitle(action: string): string { return ({ PROFILE_EDIT: '个人资
 function draftDescription(draft: AiDraft): string {
   try {
     const payload = JSON.parse(draft.businessPayload) as Record<string, unknown>
-    const details = [typeof payload.leaveType === 'string' ? ({ ANNUAL: '年假', SICK: '病假', PERSONAL: '事假', MARRIAGE: '婚假', MATERNITY: '产假', BEREAVEMENT: '丧假', COMP_TIME: '调休' } as Record<string, string>)[payload.leaveType] ?? payload.leaveType : undefined, typeof payload.startDate === 'string' || typeof payload.endDate === 'string' ? `${String(payload.startDate ?? '待确认')} 至 ${String(payload.endDate ?? '待确认')}` : undefined, typeof payload.reason === 'string' ? payload.reason : undefined].filter(Boolean)
+    const range = draftRange(payload)
+    const details = [typeof payload.leaveType === 'string' ? ({ ANNUAL: '年假', SICK: '病假', PERSONAL: '事假', MARRIAGE: '婚假', MATERNITY: '产假', BEREAVEMENT: '丧假', COMP_TIME: '调休' } as Record<string, string>)[payload.leaveType] ?? payload.leaveType : undefined, range, typeof payload.durationHours === 'number' ? `${payload.durationHours} 小时` : undefined, typeof payload.convertType === 'string' ? ({ PAY: '计算加班费', COMP_TIME: '转为调休' } as Record<string, string>)[payload.convertType] ?? payload.convertType : undefined, typeof payload.checkType === 'string' ? ({ ON_DUTY: '上班卡', OFF_DUTY: '下班卡' } as Record<string, string>)[payload.checkType] ?? payload.checkType : undefined, typeof payload.reason === 'string' ? payload.reason : undefined].filter(Boolean)
     return details.length ? details.join(' · ') : '可采用后跳转原业务表单继续填写'
   } catch { return '可采用后跳转原业务表单继续填写' }
+}
+
+function draftRange(payload: Record<string, unknown>): string | undefined {
+  if (typeof payload.startTime === 'string' || typeof payload.endTime === 'string') return `${String(payload.startTime ?? '待确认')} 至 ${String(payload.endTime ?? '待确认')}`
+  if (typeof payload.startDate === 'string' || typeof payload.endDate === 'string') return `${String(payload.startDate ?? '待确认')} 至 ${String(payload.endDate ?? '待确认')}（待补充时刻）`
+  if (typeof payload.repairTime === 'string') return `补卡时间 ${payload.repairTime}`
+  return undefined
+}
+
+function draftStatusLabel(status: string): string {
+  return ({ PENDING: '待补充', ACTIVE: '可采用', ADOPTED: '已采用', CONSUMED: '已预填', CANCELLED: '已取消', EXPIRED: '已过期' } as Record<string, string>)[status] ?? status
+}
+
+function formatDraftExpiry(value: string): string {
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleString('zh-CN', { hour12: false })
 }

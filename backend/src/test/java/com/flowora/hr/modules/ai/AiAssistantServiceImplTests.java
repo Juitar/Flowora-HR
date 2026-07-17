@@ -205,6 +205,7 @@ class AiAssistantServiceImplTests {
     void returnsOneTimePrefillTokenWhenAdoptingAnActiveDraft() {
         AiActionDraft active = draft(5L, "ACTIVE", LocalDateTime.now().plusMinutes(10), 0);
         when(drafts.selectById(5L)).thenReturn(active);
+        when(drafts.updateById(active)).thenReturn(1);
         active.setActionType("LEAVE_DRAFT");
         active.setTargetModule("attendance");
 
@@ -214,9 +215,20 @@ class AiAssistantServiceImplTests {
         assertTrue(((String) response.get("prefillToken")).length() > 20);
         assertEquals("ADOPTED", active.getStatus());
         assertNotNull(active.getPrefillTokenHash());
-        assertEquals(1, active.getVersion());
+        assertEquals(0, active.getVersion(), "乐观锁版本由 MyBatis-Plus 在持久化时递增，服务层不能预先修改它");
         verify(drafts).updateById(active);
         verify(audit).record(any());
+    }
+
+    @Test
+    void rejectsDraftAdoptionWhenOptimisticLockUpdateMisses() {
+        AiActionDraft active = draft(5L, "ACTIVE", LocalDateTime.now().plusMinutes(10), 0);
+        active.setActionType("LEAVE_DRAFT");
+        when(drafts.selectById(5L)).thenReturn(active);
+        when(drafts.updateById(active)).thenReturn(0);
+
+        assertThrows(BusinessException.class, () -> service.adoptDraft(5L, 0));
+        verify(audit, never()).record(any());
     }
 
     @Test
