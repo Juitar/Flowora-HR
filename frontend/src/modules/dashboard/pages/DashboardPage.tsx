@@ -9,7 +9,7 @@ import LeafPurple from '../../../assets/illustrations/elements/leaf-variants/lea
 import { FloworaEmptyState } from '../../../shared/components/FloworaEmptyState'
 import { FloraAgent } from '../../../shared/components/FloraAgent'
 import { attendanceApi, AttendanceApiError } from '../../attendance/api/attendanceApi'
-import type { CheckinResult } from '../../attendance/types/attendance'
+import type { CheckinResult, TodayCheckinStatus } from '../../attendance/types/attendance'
 import type { PermissionMenu } from '../../auth/types'
 import { useAuthStore } from '../../auth/store'
 import { aiApi } from '../../ai/api'
@@ -28,7 +28,10 @@ export default function DashboardPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [checkinPending, setCheckinPending] = useState(false)
-  const [lastCheckin, setLastCheckin] = useState<{ type: 'ON_DUTY' | 'OFF_DUTY'; result: CheckinResult } | null>(null)
+  const [checkinResult, setCheckinResult] = useState<CheckinResult | null>(null)
+  const [checkinStatus, setCheckinStatus] = useState<TodayCheckinStatus | null>(null)
+  const [checkinStatusLoading, setCheckinStatusLoading] = useState(false)
+  const [checkinStatusError, setCheckinStatusError] = useState<string | null>(null)
   const [todos, setTodos] = useState<AiTodoData | null>(null)
   const [todoLoading, setTodoLoading] = useState(false)
   const [todoError, setTodoError] = useState<string | null>(null)
@@ -37,10 +40,6 @@ export default function DashboardPage() {
   const canReadTodos = permissions.includes('ai:assistant:todo:view')
   const allowedPaths = useMemo(() => flattenPaths(menus), [menus])
   const canOpenAttendanceRecords = allowedPaths.some((path) => path === '/attendance/records' || path.startsWith('/attendance/records/'))
-  const todayCheckins = useMemo(() => todayCheckinTypes(dashboard), [dashboard])
-  const completedTypes = useMemo(() => new Set([...todayCheckins, ...(lastCheckin?.result.checkRequired ? [lastCheckin.type] : [])]), [lastCheckin, todayCheckins])
-  const nextCheckinType = completedTypes.has('OFF_DUTY') ? null : completedTypes.has('ON_DUTY') ? 'OFF_DUTY' : 'ON_DUTY'
-  const checkinComplete = lastCheckin?.result.checkRequired === false
   const quickEntries = useMemo(() => flattenMenus(menus).filter((item) => item.path && item.path !== '/dashboard' && item.path !== '/profile' && item.path !== '/system').slice(0, 6), [menus])
 
   const reload = useCallback(async () => {
@@ -52,21 +51,52 @@ export default function DashboardPage() {
     setTodoLoading(true); setTodoError(null)
     try { setTodos(await aiApi.todos()) } catch (cause) { setTodoError(cause instanceof Error ? cause.message : '待办加载失败') } finally { setTodoLoading(false) }
   }, [canReadTodos])
+  const loadCheckinStatus = useCallback(async () => {
+    if (!canCheckin) return
+    setCheckinStatusLoading(true)
+    setCheckinStatusError(null)
+    try {
+      setCheckinStatus(await attendanceApi.todayCheckinStatus())
+    } catch (cause) {
+      setCheckinStatus(null)
+      setCheckinStatusError(cause instanceof Error ? cause.message : '今日打卡状态加载失败')
+    } finally {
+      setCheckinStatusLoading(false)
+    }
+  }, [canCheckin])
 
   useEffect(() => { void reload() }, [reload])
   useEffect(() => { void loadTodos() }, [loadTodos])
+  useEffect(() => {
+    if (!canCheckin) return
+    void loadCheckinStatus()
+    let timer = 0
+    const scheduleNextDay = () => {
+      const now = new Date()
+      const next = new Date(now)
+      next.setHours(24, 0, 1, 0)
+      timer = window.setTimeout(() => {
+        setCheckinResult(null)
+        void loadCheckinStatus()
+        scheduleNextDay()
+      }, next.getTime() - now.getTime())
+    }
+    scheduleNextDay()
+    return () => window.clearTimeout(timer)
+  }, [canCheckin, loadCheckinStatus])
 
   const checkin = async () => {
-    if (!nextCheckinType) return
+    const checkType = checkinStatus?.nextAction
+    if (checkType !== 'ON_DUTY' && checkType !== 'OFF_DUTY') return
     setCheckinPending(true)
     try {
       const position = await currentPosition()
-      const result = await attendanceApi.checkin({ checkType: nextCheckinType, deviceId: browserDeviceId(), longitude: position.coords.longitude, latitude: position.coords.latitude })
-      setLastCheckin({ type: nextCheckinType, result })
-      message.success(result.reason || `${nextCheckinType === 'ON_DUTY' ? '上班' : '下班'}打卡已提交`)
-      void reload()
+      const result = await attendanceApi.checkin({ checkType, deviceId: browserDeviceId(), longitude: position.coords.longitude, latitude: position.coords.latitude })
+      setCheckinResult(result)
+      message.success(result.reason || `${checkType === 'ON_DUTY' ? '上班' : '下班'}打卡已提交`)
+      await Promise.all([reload(), loadCheckinStatus()])
     } catch (cause) {
-      message.error(cause instanceof AttendanceApiError ? cause.message : cause instanceof Error ? cause.message : `${nextCheckinType === 'ON_DUTY' ? '上班' : '下班'}打卡失败`)
+      message.error(cause instanceof AttendanceApiError ? cause.message : cause instanceof Error ? cause.message : `${checkType === 'ON_DUTY' ? '上班' : '下班'}打卡失败`)
     } finally { setCheckinPending(false) }
   }
   const openNotification = async (item: NotificationMessage) => {
@@ -81,7 +111,7 @@ export default function DashboardPage() {
         <div className="dashboard-hero-copy"><span className="dashboard-kicker"><BulbOutlined /> FLOWORA TODAY</span><Typography.Title level={1}>你好，{user?.realName ?? user?.employeeNo ?? '同事'}</Typography.Title><Typography.Paragraph>从今天的出勤、待办和已授权工作入口开始。</Typography.Paragraph><div className="dashboard-hero-metrics"><span><CalendarOutlined /> {dayjs().format('M 月 D 日 dddd')}</span><span><BellOutlined /> {notifications.unreadCount} 条未读消息</span></div><Space wrap><Button type="primary" className="dashboard-hero-action" onClick={() => window.dispatchEvent(new CustomEvent('trigger-flora', { detail: '帮我梳理今天的计划' }))}>与 AI 规划今天 <ArrowRightOutlined /></Button><Button icon={<BellOutlined />} onClick={() => window.dispatchEvent(new Event('open-notifications'))}>查看通知</Button></Space></div>
         <div className="dashboard-hero-art" aria-hidden="true"><HeroArtwork className="hero-artwork" /><LeafBlue className="hero-leaf leaf-blue" /><LeafPurple className="hero-leaf leaf-purple" /></div>
       </section>
-      <CheckinCard canCheckin={canCheckin} hasData={Boolean(asRecord(dashboard?.attendance))} nextType={nextCheckinType} completed={completedTypes} complete={checkinComplete} pending={checkinPending} result={lastCheckin?.result} onCheckin={checkin} onOpenAttendance={() => navigate(canOpenAttendanceRecords ? '/attendance/records' : '/profile/attendance')} />
+      <CheckinCard canCheckin={canCheckin} status={checkinStatus} statusLoading={checkinStatusLoading} statusError={checkinStatusError} pending={checkinPending} result={checkinResult} onCheckin={checkin} onRetry={loadCheckinStatus} onOpenAttendance={() => navigate(canOpenAttendanceRecords ? '/attendance/records' : '/profile/attendance')} />
     </section>
     {error && <Alert showIcon type="error" message="个人摘要加载失败" description={error} action={<Button size="small" icon={<ReloadOutlined />} onClick={() => void reload()}>重试</Button>} />}
     <section className="today-workbench-grid">
@@ -94,10 +124,11 @@ export default function DashboardPage() {
   </main>
 }
 
-function CheckinCard({ canCheckin, hasData, nextType, completed, complete, pending, result, onCheckin, onOpenAttendance }: { canCheckin: boolean; hasData: boolean; nextType: 'ON_DUTY' | 'OFF_DUTY' | null; completed: Set<'ON_DUTY' | 'OFF_DUTY'>; complete: boolean; pending: boolean; result?: CheckinResult; onCheckin: () => Promise<void>; onOpenAttendance: () => void }) {
-  const actionText = complete ? '今日无需打卡' : !nextType ? '今日打卡已完成' : nextType === 'ON_DUTY' ? '上班打卡' : '下班打卡'
-  const summary = !hasData ? '暂未取得今日打卡记录，可按实际状态完成打卡' : result?.checkRequired === false ? result.reason || '当前无需打卡' : nextType === 'OFF_DUTY' ? '已完成上班打卡，等待下班打卡' : nextType ? '请完成今天的首次打卡' : '今日上下班已完成'
-  return <Card className="glass-card checkin-status-card" bordered={false}><div className="dashboard-card-heading"><span className="dashboard-card-icon checkin"><ClockCircleOutlined /></span><div><Typography.Text strong>今日考勤</Typography.Text><Typography.Text type="secondary">{summary}</Typography.Text></div></div><div className="checkin-timeline"><CheckinStep label="上班" done={completed.has('ON_DUTY')} active={nextType === 'ON_DUTY'} /><span /><CheckinStep label="下班" done={completed.has('OFF_DUTY')} active={nextType === 'OFF_DUTY'} /></div><div className="checkin-card-footer">{canCheckin ? <Button type="primary" loading={pending} disabled={!nextType || complete} onClick={() => void onCheckin()}>{actionText}</Button> : <Typography.Text type="secondary">暂无本人打卡权限</Typography.Text>}<Button type="link" onClick={onOpenAttendance}>我的考勤</Button></div></Card>
+function CheckinCard({ canCheckin, status, statusLoading, statusError, pending, result, onCheckin, onRetry, onOpenAttendance }: { canCheckin: boolean; status: TodayCheckinStatus | null; statusLoading: boolean; statusError: string | null; pending: boolean; result: CheckinResult | null; onCheckin: () => Promise<void>; onRetry: () => Promise<void>; onOpenAttendance: () => void }) {
+  const nextType = status?.nextAction === 'ON_DUTY' || status?.nextAction === 'OFF_DUTY' ? status.nextAction : null
+  const canSubmit = Boolean(status?.checkRequired && nextType)
+  const summary = statusError ?? checkinStatusDescription(status, result)
+  return <Card className="glass-card checkin-status-card" bordered={false}><div className="dashboard-card-heading"><span className="dashboard-card-icon checkin"><ClockCircleOutlined /></span><div><Typography.Text strong>今日考勤</Typography.Text><Typography.Text type={statusError ? 'danger' : 'secondary'}>{summary}</Typography.Text></div></div><div className="checkin-timeline"><CheckinStep label="上班" done={Boolean(status?.onDuty)} active={nextType === 'ON_DUTY'} /><span /><CheckinStep label="下班" done={Boolean(status?.offDuty)} active={nextType === 'OFF_DUTY'} /></div><div className="checkin-card-footer">{canCheckin ? <Button type="primary" loading={pending || statusLoading} disabled={!canSubmit || Boolean(statusError)} onClick={() => void onCheckin()}>{checkinButtonLabel(status, statusLoading)}</Button> : <Typography.Text type="secondary">暂无本人打卡权限</Typography.Text>}{statusError && <Button type="link" onClick={() => void onRetry()}>重试</Button>}<Button type="link" onClick={onOpenAttendance}>我的考勤</Button></div></Card>
 }
 
 function CheckinStep({ label, done, active }: { label: string; done: boolean; active: boolean }) { return <div className={done ? 'is-done' : active ? 'is-active' : ''}>{done ? <CheckCircleFilled /> : <i />}{label}</div> }
@@ -119,8 +150,28 @@ function arrayValue(value: Record<string, unknown>, key: string): unknown[] { re
 function stringValue(value: Record<string, unknown> | undefined, key: string): string | undefined { const item = value?.[key]; return typeof item === 'string' || typeof item === 'number' ? String(item) : undefined }
 function flattenMenus(menus: PermissionMenu[]): PermissionMenu[] { return menus.flatMap((menu) => [...(menu.path ? [menu] : []), ...flattenMenus(menu.children)]) }
 function flattenPaths(menus: PermissionMenu[]): string[] { return flattenMenus(menus).flatMap((menu) => menu.path ? [menu.path] : []) }
-function todayCheckinTypes(dashboard: Record<string, unknown> | null): Array<'ON_DUTY' | 'OFF_DUTY'> { const attendance = asRecord(dashboard?.attendance); const records = arrayValue(attendance ?? {}, 'records'); const today = dayjs().format('YYYY-MM-DD'); return records.flatMap((record) => { const value = asRecord(record); const checkType = stringValue(value, 'checkType'); return stringValue(value, 'workDate') === today && (checkType === 'ON_DUTY' || checkType === 'OFF_DUTY') ? [checkType] : [] }) }
 function formatTime(value?: string): string { return value ? dayjs(value).format('MM-DD HH:mm') : '等待处理' }
+function checkinButtonLabel(status: TodayCheckinStatus | null, loading: boolean): string {
+  if (loading) return '读取今日打卡状态'
+  if (!status) return '打卡暂不可用'
+  if (!status.checkRequired) return status.reason === 'FIELD' ? '今日外勤，无需打卡' : '今日无需打卡'
+  if (status.nextAction === 'ON_DUTY') return '上班打卡'
+  if (status.nextAction === 'OFF_DUTY') return '下班打卡'
+  return '今日打卡已完成'
+}
+function checkinStatusDescription(status: TodayCheckinStatus | null, result: CheckinResult | null): string {
+  if (!status) return '正在读取今日打卡状态'
+  if (!status.checkRequired) return status.reason === 'FIELD' ? '当前为外勤考勤，无需上班和下班打卡。' : '今天不是工作日，无需打卡。'
+  if (result?.checkRequired) return `最近打卡：${result.status}，时间：${result.checkTime}`
+  if (status.nextAction === 'ON_DUTY') return `${status.workDate} 尚未上班打卡。`
+  if (status.nextAction === 'OFF_DUTY') return `上班 ${formatCheckinTime(status.onDuty?.checkTime)}，请在下班时完成打卡。`
+  return `上班 ${formatCheckinTime(status.onDuty?.checkTime)} · 下班 ${formatCheckinTime(status.offDuty?.checkTime)}`
+}
+function formatCheckinTime(value?: string): string {
+  if (!value) return '--'
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false })
+}
 const deviceStorageKey = 'flowora-attendance-device-id'
 function browserDeviceId(): string { const existing = localStorage.getItem(deviceStorageKey); if (existing) return existing; const value = crypto.randomUUID(); localStorage.setItem(deviceStorageKey, value); return value }
 function currentPosition(): Promise<GeolocationPosition> { if (!navigator.geolocation) return Promise.reject(new Error('当前浏览器不支持定位，无法完成上班打卡')); return new Promise((resolve, reject) => navigator.geolocation.getCurrentPosition(resolve, (error) => { if (error.code === error.PERMISSION_DENIED) reject(new Error('请允许浏览器定位后再打卡')); else if (error.code === error.TIMEOUT) reject(new Error('定位超时，请重试')); else reject(new Error('暂时无法获取当前位置，请重试')) }, { enableHighAccuracy: true, timeout: 10_000, maximumAge: 0 })) }
