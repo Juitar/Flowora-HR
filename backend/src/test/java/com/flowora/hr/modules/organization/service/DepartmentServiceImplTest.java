@@ -23,9 +23,9 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
+import java.util.ArrayList;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -71,7 +71,7 @@ class DepartmentServiceImplTest {
         verify(versionService).lockAndIncrement(9001L);
         verify(outboxService).recordChange(eq("DEPARTMENT_CREATED"), eq("org-2"), any(), any(), any(), any(), eq(9001L));
 
-        assertTrue(department.getValue().getCode().startsWith("D"));
+        assertEquals("00", department.getValue().getCode());
         assertEquals(1, department.getValue().getLevel());
         assertEquals("DEPARTMENT", node.getValue().getNodeType());
         assertEquals(1, relation.getValue().getNodeLevel());
@@ -90,6 +90,24 @@ class DepartmentServiceImplTest {
                 () -> service.create(new CreateDepartmentRequest("六级部门", null, 10L, null, 1, null)));
 
         assertEquals(OrganizationErrorCode.DEPARTMENT_LEVEL_EXCEEDED, exception.getCode());
+        verify(departmentMapper, never()).insert(any(Department.class));
+    }
+
+    @Test
+    void rejectsCreatingDepartmentWhenAllTwoDigitCodesAreOccupied() {
+        List<Department> occupied = new ArrayList<>();
+        for (int value = 0; value < 100; value++) {
+            Department department = new Department();
+            department.setCode(String.format("%02d", value));
+            occupied.add(department);
+        }
+        when(departmentMapper.selectAllIncludingDeleted()).thenReturn(occupied);
+        when(operatorProvider.operatorId()).thenReturn(9001L);
+
+        BusinessException exception = assertThrows(BusinessException.class,
+                () -> service.create(new CreateDepartmentRequest("编码耗尽", null, null, null, 1, null)));
+
+        assertEquals(OrganizationErrorCode.DEPARTMENT_CODE_EXISTS, exception.getCode());
         verify(departmentMapper, never()).insert(any(Department.class));
     }
 
