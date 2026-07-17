@@ -112,7 +112,7 @@ export function AppRouter() {
             <Route path="/me/resignation-intents" element={<MenuProtectedPage path="/me/resignation-intents"><MyResignationIntentsPage /></MenuProtectedPage>} />
             <Route path="/hr/resignation-intents" element={<MenuProtectedPage path="/hr/resignation-intents"><PendingResignationIntentsPage /></MenuProtectedPage>} />
             <Route path={transferFlowRoute} element={<MenuProtectedPage path="/hr/flows"><TransferPage /></MenuProtectedPage>} />
-            <Route path="/profile" element={<MenuProtectedPage path="/profile"><ProfilePage /></MenuProtectedPage>} />
+            <Route path="/profile/*" element={<MenuProtectedPage path="/profile"><ProfilePage /></MenuProtectedPage>} />
             <Route path="/system" element={<MenuProtectedPage path="/system"><SystemManagementPage /></MenuProtectedPage>} />
             <Route path="/system/notifications/templates" element={<MenuProtectedPage path="/system"><NotificationTemplatePage /></MenuProtectedPage>} />
             <Route path="/system/notifications/send-logs" element={<MenuProtectedPage path="/system"><NotificationSendLogsPage /></MenuProtectedPage>} />
