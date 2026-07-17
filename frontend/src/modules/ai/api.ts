@@ -3,10 +3,20 @@ import { tokenStorage } from '../../shared/auth/tokenStorage'
 import type { Result } from '../../shared/types/api'
 
 export type AiSession = { id: string; title: string; status: string; version: number; lastMessageTime?: string }
-export type AiMessage = { id: string; role: 'USER' | 'ASSISTANT' | string; contentSummary: string; status: string; errorCode?: string }
-export type AiStreamEvent = { messageId: string; userMessageId?: string; sessionId?: string; sequence: number; status: string; delta?: string; deltaType?: 'THINKING' | 'ANSWER'; errorCode?: string }
+export type AiMessage = { id: string; requestId?: string; role: 'USER' | 'ASSISTANT' | string; contentSummary: string; intentType?: string; status: string; lastSequence?: number; evidence?: string; warnings?: string; errorCode?: string }
+export type AiToolDefinition = { code: string; description: string; riskLevel: string }
+export type AiNavigationSuggestion = { type: 'NAVIGATE'; route: string; label: string }
+export type AiPageSuggestion = { type: 'ASK' | 'DRAFT' | 'NAVIGATE'; text: string; route: string; requiredPermission: string }
+export type AiCapabilities = { route: string; tools: AiToolDefinition[]; availableActions: string[]; suggestedQuestions: AiPageSuggestion[]; navigationSuggestions: AiNavigationSuggestion[]; contextVersion: number }
+export type AiDraft = { id: string; sessionId: string; messageId: string; actionType: string; targetModule: string; businessPayload: string; riskLevel: string; status: string; expireTime: string; version: number }
+export type AiDraftAdoption = { redirectRoute: string; prefillToken: string; expiresAt: string }
+export type AiDraftPrefill = { draftId: string; actionType: 'PROFILE_EDIT' | 'LEAVE_DRAFT' | 'OVERTIME_DRAFT' | 'REPAIR_DRAFT' | string; targetModule: string; redirectRoute: string; payload: Record<string, unknown>; expiresAt: string }
+export type AiTodoItem = { id: string; type: string; title: string; route: string; dueTime?: string; sourceModule: string }
+export type AiTodos = { items?: AiTodoItem[]; total?: number; partial?: boolean; approvals?: unknown[]; attendance?: Record<string, unknown>; payslips?: unknown[]; warnings?: string[]; evidence?: string[]; generatedAt?: string }
+export type AiPageContext = { route: string; module?: string; pageName?: string; entity?: Record<string, unknown>; selection?: Record<string, unknown>; uiState?: Record<string, unknown>; contextVersion: number }
+export type AiStreamEvent = { messageId: string; userMessageId?: string; sessionId?: string; requestId?: string; sequence: number; status: string; delta?: string; deltaType?: 'THINKING' | 'ANSWER'; errorCode?: string; evidence?: unknown; action?: unknown; warnings?: unknown }
 
-const aiIdFields = '(?:id|sessionId|messageId|userMessageId|parentMessageId)'
+const aiIdFields = '(?:id|sessionId|messageId|userMessageId|parentMessageId|draftId)'
 
 function parseAiJson<T>(raw: string): T {
   // Spring serializes Long IDs as JSON numbers. Preserve snowflake IDs before JSON.parse rounds them.
@@ -20,20 +30,59 @@ function transformAiResponse(data: unknown): unknown {
 
 const aiResponseConfig = { transformResponse: [transformAiResponse] }
 
+export function createPrefillConsumeSingleFlight<T>(request: (prefillToken: string) => Promise<T>) {
+  const requests = new Map<string, Promise<T>>()
+  return (prefillToken: string): Promise<T> => {
+    const existing = requests.get(prefillToken)
+    if (existing) return existing
+    const pending = request(prefillToken)
+    requests.set(prefillToken, pending)
+    void pending.catch(() => requests.delete(prefillToken))
+    return pending
+  }
+}
+
+const consumePrefillOnce = createPrefillConsumeSingleFlight((prefillToken: string) => httpClient
+  .post<Result<AiDraftPrefill>>('/v1/ai/action-drafts/prefill/consume', { prefillToken }, aiResponseConfig)
+  .then((response) => response.data.data))
+
 export const aiApi = {
+  async capabilities(route: string): Promise<AiCapabilities> { const response = await httpClient.get<Result<AiCapabilities>>('/v1/ai/capabilities', { ...aiResponseConfig, params: { route } }); return response.data.data },
   async sessions(): Promise<AiSession[]> { const response = await httpClient.get<Result<AiSession[]>>('/v1/ai/sessions', aiResponseConfig); return response.data.data },
   async createSession(title: string, route: string): Promise<AiSession> { const response = await httpClient.post<Result<AiSession>>('/v1/ai/sessions', { title, route }, { ...aiResponseConfig, headers: { 'X-Request-Id': crypto.randomUUID() } }); return response.data.data },
   async updateSession(id: string, title: string, version: number): Promise<AiSession> { const response = await httpClient.patch<Result<AiSession>>(`/v1/ai/sessions/${id}`, { title, version }, aiResponseConfig); return response.data.data },
   async messages(id: string): Promise<AiMessage[]> { const response = await httpClient.get<Result<AiMessage[]>>(`/v1/ai/sessions/${id}/messages`, aiResponseConfig); return response.data.data },
+  async message(id: string): Promise<AiMessage> { const response = await httpClient.get<Result<AiMessage>>(`/v1/ai/messages/${id}`, aiResponseConfig); return response.data.data },
   async cancel(id: string): Promise<void> { await httpClient.post<Result<null>>(`/v1/ai/messages/${id}/cancel`) },
+  async feedback(id: string, type: 'HELPFUL' | 'NOT_HELPFUL' | 'REPORTED', reason?: string): Promise<void> { await httpClient.post<Result<null>>(`/v1/ai/messages/${id}/feedback`, { type, reason }) },
+  async todos(): Promise<AiTodos> { const response = await httpClient.post<Result<AiTodos>>('/v1/ai/todos'); return response.data.data },
+  async pageSuggestions(context: AiPageContext): Promise<{ route: string; contextVersion: number; suggestions: AiPageSuggestion[] }> { const response = await httpClient.post<Result<{ route: string; contextVersion: number; suggestions: AiPageSuggestion[] }>>('/v1/ai/page-suggestions', { route: context.route, context }); return response.data.data },
+  async drafts(): Promise<AiDraft[]> { const response = await httpClient.get<Result<AiDraft[]>>('/v1/ai/action-drafts', aiResponseConfig); return response.data.data },
+  async adoptDraft(id: string, version: number): Promise<AiDraftAdoption> { const response = await httpClient.post<Result<AiDraftAdoption>>(`/v1/ai/action-drafts/${id}/adopt`, { version }); return response.data.data },
+  consumePrefill(prefillToken: string): Promise<AiDraftPrefill> { return consumePrefillOnce(prefillToken) },
+  async cancelDraft(id: string, version: number): Promise<void> { await httpClient.post<Result<null>>(`/v1/ai/action-drafts/${id}/cancel`, { version }) },
 }
 
-export async function streamAiMessage(input: { sessionId: string; question: string; route: string; onEvent: (name: string, event: AiStreamEvent) => void }): Promise<void> {
+export async function streamAiMessage(input: { sessionId: string; question: string; context: AiPageContext; requestId?: string; clientMessageId?: string; signal?: AbortSignal; onEvent: (name: string, event: AiStreamEvent) => void }): Promise<void> {
   const token = tokenStorage.get()
+  const requestId = input.requestId ?? crypto.randomUUID()
+  const clientMessageId = input.clientMessageId ?? crypto.randomUUID()
   const response = await fetch(`/api/v1/ai/sessions/${input.sessionId}/messages/stream`, {
-    method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json', 'X-Request-Id': crypto.randomUUID(), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-    body: JSON.stringify({ clientMessageId: crypto.randomUUID(), question: input.question, route: input.route }),
+    method: 'POST', credentials: 'include', signal: input.signal, headers: { 'Content-Type': 'application/json', 'X-Request-Id': requestId, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    body: JSON.stringify({ clientMessageId, question: input.question, content: input.question, route: input.context.route, context: input.context, mode: 'ANSWER' }),
   })
+  await consumeAiStream(response, input.onEvent)
+}
+
+export async function reconnectAiMessage(input: { messageId: string; afterSequence: number; requestId?: string; signal?: AbortSignal; onEvent: (name: string, event: AiStreamEvent) => void }): Promise<void> {
+  const token = tokenStorage.get()
+  const response = await fetch(`/api/v1/ai/messages/${input.messageId}/stream/reconnect?afterSequence=${input.afterSequence}`, {
+    method: 'POST', credentials: 'include', signal: input.signal, headers: { 'Last-Event-ID': `${input.requestId ?? 'recover'}:${input.afterSequence}`, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+  })
+  await consumeAiStream(response, input.onEvent)
+}
+
+async function consumeAiStream(response: Response, onEvent: (name: string, event: AiStreamEvent) => void): Promise<void> {
   if (!response.ok || !response.body) {
     const failure = await response.json().catch(() => undefined) as Result<unknown> | undefined
     throw new Error(failure?.message || `AI 请求失败（${response.status}）`)
@@ -51,7 +100,7 @@ export async function streamAiMessage(input: { sessionId: string; question: stri
       buffer = buffer.slice(boundary + 2)
       const name = block.match(/^event:\s*(.+)$/m)?.[1]
       const data = block.match(/^data:\s*(.+)$/m)?.[1]
-      if (name && data) input.onEvent(name, parseAiJson<AiStreamEvent>(data))
+      if (name && data) onEvent(name, parseAiJson<AiStreamEvent>(data))
       boundary = buffer.indexOf('\n\n')
     }
   }

@@ -55,14 +55,40 @@ export function useNotifications(enabled: boolean) {
     if (message.readStatus === 'READ') return true
     if (readingIds.current.has(message.id)) return false
     readingIds.current.add(message.id)
+
+    let updated = false
+    setState((current) => {
+      const target = current.messages.find((item) => item.id === message.id)
+      if (!target || target.readStatus === 'READ') return current
+      updated = true
+      return {
+        ...current,
+        messages: current.messages.map((item) => item.id === message.id
+          ? { ...item, readStatus: 'READ', readTime: new Date().toISOString() }
+          : item),
+        unreadCount: Math.max(0, current.unreadCount - 1),
+      }
+    })
+
     try {
       await notificationApi.markRead(message.id)
-      setState((current) => ({
-        ...current,
-        messages: current.messages.map((item) => item.id === message.id ? { ...item, readStatus: 'READ' } : item),
-      }))
-      await loadUnreadCount()
+      try {
+        await loadUnreadCount()
+      } catch {
+        // The write succeeded. Keep the optimistic state if count reconciliation is temporarily unavailable.
+      }
       return true
+    } catch (error) {
+      if (updated) {
+        setState((current) => ({
+          ...current,
+          messages: current.messages.map((item) => item.id === message.id
+            ? { ...item, readStatus: 'UNREAD', readTime: message.readTime }
+            : item),
+          unreadCount: current.unreadCount + 1,
+        }))
+      }
+      throw error
     } finally {
       readingIds.current.delete(message.id)
     }
@@ -79,4 +105,22 @@ export function useNotifications(enabled: boolean) {
   }, [loadUnreadCount])
 
   return { ...state, reload, markRead, markAllRead }
+}
+
+export function useNotificationUnreadCount(enabled: boolean) {
+  const [unreadCount, setUnreadCount] = useState(0)
+
+  const refreshUnreadCount = useCallback(async () => {
+    try {
+      setUnreadCount(await notificationApi.unreadCount())
+    } catch {
+      // The drawer preserves the actionable error state. A failed badge refresh must not block the shell.
+    }
+  }, [])
+
+  useEffect(() => {
+    if (enabled) void refreshUnreadCount()
+  }, [enabled, refreshUnreadCount])
+
+  return { unreadCount, setUnreadCount, refreshUnreadCount }
 }
