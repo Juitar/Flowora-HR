@@ -12,4 +12,11 @@ describe('salary permission contract', () => {
     expect(hasAnySalaryPermission(['sal:batch:submit'], salaryPermissions.batchList)).toBe(false)
     expect(hasAnySalaryPermission(['salary:payslip:publish'], salaryPermissions.batchCalculate)).toBe(false)
   })
+
+  it('does not grant batch detail access to create-only users', () => {
+    const createOnly = ['salary:batch:create']
+
+    expect(hasAnySalaryPermission(createOnly, salaryPermissions.batchList)).toBe(true)
+    expect(hasAnySalaryPermission(createOnly, salaryPermissions.batchDetails)).toBe(false)
+  })
 })
