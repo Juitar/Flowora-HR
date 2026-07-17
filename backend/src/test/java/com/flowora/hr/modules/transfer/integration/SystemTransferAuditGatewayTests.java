@@ -21,7 +21,7 @@ class SystemTransferAuditGatewayTests {
         verify(auditService).record(event.capture());
         assertThat(event.getValue()).isEqualTo(new AuditEvent(
                 900L, "transfer", "CREATE_TRANSFER", "TRANSFER_PROCESS", 120L,
-                null, null, "创建调岗流程", "SUCCESS", null));
+                null, null, "{\"summary\":\"创建调岗流程\"}", "SUCCESS", null));
     }
 
     @Test

@@ -6,10 +6,12 @@ import com.flowora.hr.modules.organization.dto.MergeDepartmentPreviewRequest;
 import com.flowora.hr.modules.organization.dto.MergeDepartmentRequest;
 import com.flowora.hr.modules.organization.dto.MoveDepartmentRequest;
 import com.flowora.hr.modules.organization.dto.UpdateDepartmentRequest;
+import com.flowora.hr.modules.organization.dto.SetDepartmentManagerRequest;
 import com.flowora.hr.modules.organization.service.DepartmentService;
 import com.flowora.hr.modules.organization.service.OrganizationCommandService;
 import com.flowora.hr.modules.organization.service.OrganizationQueryService;
 import com.flowora.hr.modules.organization.vo.DepartmentVO;
+import com.flowora.hr.modules.organization.vo.DepartmentManagerCandidateVO;
 import com.flowora.hr.modules.organization.vo.MergePreviewVO;
 import com.flowora.hr.modules.organization.vo.MergeResultVO;
 import jakarta.validation.Valid;
@@ -48,6 +50,19 @@ public class DepartmentController {
     @PreAuthorize("hasAuthority('org:dept:view')")
     public Result<DepartmentVO> get(@PathVariable Long id) {
         return Result.success(departmentService.get(id));
+    }
+
+    @GetMapping("/{id}/manager-candidates")
+    @PreAuthorize("hasAuthority('org:dept:manage')")
+    public Result<List<DepartmentManagerCandidateVO>> managerCandidates(@PathVariable Long id) {
+        return Result.success(departmentService.managerCandidates(id));
+    }
+
+    @PutMapping("/{id}/manager")
+    @PreAuthorize("hasAuthority('org:dept:manage')")
+    public Result<Void> setManager(@PathVariable Long id, @RequestBody SetDepartmentManagerRequest request) {
+        departmentService.setManager(id, request.managerId());
+        return Result.success(null);
     }
 
     @PostMapping

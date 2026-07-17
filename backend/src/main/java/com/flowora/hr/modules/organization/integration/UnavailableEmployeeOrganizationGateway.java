@@ -6,6 +6,7 @@ import com.flowora.hr.modules.organization.constant.OrganizationErrorCode;
 import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.Map;
+import java.util.List;
 
 public class UnavailableEmployeeOrganizationGateway implements EmployeeOrganizationGateway {
     @Override
@@ -18,6 +19,16 @@ public class UnavailableEmployeeOrganizationGateway implements EmployeeOrganizat
 
     @Override
     public void validateActiveManager(Long employeeId, LocalDateTime effectiveTime) {
+        throw unavailable();
+    }
+
+    @Override
+    public List<DepartmentEmployeeMember> activeDepartmentMembers(Long departmentId, LocalDateTime effectiveTime) {
+        throw unavailable();
+    }
+
+    @Override
+    public void validateActiveDepartmentMember(Long employeeId, Long departmentId, LocalDateTime effectiveTime) {
         throw unavailable();
     }
 

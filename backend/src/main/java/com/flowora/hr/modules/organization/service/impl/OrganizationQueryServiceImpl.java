@@ -224,6 +224,13 @@ public class OrganizationQueryServiceImpl implements OrganizationQueryService {
 
     @Override
     @Transactional(readOnly = true)
+    public List<AttendanceDepartmentCandidateVO> activeDepartmentCandidates() {
+        Snapshot snapshot = snapshot(LocalDateTime.now(), new ResolvedDataScope(true, false, Set.of()), false);
+        return flattenDepartmentCandidates(buildDepartmentTree(snapshot));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public OrganizationValidationVO validate(ValidateOrganizationRequest request) {
         LocalDateTime at = request.effectiveTime() == null ? LocalDateTime.now() : request.effectiveTime();
         Snapshot snapshot = snapshot(at, new ResolvedDataScope(true, false, Set.of()), request.effectiveTime() != null);
