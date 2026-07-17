@@ -10,7 +10,7 @@ export const fileApi = {
   async upload(file: File, scope: FileScope): Promise<AttachmentMeta> {
     const form = new FormData()
     form.append('file', file)
-    form.append('businessType', scope.businessType)
+    if (scope.businessType) form.append('businessType', scope.businessType)
     if (scope.businessId !== undefined) form.append('businessId', String(scope.businessId))
     if (scope.visibility) form.append('visibility', scope.visibility)
     const response = await httpClient.post<Result<AttachmentMeta>>('/files/upload', form, {

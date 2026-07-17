@@ -44,7 +44,7 @@ class FileAttachmentControllerMvcTests {
     @WithMockUser(username = "employee-10")
     void uploadsMultipartFileWithTheClientRequestId() throws Exception {
         FileAttachment attachment = new FileAttachment();
-        attachment.setId(9L); attachment.setOriginalName("leave-proof.pdf");
+        attachment.setId(321000000000000001L); attachment.setOriginalName("leave-proof.pdf");
         when(files.upload(eq("request-9"), any(), eq("LEAVE_PROOF"), eq(5L), eq("PRIVATE"))).thenReturn(attachment);
         MockMultipartFile file = new MockMultipartFile("file", "leave-proof.pdf", "application/pdf", "file".getBytes());
 
@@ -55,7 +55,7 @@ class FileAttachmentControllerMvcTests {
                         .param("businessId", "5"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(0))
-                .andExpect(jsonPath("$.data.id").value(9));
+                .andExpect(jsonPath("$.data.id").value("321000000000000001"));
 
         verify(files).upload(eq("request-9"), any(), eq("LEAVE_PROOF"), eq(5L), eq("PRIVATE"));
     }
