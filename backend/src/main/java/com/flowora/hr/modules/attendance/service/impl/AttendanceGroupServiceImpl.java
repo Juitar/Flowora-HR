@@ -184,6 +184,11 @@ public class AttendanceGroupServiceImpl implements AttendanceGroupService {
 
     private void replaceMembers(Long groupId, List<AttendanceGroupCommand.Scope> scopes,
                                 String groupStatus, Long operatorId) {
+        if (!"ENABLED".equals(groupStatus)) {
+            memberMapper.delete(new LambdaQueryWrapper<AttendanceGroupMember>()
+                    .eq(AttendanceGroupMember::getGroupId, groupId));
+            return;
+        }
         AttendanceGroupMemberResolver resolver = memberResolverProvider.getIfAvailable();
         if (resolver == null) throw new BusinessException(2_07_003, "考勤组成员范围解析契约尚未装配");
         List<ResolvedAttendanceGroupMember> resolved = resolver.resolve(scopes, operatorId);
@@ -202,13 +207,23 @@ public class AttendanceGroupServiceImpl implements AttendanceGroupService {
                 }
             }
         }
-        List<AttendanceGroupMember> existingOtherGroups = resolved.isEmpty() || !"ENABLED".equals(groupStatus) ? List.of()
+        List<AttendanceGroupMember> existingOtherGroups = resolved.isEmpty() ? List.of()
                 : memberMapper.selectList(new LambdaQueryWrapper<AttendanceGroupMember>()
                 .in(AttendanceGroupMember::getEmployeeId,
                         resolved.stream().map(ResolvedAttendanceGroupMember::employeeId).distinct().toList())
                 .ne(AttendanceGroupMember::getGroupId, groupId));
         Set<Long> enabledOtherGroupIds = enabledGroupIds(existingOtherGroups.stream()
                 .map(AttendanceGroupMember::getGroupId).collect(Collectors.toSet()));
+        Set<Long> disabledOtherGroupIds = existingOtherGroups.stream()
+                .map(AttendanceGroupMember::getGroupId)
+                .filter(id -> !enabledOtherGroupIds.contains(id))
+                .collect(Collectors.toSet());
+        if (!disabledOtherGroupIds.isEmpty()) {
+            memberMapper.delete(new LambdaQueryWrapper<AttendanceGroupMember>()
+                    .in(AttendanceGroupMember::getGroupId, disabledOtherGroupIds)
+                    .in(AttendanceGroupMember::getEmployeeId,
+                            resolved.stream().map(ResolvedAttendanceGroupMember::employeeId).distinct().toList()));
+        }
         for (ResolvedAttendanceGroupMember item : resolved) {
             if (existingOtherGroups.stream().anyMatch(existing -> enabledOtherGroupIds.contains(existing.getGroupId())
                     && existing.getEmployeeId().equals(item.employeeId())
