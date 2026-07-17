@@ -1,11 +1,13 @@
 package com.flowora.hr.modules.transfer.integration;
 
 import com.flowora.hr.modules.report.integration.ReportDepartureStatisticsQuery;
+import com.flowora.hr.modules.report.integration.ReportDepartureStatisticsGateway;
 import com.flowora.hr.modules.transfer.dto.AuthorizedScope;
 import com.flowora.hr.modules.transfer.dto.EffectiveDepartureCountQuery;
 import com.flowora.hr.modules.transfer.service.TransferDepartureStatisticsFacade;
 import com.flowora.hr.modules.transfer.vo.EffectiveDepartureCountResult;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
 import java.time.LocalDateTime;
 import java.time.YearMonth;
@@ -56,5 +58,13 @@ class ReportDepartureStatisticsGatewayAdapterTest {
         verify(departureStatistics).countEffectiveDepartures(query.capture());
         assertEquals("ALL_EMPLOYEE", query.getValue().authorizedScope().scopeType());
         assertEquals(Set.of(), query.getValue().authorizedScope().departmentIds());
+    }
+
+    @Test
+    void registersExactlyOneReportGatewayBean() {
+        new ApplicationContextRunner()
+                .withBean(TransferDepartureStatisticsFacade.class, () -> mock(TransferDepartureStatisticsFacade.class))
+                .withUserConfiguration(ReportDepartureStatisticsGatewayAdapter.class)
+                .run(context -> assertEquals(1, context.getBeansOfType(ReportDepartureStatisticsGateway.class).size()));
     }
 }
