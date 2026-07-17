@@ -59,7 +59,7 @@ public class AttendanceGroupServiceImpl implements AttendanceGroupService {
     public AttendanceGroupView create(AttendanceGroupCommand command, Long operatorId) {
         requireOperator(operatorId);
         validator.validate(command);
-        validateNoScopeConflict(null, command.getScopes());
+        validateNoScopeConflict(null, command.getScopes(), command.getStatus());
         AttendanceGroup group = new AttendanceGroup();
         apply(group, command, operatorId);
         group.setCreatorId(operatorId);
@@ -77,7 +77,7 @@ public class AttendanceGroupServiceImpl implements AttendanceGroupService {
         AttendanceGroup group = groupMapper.selectById(id);
         if (group == null) throw notFound();
         validator.validate(command);
-        validateNoScopeConflict(id, command.getScopes());
+        validateNoScopeConflict(id, command.getScopes(), command.getStatus());
         apply(group, command, operatorId);
         if (groupMapper.updateById(group) != 1) throw notFound();
         replaceChildren(id, command, operatorId);
@@ -104,7 +104,7 @@ public class AttendanceGroupServiceImpl implements AttendanceGroupService {
             target.setEffectiveStartDate(source.getEffectiveStartDate());
             target.setEffectiveEndDate(source.getEffectiveEndDate());
             return target;
-        }).toList(), operatorId);
+        }).toList(), "ENABLED", operatorId);
     }
 
     @Override
@@ -179,10 +179,11 @@ public class AttendanceGroupServiceImpl implements AttendanceGroupService {
             point.setIsDeleted(0);
             pointMapper.insert(point);
         }
-        replaceMembers(groupId, command.getScopes(), operatorId);
+        replaceMembers(groupId, command.getScopes(), command.getStatus(), operatorId);
     }
 
-    private void replaceMembers(Long groupId, List<AttendanceGroupCommand.Scope> scopes, Long operatorId) {
+    private void replaceMembers(Long groupId, List<AttendanceGroupCommand.Scope> scopes,
+                                String groupStatus, Long operatorId) {
         AttendanceGroupMemberResolver resolver = memberResolverProvider.getIfAvailable();
         if (resolver == null) throw new BusinessException(2_07_003, "考勤组成员范围解析契约尚未装配");
         List<ResolvedAttendanceGroupMember> resolved = resolver.resolve(scopes, operatorId);
@@ -201,13 +202,16 @@ public class AttendanceGroupServiceImpl implements AttendanceGroupService {
                 }
             }
         }
-        List<AttendanceGroupMember> existingOtherGroups = resolved.isEmpty() ? List.of()
+        List<AttendanceGroupMember> existingOtherGroups = resolved.isEmpty() || !"ENABLED".equals(groupStatus) ? List.of()
                 : memberMapper.selectList(new LambdaQueryWrapper<AttendanceGroupMember>()
                 .in(AttendanceGroupMember::getEmployeeId,
                         resolved.stream().map(ResolvedAttendanceGroupMember::employeeId).distinct().toList())
                 .ne(AttendanceGroupMember::getGroupId, groupId));
+        Set<Long> enabledOtherGroupIds = enabledGroupIds(existingOtherGroups.stream()
+                .map(AttendanceGroupMember::getGroupId).collect(Collectors.toSet()));
         for (ResolvedAttendanceGroupMember item : resolved) {
-            if (existingOtherGroups.stream().anyMatch(existing -> existing.getEmployeeId().equals(item.employeeId())
+            if (existingOtherGroups.stream().anyMatch(existing -> enabledOtherGroupIds.contains(existing.getGroupId())
+                    && existing.getEmployeeId().equals(item.employeeId())
                     && overlaps(existing.getEffectiveStartDate(), existing.getEffectiveEndDate(),
                     item.effectiveStartDate(), item.effectiveEndDate()))) {
                 throw new BusinessException(2_07_003, "员工在生效时间内已归属其他考勤组");
@@ -228,17 +232,28 @@ public class AttendanceGroupServiceImpl implements AttendanceGroupService {
         }
     }
 
-    private void validateNoScopeConflict(Long currentGroupId, List<AttendanceGroupCommand.Scope> inputs) {
+    private void validateNoScopeConflict(Long currentGroupId, List<AttendanceGroupCommand.Scope> inputs,
+                                         String groupStatus) {
+        if (!"ENABLED".equals(groupStatus)) return;
         List<AttendanceGroupScope> existing = scopeMapper.selectList(new LambdaQueryWrapper<AttendanceGroupScope>()
                 .in(AttendanceGroupScope::getScopeType, inputs.stream().map(AttendanceGroupCommand.Scope::getScopeType).toList())
                 .in(AttendanceGroupScope::getScopeId, inputs.stream().map(AttendanceGroupCommand.Scope::getScopeId).toList()));
+        Set<Long> enabledGroupIds = enabledGroupIds(existing.stream().map(AttendanceGroupScope::getGroupId)
+                .filter(id -> !id.equals(currentGroupId)).collect(Collectors.toSet()));
         for (AttendanceGroupCommand.Scope input : inputs) {
-            boolean conflict = existing.stream().anyMatch(scope -> !scope.getGroupId().equals(currentGroupId)
+            boolean conflict = existing.stream().anyMatch(scope -> enabledGroupIds.contains(scope.getGroupId())
                     && scope.getScopeType().equals(input.getScopeType()) && scope.getScopeId().equals(input.getScopeId())
                     && overlaps(scope.getEffectiveStartDate(), scope.getEffectiveEndDate(),
                     input.getEffectiveStartDate(), input.getEffectiveEndDate()));
             if (conflict) throw new BusinessException(2_07_003, "考勤组适用范围在生效时间内冲突");
         }
+    }
+
+    private Set<Long> enabledGroupIds(Set<Long> groupIds) {
+        if (groupIds.isEmpty()) return Set.of();
+        return groupMapper.selectBatchIds(groupIds).stream()
+                .filter(group -> "ENABLED".equals(group.getStatus()))
+                .map(AttendanceGroup::getId).collect(Collectors.toSet());
     }
 
     private boolean overlaps(LocalDate firstStart, LocalDate firstEnd, LocalDate secondStart, LocalDate secondEnd) {
