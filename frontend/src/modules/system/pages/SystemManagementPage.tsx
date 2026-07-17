@@ -3,11 +3,16 @@ import { Alert, Button, Card, Drawer, Empty, Form, Input, Modal, Segmented, Skel
 import type { TableColumnsType } from 'antd'
 import dayjs from 'dayjs'
 import { useCallback, useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { useAuthStore } from '../../auth/store'
 import { systemApi, type AuditLog, type Job, type LoginLog, type SystemConfig } from '../api'
 
 type Tab = 'configs' | 'dicts' | 'audit' | 'logins' | 'jobs'
 
 export default function SystemManagementPage() {
+  const navigate = useNavigate()
+  const canManageTemplates = useAuthStore((state) => state.permissions.includes('notify:template:manage'))
+  const canViewSendLogs = useAuthStore((state) => state.permissions.includes('notify:log:view'))
   const [tab, setTab] = useState<Tab>('configs')
   const [configs, setConfigs] = useState<SystemConfig[] | null>(null)
   const [dicts, setDicts] = useState<Awaited<ReturnType<typeof systemApi.dicts>> | null>(null)
@@ -35,7 +40,7 @@ export default function SystemManagementPage() {
     try { if (action === 'trigger') await systemApi.triggerJob(job.id); else await systemApi.setJobEnabled(job.id, !job.enabled); await load(); message.success(action === 'trigger' ? '已提交执行，请在任务日志查看结果' : '任务状态已更新') }
     catch (error) { message.error(error instanceof Error ? error.message : '任务操作失败') } finally { setPendingJobId(null) }
   }
-  return <main className="system-page"><section className="system-hero glass-card"><div><span>SYSTEM MANAGEMENT</span><Typography.Title level={1}>系统管理</Typography.Title><Typography.Text type="secondary">只展示当前账号已获后端授权的配置、日志与任务能力。</Typography.Text></div></section><Segmented value={tab} options={[{ value: 'configs', label: '系统参数' }, { value: 'dicts', label: '数据字典' }, { value: 'audit', label: '审计日志' }, { value: 'logins', label: '登录日志' }, { value: 'jobs', label: '定时任务' }]} onChange={(value) => setTab(value as Tab)} /><Card className="workspace-card" extra={<Button icon={<ReloadOutlined />} onClick={() => void load()}>刷新</Button>}>{error ? <Alert type="error" showIcon message="加载失败" description={error} action={<Button size="small" onClick={() => void load()}>重试</Button>} /> : renderTab(tab, { configs, dicts, audit, logins, jobs, setEditing, pendingJobId, runJob })}</Card><ConfigDrawer config={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); void load() }} /></main>
+  return <main className="system-page"><section className="system-hero glass-card"><div><span>SYSTEM MANAGEMENT</span><Typography.Title level={1}>系统管理</Typography.Title><Typography.Text type="secondary">只展示当前账号已获后端授权的配置、日志与任务能力。</Typography.Text></div></section>{(canManageTemplates || canViewSendLogs) && <Card className="workspace-card" title="通知管理"><Space wrap>{canManageTemplates && <Button onClick={() => navigate('/system/notifications/templates')}>通知模板</Button>}{canViewSendLogs && <Button onClick={() => navigate('/system/notifications/send-logs')}>发送日志</Button>}</Space></Card>}<Segmented value={tab} options={[{ value: 'configs', label: '系统参数' }, { value: 'dicts', label: '数据字典' }, { value: 'audit', label: '审计日志' }, { value: 'logins', label: '登录日志' }, { value: 'jobs', label: '定时任务' }]} onChange={(value) => setTab(value as Tab)} /><Card className="workspace-card" extra={<Button icon={<ReloadOutlined />} onClick={() => void load()}>刷新</Button>}>{error ? <Alert type="error" showIcon message="加载失败" description={error} action={<Button size="small" onClick={() => void load()}>重试</Button>} /> : renderTab(tab, { configs, dicts, audit, logins, jobs, setEditing, pendingJobId, runJob })}</Card><ConfigDrawer config={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); void load() }} /></main>
 }
 
 function renderTab(tab: Tab, state: any) {
