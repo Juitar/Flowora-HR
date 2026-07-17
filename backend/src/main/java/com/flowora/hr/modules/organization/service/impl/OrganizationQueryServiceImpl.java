@@ -204,20 +204,6 @@ public class OrganizationQueryServiceImpl implements OrganizationQueryService {
 
     @Override
     @Transactional(readOnly = true)
-    public Map<Long, String> departmentNameProjection(Set<Long> departmentIds) {
-        if (departmentIds == null || departmentIds.isEmpty()) return Map.of();
-        if (departmentIds.stream().anyMatch(id -> id == null || id <= 0)) {
-            throw new IllegalArgumentException("departmentIds must contain positive values");
-        }
-        return departmentMapper.selectList(new LambdaQueryWrapper<Department>()
-                        .select(Department::getId, Department::getName)
-                        .in(Department::getId, departmentIds))
-                .stream().collect(Collectors.toMap(Department::getId, Department::getName,
-                        (left, right) -> left, LinkedHashMap::new));
-    }
-
-    @Override
-    @Transactional(readOnly = true)
     public PageResult<AttendanceDepartmentCandidateVO> attendanceDepartmentCandidates(
             String keyword, List<Long> departmentIds, long page, long pageSize) {
         if (page < 1 || pageSize < 1 || pageSize > 200) {
