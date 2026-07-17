@@ -16,6 +16,7 @@ import com.flowora.hr.modules.employee.mapper.EmployeeWorkHistoryMapper;
 import com.flowora.hr.modules.employee.mapper.EmployeeWorkInfoMapper;
 import com.flowora.hr.modules.employee.service.EmployeeQueryService;
 import com.flowora.hr.modules.organization.integration.EmployeeOrganizationGateway;
+import com.flowora.hr.modules.organization.integration.DepartmentEmployeeMember;
 import com.flowora.hr.modules.organization.integration.EmployeeSummary;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -40,6 +41,8 @@ public class EmployeeOrganizationGatewayImpl implements EmployeeOrganizationGate
  private final EmployeeChangeLogMapper changeLogMapper;
  private final EmployeeCommandRecordMapper commandRecordMapper;
  private final ObjectMapper objectMapper;
+ public List<DepartmentEmployeeMember> activeDepartmentMembers(Long departmentId,LocalDateTime at){return workMapper.selectList(new LambdaQueryWrapper<EmployeeWorkInfo>().eq(EmployeeWorkInfo::getDepartmentId,departmentId)).stream().map(work->{Employee employee=employeeMapper.selectById(work.getEmployeeId());if(employee==null||employee.getStatus()==4)return null;EmployeeSummary summary=queryService.batchSummaries(List.of(employee.getId()),at).get(employee.getId());return summary==null?null:new DepartmentEmployeeMember(summary.employeeId(),summary.employeeNo(),summary.name(),summary.departmentId(),summary.positionId(),summary.positionName(),summary.jobLevel());}).filter(Objects::nonNull).toList();}
+ public void validateActiveDepartmentMember(Long employeeId,Long departmentId,LocalDateTime at){Employee employee=employeeMapper.selectById(employeeId);EmployeeWorkInfo work=workMapper.selectOne(new LambdaQueryWrapper<EmployeeWorkInfo>().eq(EmployeeWorkInfo::getEmployeeId,employeeId));if(employee==null||employee.getStatus()==4||work==null||!Objects.equals(work.getDepartmentId(),departmentId))throw new BusinessException(EmployeeErrorCode.NOT_FOUND,"Department manager must be an active employee in the department");}
  public Map<Long,EmployeeSummary> batchSummaries(Collection<Long> ids,LocalDateTime at){return queryService.batchSummaries(ids,at);}
  public void validateActiveManager(Long id,LocalDateTime at){Employee e=employeeMapper.selectById(id);if(e==null||e.getStatus()==4)throw new BusinessException(EmployeeErrorCode.NOT_FOUND,"有效主管不存在");}
  public long countActivePositionReferences(Long positionId){return workMapper.selectCount(new LambdaQueryWrapper<EmployeeWorkInfo>().eq(EmployeeWorkInfo::getPositionId,positionId));}

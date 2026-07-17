@@ -13,7 +13,6 @@ import com.flowora.hr.common.result.PageResult;
 
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 
 public interface OrganizationQueryService {
@@ -30,7 +29,7 @@ public interface OrganizationQueryService {
     PageResult<AttendanceDepartmentCandidateVO> attendanceDepartmentCandidates(
             String keyword, List<Long> departmentIds, long page, long pageSize);
 
-    Map<Long, String> reportDepartmentNames(Set<Long> departmentIds);
+    List<AttendanceDepartmentCandidateVO> activeDepartmentCandidates();
 
     OrganizationValidationVO validate(ValidateOrganizationRequest request);
 
