@@ -35,6 +35,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.when;
 
 class ReportDashboardServiceTests {
@@ -72,6 +73,25 @@ class ReportDashboardServiceTests {
         assertEquals(new BigDecimal("1"), result.data().metrics().get("LEAVE_EMPLOYEE_COUNT"));
         assertEquals(new BigDecimal("3"), result.data().metrics().get("PENDING_APPROVAL_COUNT"));
         assertEquals(new BigDecimal("1"), result.data().metrics().get("ATTENDANCE_ANOMALY_COUNT"));
+    }
+
+    @Test
+    void derivesDepartmentScopeFromAuthorizedEmployeesForAllScope() {
+        when(employeeGateway.query(any())).thenReturn(List.of(
+                employee(1L, 10L, "REGULAR", LocalDate.of(2025, 1, 1)),
+                employee(2L, 20L, "REGULAR", LocalDate.of(2025, 1, 1))));
+        when(attendanceService.queryConfirmed(any())).thenReturn(List.of(
+                attendance(1L, "CONFIRMED", 0, 0, "0.00"),
+                attendance(2L, "CONFIRMED", 0, 0, "0.00")));
+        when(departureGateway.query(any())).thenReturn(
+                new ReportDepartureStatisticsResult(0, LocalDateTime.now()));
+        when(approvalGateway.countPending(anyLong(), any())).thenReturn(0);
+        when(issueMapper.selectCount(any())).thenReturn(0L);
+
+        var result = service(true).hr("2026-07", List.of(1L, 2L), List.of(), 9L);
+
+        assertEquals("VALID", result.dataQualityStatus());
+        assertEquals(new BigDecimal("2"), result.data().metrics().get("ACTIVE_EMPLOYEE_COUNT"));
     }
 
     @Test
@@ -132,6 +152,7 @@ class ReportDashboardServiceTests {
         assertEquals("ACTUAL", result.data().costCaliber());
         assertEquals(new BigDecimal("10000.00"), result.data().totalLaborCost());
         assertEquals(2L, result.data().abnormalSalaryBatchCount());
+        verify(employeeGateway, times(1)).query(any());
     }
 
     @Test
