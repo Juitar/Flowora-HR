@@ -40,7 +40,9 @@ class AttendanceOverviewServiceTests {
         assertEquals(1, result.monthlyEmployeeCount());
         assertEquals(new BigDecimal("18.50"), result.actualWorkDays());
         assertEquals(2, result.statusDistribution().size());
-        assertEquals(1L, result.anomalyTrend().getLast().value());
+        assertEquals(1L, result.anomalyTrend().stream()
+                .filter(item -> "2026-07-16".equals(item.date()))
+                .findFirst().orElseThrow().value());
     }
 
     private DailySummary daily(LocalDate date, String result) {
