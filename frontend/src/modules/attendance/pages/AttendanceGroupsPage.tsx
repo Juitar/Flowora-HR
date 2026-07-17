@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Button, DatePicker, Descriptions, Drawer, Form, Input, InputNumber, message, Popconfirm, Select, Space, Switch, Table, Tag, TimePicker } from 'antd'
+import { Alert, Button, DatePicker, Descriptions, Drawer, Form, Input, InputNumber, message, Popconfirm, Select, Space, Switch, Table, Tag, TimePicker } from 'antd'
 import { DeleteOutlined, EditOutlined, PlusOutlined, ReloadOutlined, SearchOutlined } from '@ant-design/icons'
 import dayjs from 'dayjs'
 import { AttendanceShell } from '../components/AttendanceShell'
@@ -20,6 +20,7 @@ export default function AttendanceGroupsPage() {
   const [form] = Form.useForm<GroupFormValues>()
   const needGps = Form.useWatch('needGps', form)
   const workType = Form.useWatch('workType', form)
+  const scopeType = Form.useWatch('scopeType', form)
   const query = useAttendanceQuery((signal) => attendanceApi.groups({ page, size: 20, status, keyword: submittedKeyword || undefined }, signal), [page, status, submittedKeyword])
 
   const openEdit = (group: AttendanceGroup) => {
@@ -38,6 +39,10 @@ export default function AttendanceGroupsPage() {
       needGps: group.needGps,
       points: group.points.map((point) => ({ ...point })),
       status: group.status,
+      scopeType: group.scopes.every((scope) => scope.scopeType === group.scopes[0]?.scopeType) && ['EMPLOYEE', 'DEPARTMENT'].includes(group.scopes[0]?.scopeType) ? group.scopes[0].scopeType as 'EMPLOYEE' | 'DEPARTMENT' : undefined,
+      scopeIds: group.scopes.map((scope) => scope.scopeId),
+      effectiveStartDate: group.scopes[0]?.effectiveStartDate ? dayjs(group.scopes[0].effectiveStartDate) : undefined,
+      effectiveEndDate: group.scopes[0]?.effectiveEndDate ? dayjs(group.scopes[0].effectiveEndDate) : undefined,
     })
   }
 
@@ -50,7 +55,8 @@ export default function AttendanceGroupsPage() {
 
   const submit = async () => {
     const values = await form.validateFields()
-    const scopes = editing ? editing.scopes : (values.scopeIds ?? []).map((scopeId) => ({ scopeType: values.scopeType!, scopeId, effectiveStartDate: values.effectiveStartDate!.format('YYYY-MM-DD'), effectiveEndDate: values.effectiveEndDate?.format('YYYY-MM-DD') }))
+    const editableScope = values.scopeType === 'EMPLOYEE' || values.scopeType === 'DEPARTMENT'
+    const scopes = editableScope ? (values.scopeIds ?? []).map((scopeId) => ({ scopeType: values.scopeType!, scopeId, effectiveStartDate: values.effectiveStartDate!.format('YYYY-MM-DD'), effectiveEndDate: values.effectiveEndDate?.format('YYYY-MM-DD') })) : editing?.scopes ?? []
     const payload: AttendanceGroupPayload = {
       ...values,
       needGps: values.workType === 'FIELD' ? false : values.needGps,
@@ -113,16 +119,17 @@ export default function AttendanceGroupsPage() {
         <>
           {editing &&
           <Descriptions size="small" column={1} className="attendance-drawer-summary" items={[
-            { key: 'scope', label: '适用范围', children: `${editing.scopes.length} 项（保留原范围）` },
+            { key: 'scope', label: '适用范围', children: `${editing.scopes.length} 项（员工同一时间只能归属一个考勤组）` },
             { key: 'gps', label: 'GPS 点', children: `${editing.points.length} 个（保留原配置）` },
           ]} />}
           <Form form={form} layout="vertical" requiredMark="optional">
-            {!editing && <div className="attendance-form-grid">
+            {(!editing || scopeType === 'EMPLOYEE' || scopeType === 'DEPARTMENT') && <div className="attendance-form-grid">
               <Form.Item name="scopeType" label="适用范围类型" rules={[{ required: true }]}><Select options={[{ value: 'EMPLOYEE', label: '指定员工' }, { value: 'DEPARTMENT', label: '指定部门' }]} /></Form.Item>
               <Form.Item noStyle shouldUpdate={(previous, current) => previous.scopeType !== current.scopeType}>{({ getFieldValue }) => <Form.Item name="scopeIds" label={getFieldValue('scopeType') === 'DEPARTMENT' ? '选择部门' : '选择员工'} rules={[{ required: true, type: 'array', min: 1, message: '至少选择一项适用范围' }]}>{getFieldValue('scopeType') === 'DEPARTMENT' ? <DepartmentCandidateSelect mode="multiple" /> : <EmployeeCandidateSelect mode="multiple" />}</Form.Item>}</Form.Item>
               <Form.Item name="effectiveStartDate" label="生效日期" rules={[{ required: true }]}><DatePicker /></Form.Item>
               <Form.Item name="effectiveEndDate" label="失效日期"><DatePicker /></Form.Item>
             </div>}
+            {editing && !scopeType && <Alert showIcon type="warning" message="该历史考勤组使用混合或岗位范围" description="当前候选合同不支持安全编辑这类范围，本次保存将保留原范围。" />}
             <Form.Item name="groupName" label="考勤组名称" rules={[{ required: true, message: '请输入名称' }]}><Input maxLength={100} /></Form.Item>
             <Form.Item name="workType" label="工时类型" rules={[{ required: true }]}><Select options={['FIXED', 'FLEXIBLE', 'FIELD'].map((value) => ({ value, label: value }))} /></Form.Item>
             <div className="attendance-form-grid">

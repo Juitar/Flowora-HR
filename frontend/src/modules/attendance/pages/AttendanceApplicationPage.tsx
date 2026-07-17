@@ -1,0 +1,115 @@
+import { ArrowLeftOutlined, CalendarOutlined, CheckCircleOutlined, ClockCircleOutlined, FileDoneOutlined } from '@ant-design/icons'
+import { Alert, Button, DatePicker, Form, Input, InputNumber, Result, Select, Space, Typography, message } from 'antd'
+import dayjs, { type Dayjs } from 'dayjs'
+import { useRef, useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import HeroArtwork from '../../../assets/illustrations/heroes/hero_main2.svg?react'
+import { attendanceApi } from '../api/attendanceApi'
+import type { AttendanceApplicationResult } from '../types/attendance'
+import '../styles/attendance.css'
+
+type ApplicationKind = 'leave' | 'overtime' | 'repair'
+type FormValues = {
+  leaveType?: 'ANNUAL' | 'SICK' | 'PERSONAL' | 'MARRIAGE' | 'MATERNITY' | 'BEREAVEMENT' | 'COMP_TIME'
+  period?: [Dayjs, Dayjs]
+  durationHours?: number
+  convertType?: 'PAY' | 'COMP_TIME'
+  repairTime?: Dayjs
+  checkType?: 'ON_DUTY' | 'OFF_DUTY'
+  reason: string
+}
+
+const copy = {
+  leave: { eyebrow: 'LEAVE REQUEST', title: '请假申请', description: '选择假期类型和实际请假时段，系统会按工作日历校验可分配时长。', icon: <CalendarOutlined /> },
+  overtime: { eyebrow: 'OVERTIME REQUEST', title: '加班申请', description: '登记实际加班时段与结算方式，审批通过后再进入考勤汇总。', icon: <ClockCircleOutlined /> },
+  repair: { eyebrow: 'CHECK-IN REPAIR', title: '补卡申请', description: '补充遗漏的上班或下班打卡。每个自然月最多提交两次。', icon: <FileDoneOutlined /> },
+} as const
+
+const leaveTypes = [
+  { value: 'ANNUAL', label: '年假' }, { value: 'SICK', label: '病假' }, { value: 'PERSONAL', label: '事假' },
+  { value: 'MARRIAGE', label: '婚假' }, { value: 'MATERNITY', label: '产假' },
+  { value: 'BEREAVEMENT', label: '丧假' }, { value: 'COMP_TIME', label: '调休' },
+]
+
+export default function AttendanceApplicationPage({ kind }: { kind: ApplicationKind }) {
+  const [form] = Form.useForm<FormValues>()
+  const [submitting, setSubmitting] = useState(false)
+  const [result, setResult] = useState<AttendanceApplicationResult>()
+  const idempotency = useRef<{ fingerprint: string; requestId: string }>()
+  const navigate = useNavigate()
+  const meta = copy[kind]
+
+  const submit = async () => {
+    const values = await form.validateFields()
+    const fingerprint = JSON.stringify(serialize(values))
+    if (idempotency.current?.fingerprint !== fingerprint) {
+      idempotency.current = { fingerprint, requestId: crypto.randomUUID() }
+    }
+    setSubmitting(true)
+    try {
+      const requestId = idempotency.current.requestId
+      let response: AttendanceApplicationResult
+      if (kind === 'leave') {
+        const [start, end] = values.period!
+        response = await attendanceApi.submitLeave({
+          leaveType: values.leaveType!, startTime: localDateTime(start), endTime: localDateTime(end),
+          durationHours: values.durationHours!, reason: values.reason.trim(), requestId,
+        })
+      } else if (kind === 'overtime') {
+        const [start, end] = values.period!
+        response = await attendanceApi.submitOvertime({
+          startTime: localDateTime(start), endTime: localDateTime(end), durationHours: values.durationHours!,
+          convertType: values.convertType!, reason: values.reason.trim(), requestId,
+        })
+      } else {
+        const repairTime = values.repairTime!
+        response = await attendanceApi.submitRepair({
+          workDate: repairTime.format('YYYY-MM-DD'), checkType: values.checkType!,
+          repairTime: localDateTime(repairTime), reason: values.reason.trim(), requestId,
+        })
+      }
+      setResult(response)
+      message.success(`${meta.title}已提交`)
+    } catch (error) {
+      message.error(error instanceof Error ? error.message : '申请提交失败，请稍后重试')
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  return <main className="attendance-self-service-page">
+    <section className="attendance-self-service-hero" aria-labelledby="attendance-application-title">
+      <div className="attendance-self-service-copy"><span>{meta.eyebrow}</span><h1 id="attendance-application-title">{meta.title}</h1><p>{meta.description}</p></div>
+      <div className="attendance-self-service-art" aria-hidden="true"><HeroArtwork /></div>
+    </section>
+    <section className="attendance-application-layout">
+      <aside className="attendance-application-guide">
+        <div className="attendance-application-icon">{meta.icon}</div>
+        <Typography.Title level={3}>提交前确认</Typography.Title>
+        <ol><li>时间和时长与实际情况一致</li><li>原因清楚，便于审批人判断</li><li>提交后前往审批中心查看进度</li></ol>
+        <Alert showIcon type="info" message="审批结果以后端为准" description="提交申请不会立即改变考勤结果；审批通过后由考勤模块回写并重算未锁定汇总。" />
+      </aside>
+      <section className="attendance-application-form-card">
+        {result ? <Result status="success" icon={<CheckCircleOutlined />} title={`${meta.title}已进入审批`} subTitle={`申请单号：${result.businessCode} · 当前状态：${result.approvalStatus}`} extra={<Space wrap><Button type="primary" onClick={() => navigate('/approvals?tab=mine')}>查看审批进度</Button><Button onClick={() => { setResult(undefined); form.resetFields(); idempotency.current = undefined }}>继续申请</Button><Button onClick={() => navigate('/profile?tab=attendance')}>返回我的考勤</Button></Space>} /> : <>
+          <div className="attendance-application-form-heading"><div><span>APPLICATION FORM</span><Typography.Title level={2}>填写申请信息</Typography.Title></div><Link to="/profile?tab=attendance"><ArrowLeftOutlined /> 返回我的考勤</Link></div>
+          <Form form={form} layout="vertical" requiredMark="optional" onFinish={() => void submit()}>
+            {kind === 'leave' && <Form.Item name="leaveType" label="假期类型" rules={[{ required: true, message: '请选择假期类型' }]}><Select placeholder="选择年假、病假或其他假期" options={leaveTypes} /></Form.Item>}
+            {(kind === 'leave' || kind === 'overtime') && <Form.Item name="period" label={kind === 'leave' ? '请假起止时间' : '加班起止时间'} rules={[{ required: true, message: '请选择起止时间' }, { validator: (_, value?: [Dayjs, Dayjs]) => !value || value[1].isAfter(value[0]) ? Promise.resolve() : Promise.reject(new Error('结束时间必须晚于开始时间')) }]}><DatePicker.RangePicker showTime format="YYYY-MM-DD HH:mm" /></Form.Item>}
+            {(kind === 'leave' || kind === 'overtime') && <Form.Item name="durationHours" label={kind === 'leave' ? '申请时长（小时）' : '加班时长（小时）'} extra={kind === 'leave' ? '请按实际工作时长填写；跨日申请每个工作日最多分配 8 小时。' : '不能超过所选起止时间的实际跨度。'} rules={[{ required: true, message: '请输入申请时长' }]}><InputNumber min={0.5} step={0.5} precision={2} /></Form.Item>}
+            {kind === 'overtime' && <Form.Item name="convertType" label="结算方式" rules={[{ required: true, message: '请选择结算方式' }]}><Select options={[{ value: 'PAY', label: '计算加班费' }, { value: 'COMP_TIME', label: '转为调休余额' }]} /></Form.Item>}
+            {kind === 'repair' && <Form.Item name="repairTime" label="补卡时间" rules={[{ required: true, message: '请选择补卡日期和时间' }]}><DatePicker showTime format="YYYY-MM-DD HH:mm" disabledDate={(date) => date.isAfter(dayjs(), 'day')} /></Form.Item>}
+            {kind === 'repair' && <Form.Item name="checkType" label="补卡类型" rules={[{ required: true, message: '请选择补卡类型' }]}><Select options={[{ value: 'ON_DUTY', label: '上班卡' }, { value: 'OFF_DUTY', label: '下班卡' }]} /></Form.Item>}
+            <Form.Item name="reason" label="申请原因" rules={[{ required: true, whitespace: true, message: '请填写申请原因' }, { max: 500, message: '申请原因不能超过 500 字' }]}><Input.TextArea rows={5} maxLength={500} showCount placeholder="请说明具体情况，避免只填写“有事”等模糊内容" /></Form.Item>
+            {kind === 'leave' && <Alert className="attendance-application-attachment-note" showIcon type="info" message="附件为可选项" description="当前申请接口支持附件 ID，但文件上传后绑定申请单的完整契约尚未冻结。本页暂不要求手填附件 ID，避免产生无法追踪的附件。" />}
+            <div className="attendance-application-actions"><Button onClick={() => navigate('/profile?tab=attendance')}>取消</Button><Button type="primary" htmlType="submit" loading={submitting}>提交{meta.title}</Button></div>
+          </Form>
+        </>}
+      </section>
+    </section>
+  </main>
+}
+
+function localDateTime(value: Dayjs): string { return value.format('YYYY-MM-DDTHH:mm:ss') }
+function serialize(values: FormValues): Record<string, unknown> {
+  return { ...values, period: values.period?.map(localDateTime), repairTime: values.repairTime ? localDateTime(values.repairTime) : undefined, reason: values.reason?.trim() }
+}
