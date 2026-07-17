@@ -15,6 +15,7 @@ import com.flowora.hr.modules.organization.enums.OrganizationNodeType;
 import com.flowora.hr.modules.organization.integration.CurrentOperatorProvider;
 import com.flowora.hr.modules.organization.integration.EmployeeOrganizationGateway;
 import com.flowora.hr.modules.organization.integration.EmployeeSummary;
+import com.flowora.hr.modules.organization.integration.DepartmentEmployeeMember;
 import com.flowora.hr.modules.organization.integration.OrganizationDataScopeGateway;
 import com.flowora.hr.modules.organization.integration.ResolvedDataScope;
 import com.flowora.hr.modules.organization.mapper.DepartmentMapper;
@@ -25,6 +26,7 @@ import com.flowora.hr.modules.organization.service.OrganizationCacheService;
 import com.flowora.hr.modules.organization.service.OrganizationOutboxService;
 import com.flowora.hr.modules.organization.service.OrganizationVersionService;
 import com.flowora.hr.modules.organization.vo.DepartmentVO;
+import com.flowora.hr.modules.organization.vo.DepartmentManagerCandidateVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.dao.DuplicateKeyException;
@@ -33,6 +35,8 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.time.Duration;
 import java.util.Collection;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -61,7 +65,8 @@ public class DepartmentServiceImpl implements DepartmentService {
         long operatorId = operatorProvider.operatorId();
         long revision = versionService.lockAndIncrement(operatorId);
         if (request.managerId() != null) {
-            employeeGateway.validateActiveManager(request.managerId(), LocalDateTime.now());
+            throw new BusinessException(OrganizationErrorCode.DEPARTMENT_MANAGER_INVALID,
+                    "New departments must be staffed before a manager is assigned");
         }
         Department parent = request.parentId() == null ? null : requireDepartment(request.parentId(), true);
         if (parent != null && parent.getLevel() >= MAX_LEVEL) {
@@ -78,7 +83,7 @@ public class DepartmentServiceImpl implements DepartmentService {
         department.setParentId(parent == null ? null : parent.getId());
         department.setLevel(parent == null ? 1 : parent.getLevel() + 1);
         department.setDeptPath((parent == null ? "/" : parent.getDeptPath()) + departmentId + "/");
-        department.setManagerId(request.managerId());
+        department.setManagerId(null);
         department.setSortOrder(request.sortOrder());
         department.setDescription(request.description());
         department.setIsDeleted(0);
@@ -119,11 +124,11 @@ public class DepartmentServiceImpl implements DepartmentService {
         long operatorId = operatorProvider.operatorId();
         long revision = versionService.lockAndIncrement(operatorId);
         Department department = requireDepartment(id, false);
-        if (request.managerId() != null && !Objects.equals(request.managerId(), department.getManagerId())) {
-            employeeGateway.validateActiveManager(request.managerId(), LocalDateTime.now());
+        if (request.managerId() != null) {
+            throw new BusinessException(OrganizationErrorCode.DEPARTMENT_MANAGER_INVALID,
+                    "Use the department manager endpoint to change a manager");
         }
         if (request.name() != null) department.setName(request.name().trim());
-        if (request.managerId() != null) department.setManagerId(request.managerId());
         if (request.sortOrder() != null) department.setSortOrder(request.sortOrder());
         if (request.description() != null) department.setDescription(request.description());
         LocalDateTime now = LocalDateTime.now();
@@ -272,6 +277,55 @@ public class DepartmentServiceImpl implements DepartmentService {
         DepartmentVO result = toVO(department, parent, manager, count);
         cacheService.put(cacheKey, result, Duration.ofHours(1));
         return result;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<DepartmentManagerCandidateVO> managerCandidates(Long id) {
+        Department department = requireDepartment(id, false);
+        Set<Long> assignedElsewhere = departmentMapper.selectList(new LambdaQueryWrapper<Department>()
+                        .isNotNull(Department::getManagerId))
+                .stream().filter(item -> !Objects.equals(item.getId(), id)).map(Department::getManagerId)
+                .collect(Collectors.toSet());
+        List<DepartmentManagerCandidateVO> candidates = employeeGateway.activeDepartmentMembers(id, LocalDateTime.now()).stream()
+                .filter(member -> !assignedElsewhere.contains(member.employeeId())
+                        || Objects.equals(member.employeeId(), department.getManagerId()))
+                .sorted(Comparator.comparing(DepartmentEmployeeMember::name)
+                        .thenComparing(DepartmentEmployeeMember::employeeId))
+                .map(member -> new DepartmentManagerCandidateVO(member.employeeId(), member.employeeNo(), member.name(),
+                        member.positionId(), member.positionName(), member.jobLevel()))
+                .collect(Collectors.toCollection(ArrayList::new));
+        if (department.getManagerId() != null && candidates.stream().noneMatch(candidate ->
+                Objects.equals(candidate.employeeId(), department.getManagerId()))) {
+            EmployeeSummary current = employeeGateway.batchSummaries(List.of(department.getManagerId()), LocalDateTime.now())
+                    .get(department.getManagerId());
+            if (current != null) candidates.add(new DepartmentManagerCandidateVO(current.employeeId(), current.employeeNo(),
+                    current.name(), current.positionId(), current.positionName(), current.jobLevel()));
+        }
+        return candidates;
+    }
+
+    @Override
+    @Transactional
+    public void setManager(Long id, Long managerId) {
+        long operatorId = operatorProvider.operatorId();
+        long revision = versionService.lockAndIncrement(operatorId);
+        Department department = requireDepartment(id, false);
+        if (managerId != null && !Objects.equals(managerId, department.getManagerId())) {
+            employeeGateway.validateActiveDepartmentMember(managerId, id, LocalDateTime.now());
+            long otherDepartmentCount = departmentMapper.selectCount(new LambdaQueryWrapper<Department>()
+                    .eq(Department::getManagerId, managerId).ne(Department::getId, id));
+            if (otherDepartmentCount > 0) {
+                throw new BusinessException(OrganizationErrorCode.DEPARTMENT_MANAGER_INVALID,
+                        "The employee already manages another department");
+            }
+        }
+        department.setManagerId(managerId);
+        department.setUpdaterId(operatorId);
+        ensureUpdated(departmentMapper.updateById(department));
+        LocalDateTime now = LocalDateTime.now();
+        outboxService.recordChange("DEPARTMENT_MANAGER_UPDATED", versionService.encode(revision), now,
+                Set.of(id), Set.of(), "dept-manager-" + id + "-" + revision, operatorId);
     }
 
     private List<Long> synchronizeDepartmentCompatibility(List<OrganizationNodeRelation> subtree, Long rootDepartmentId,

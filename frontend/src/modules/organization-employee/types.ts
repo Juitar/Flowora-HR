@@ -2,6 +2,7 @@ export type Id = string
 export type RemoteStatus = 'idle' | 'loading' | 'success' | 'empty' | 'forbidden' | 'unavailable' | 'error'
 export interface RemoteState<T> { status: RemoteStatus; data?: T; message?: string }
 export interface Department { id: Id; name: string; code: string; parentId?: Id | null; parentName?: string | null; level: number; managerId?: Id | null; managerName?: string | null; sortOrder: number; description?: string | null; employeeCount: number; children: Department[] }
+export interface DepartmentManagerCandidate { employeeId: Id; employeeNo: string; name: string; positionId?: Id | null; positionName?: string | null; jobLevel?: string | null }
 export interface OrganizationNode { nodeId: Id; nodeType: 'DEPARTMENT' | 'EMPLOYEE' | string; businessId: Id; parentNodeId?: Id | null; name: string; departmentCode?: string | null; managerEmployeeId?: Id | null; managerName?: string | null; employeeNo?: string | null; positionName?: string | null; jobLevel?: string | null; employeeStatus?: string | null; departmentManager: boolean; sortOrder?: number | null; hasChildren: boolean; childDepartmentCount: number; directEmployeeCount: number; totalEmployeeCount: number; children: OrganizationNode[] }
 export interface OrganizationTree { nodes: OrganizationNode[]; dataVersion: string }
 export interface OrganizationChildren { records: OrganizationNode[]; nextCursor?: string | null; hasMore: boolean; dataVersion: string }

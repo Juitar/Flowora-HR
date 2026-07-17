@@ -22,6 +22,7 @@ public final class OrganizationErrorCode {
     public static final int ORGANIZATION_DATA_INCONSISTENT = 203026;
     public static final int DEPARTMENT_NOT_FOUND = 203027;
     public static final int POSITION_NOT_FOUND = 203028;
+    public static final int DEPARTMENT_MANAGER_INVALID = 203029;
     public static final int INTEGRATION_UNAVAILABLE = 303001;
 
     private OrganizationErrorCode() {

@@ -19,7 +19,7 @@ public interface EmployeeQueryService {
   String version = "employee-" + (query.effectiveTime() == null ? "current" : query.effectiveTime().toString());
   return new EmployeeSummaryBatchResult(values, missing, version);
  }
- EmployeeLifecycleSnapshot lifecycleSnapshot(Long employeeId);
+ EmployeeLifecycleSnapshot lifecycleSnapshot(Long employeeId); List<ProbationEmployeeCandidateVO> probationCandidates();
  boolean phoneExists(String phone);
  List<SalaryProfileVO> batchSalaryProfiles(SalaryProfileBatchQuery query);
  PageResult<AttendanceEmployeeCandidateVO> attendanceCandidates(String keyword, List<Long> departmentIds, long page, long pageSize);
