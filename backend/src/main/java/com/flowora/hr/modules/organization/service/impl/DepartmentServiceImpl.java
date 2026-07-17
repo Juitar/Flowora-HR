@@ -64,10 +64,7 @@ public class DepartmentServiceImpl implements DepartmentService {
     public DepartmentVO create(CreateDepartmentRequest request) {
         long operatorId = operatorProvider.operatorId();
         long revision = versionService.lockAndIncrement(operatorId);
-        if (request.managerId() != null) {
-            throw new BusinessException(OrganizationErrorCode.DEPARTMENT_MANAGER_INVALID,
-                    "New departments must be staffed before a manager is assigned");
-        }
+        if (request.managerId() != null) employeeGateway.validateActiveManager(request.managerId(), LocalDateTime.now());
         Department parent = request.parentId() == null ? null : requireDepartment(request.parentId(), true);
         if (parent != null && parent.getLevel() >= MAX_LEVEL) {
             throw new BusinessException(OrganizationErrorCode.DEPARTMENT_LEVEL_EXCEEDED, "部门层级不能超过5级");
@@ -83,7 +80,7 @@ public class DepartmentServiceImpl implements DepartmentService {
         department.setParentId(parent == null ? null : parent.getId());
         department.setLevel(parent == null ? 1 : parent.getLevel() + 1);
         department.setDeptPath((parent == null ? "/" : parent.getDeptPath()) + departmentId + "/");
-        department.setManagerId(null);
+        department.setManagerId(request.managerId());
         department.setSortOrder(request.sortOrder());
         department.setDescription(request.description());
         department.setIsDeleted(0);
@@ -124,11 +121,9 @@ public class DepartmentServiceImpl implements DepartmentService {
         long operatorId = operatorProvider.operatorId();
         long revision = versionService.lockAndIncrement(operatorId);
         Department department = requireDepartment(id, false);
-        if (request.managerId() != null) {
-            throw new BusinessException(OrganizationErrorCode.DEPARTMENT_MANAGER_INVALID,
-                    "Use the department manager endpoint to change a manager");
-        }
+        if (request.managerId() != null && !Objects.equals(request.managerId(), department.getManagerId())) employeeGateway.validateActiveManager(request.managerId(), LocalDateTime.now());
         if (request.name() != null) department.setName(request.name().trim());
+        if (request.managerId() != null) department.setManagerId(request.managerId());
         if (request.sortOrder() != null) department.setSortOrder(request.sortOrder());
         if (request.description() != null) department.setDescription(request.description());
         LocalDateTime now = LocalDateTime.now();

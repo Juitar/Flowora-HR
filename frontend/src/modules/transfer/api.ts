@@ -7,6 +7,7 @@ async function unwrap<T>(request: Promise<{ data: Result<T> }>): Promise<T> { tr
 const requestId = () => crypto.randomUUID()
 export const transferApi = {
   onboardingDepartments: () => unwrap(httpClient.get<Result<Array<{ departmentId: string; departmentName: string; status: string }>>>('/v1/transfers/references/departments')),
+  jobTransferDepartments: () => unwrap(httpClient.get<Result<Array<{ departmentId: string; departmentName: string; status: string }>>>('/v1/transfers/references/job-transfer-departments')),
   list: (params: TransferQuery, signal?: AbortSignal) => unwrap(httpClient.get<Result<PageResult<TransferListItem>>>('/v1/transfers', { params, signal })),
   detail: (id: Id, signal?: AbortSignal) => unwrap(httpClient.get<Result<TransferDetail>>(`/v1/transfers/${id}`, { signal })),
   timeline: (id: Id, signal?: AbortSignal) => unwrap(httpClient.get<Result<TransferDetail['timeline']>>(`/v1/transfers/${id}/timeline`, { signal })),
