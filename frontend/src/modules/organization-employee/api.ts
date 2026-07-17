@@ -1,13 +1,15 @@
 import axios from 'axios'
 import { ApiBusinessError, ApiError, httpClient } from '../../shared/http/client'
 import type { Result } from '../../shared/types/api'
-import type { ChangeLog, Department, EmployeeDetail, EmployeePage, EmployeeQuery, EmployeeTask, FieldPermissions, Id, OrganizationChildren, OrganizationSearchResult, OrganizationTree, Position } from './types'
+import type { ChangeLog, Department, DepartmentManagerCandidate, EmployeeDetail, EmployeePage, EmployeeQuery, EmployeeTask, FieldPermissions, Id, OrganizationChildren, OrganizationSearchResult, OrganizationTree, Position } from './types'
 
 export class OrganizationApiError extends Error { constructor(message: string, public readonly kind: 'forbidden' | 'conflict' | 'unavailable' | 'business') { super(message) } }
 async function unwrap<T>(request: Promise<{ data: Result<T> }>): Promise<T> { try { return (await request).data.data } catch (error) { if (axios.isCancel(error)) throw error; if (error instanceof ApiBusinessError) { const conflict = /冲突|版本|已被修改/.test(error.message); throw new OrganizationApiError(error.message, conflict ? 'conflict' : 'business') } if (error instanceof ApiError) { const status = error.status; throw new OrganizationApiError(error.message, status === 401 || status === 403 ? 'forbidden' : !status || [502, 503, 504].includes(status) ? 'unavailable' : status === 409 ? 'conflict' : 'business') } if (axios.isAxiosError(error)) { const status = error.response?.status; const message = (error.response?.data as Partial<Result<unknown>> | undefined)?.message ?? `请求失败${status ? `（${status}）` : ''}`; throw new OrganizationApiError(message, status === 401 || status === 403 ? 'forbidden' : !error.response || [502, 503, 504].includes(status ?? 0) ? 'unavailable' : status === 409 ? 'conflict' : 'business') } throw error } }
 export const organizationApi = {
   departments: (signal?: AbortSignal) => unwrap(httpClient.get<Result<Department[]>>('/v1/departments/tree', { signal })),
   department: (id: Id) => unwrap(httpClient.get<Result<Department>>(`/v1/departments/${id}`)),
+  managerCandidates: (id: Id) => unwrap(httpClient.get<Result<DepartmentManagerCandidate[]>>(`/v1/departments/${id}/manager-candidates`)),
+  setDepartmentManager: (id: Id, managerId?: Id) => unwrap(httpClient.put<Result<void>>(`/v1/departments/${id}/manager`, { managerId: managerId ?? null })),
   createDepartment: (payload: Record<string, unknown>) => unwrap(httpClient.post<Result<Department>>('/v1/departments', payload)),
   updateDepartment: (id: Id, payload: Record<string, unknown>) => unwrap(httpClient.put<Result<void>>(`/v1/departments/${id}`, payload)),
   moveDepartment: (id: Id, payload: Record<string, unknown>) => unwrap(httpClient.post<Result<void>>(`/v1/departments/${id}/move`, payload)),

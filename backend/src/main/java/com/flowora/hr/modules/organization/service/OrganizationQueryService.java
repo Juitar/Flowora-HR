@@ -29,6 +29,8 @@ public interface OrganizationQueryService {
     PageResult<AttendanceDepartmentCandidateVO> attendanceDepartmentCandidates(
             String keyword, List<Long> departmentIds, long page, long pageSize);
 
+    List<AttendanceDepartmentCandidateVO> activeDepartmentCandidates();
+
     OrganizationValidationVO validate(ValidateOrganizationRequest request);
 
     DepartmentDescendantsVO descendants(Long departmentId, boolean includeSelf, LocalDateTime effectiveTime);

@@ -23,8 +23,14 @@ public class SystemTransferAuditGateway implements TransferAuditGateway {
                 businessId,
                 null,
                 null,
-                summary,
+                summaryJson(summary),
                 "SUCCESS",
                 null));
+    }
+
+    private String summaryJson(String summary) {
+        String escaped = summary == null ? "" : summary.replace("\\", "\\\\")
+                .replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r");
+        return "{\"summary\":\"" + escaped + "\"}";
     }
 }
