@@ -169,6 +169,12 @@ public class AttendanceController {
         return Result.success(checkinService.checkin(current().currentEmployeeId(), command));
     }
 
+    @GetMapping("/checkin/today")
+    @PreAuthorize("hasAuthority('att:record:checkin')")
+    public Result<?> todayCheckinStatus() {
+        return Result.success(checkinService.todayStatus(current().currentEmployeeId()));
+    }
+
     @GetMapping("/records")
     @PreAuthorize("hasAuthority('att:record:view')")
     public Result<?> records(@RequestParam String month,
