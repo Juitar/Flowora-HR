@@ -328,7 +328,7 @@ export function AppLayout() {
           title="Flora 智能助手"
         >
           <FloraAgent state={floraOpen && floraState === 'idle' ? 'listening' : floraState} size={64} />
-          {floraPageHint || floraTodoCount > 0 ? <div className={`flora-context-bubble ${floraTodoCount > 0 ? 'has-todos' : ''}`} onPointerDown={(event) => event.stopPropagation()} onClick={(event) => event.stopPropagation()}>
+          {floraPageHint || floraTodoCount > 0 ? <div className={`flora-context-bubble ${floraTodoCount > 0 ? 'has-todos' : ''} ${floraPosition && floraPosition.left < 268 ? 'align-start' : ''}`} onPointerDown={(event) => event.stopPropagation()} onClick={(event) => event.stopPropagation()}>
             {floraPageHint && <Button className="flora-page-hint" type="text" size="small" onClick={openFlora}>{floraPageHint.text}</Button>}
             {floraTodoCount > 0 && <div className="flora-todo-bubble">
               <span><strong>{floraTodoCount}</strong> 项待办</span>
