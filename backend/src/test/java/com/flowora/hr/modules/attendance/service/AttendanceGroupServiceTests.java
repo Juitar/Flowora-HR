@@ -24,6 +24,9 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class AttendanceGroupServiceTests {
@@ -32,6 +35,21 @@ class AttendanceGroupServiceTests {
         Fixture fixture = fixture("DISABLED");
 
         assertDoesNotThrow(() -> fixture.service.update(10L, command(), 7L));
+        verify(fixture.members, times(2)).delete(any(LambdaQueryWrapper.class));
+        verify(fixture.members).insert(any(AttendanceGroupMember.class));
+    }
+
+    @Test
+    void disablingGroupRemovesMembersWithoutResolvingOrRecreatingThem() {
+        Fixture fixture = fixture("ENABLED");
+        AttendanceGroupCommand disabled = command();
+        disabled.setStatus("DISABLED");
+
+        assertDoesNotThrow(() -> fixture.service.update(10L, disabled, 7L));
+
+        verify(fixture.members).delete(any(LambdaQueryWrapper.class));
+        verify(fixture.resolver, never()).resolve(any(), any());
+        verify(fixture.members, never()).insert(any(AttendanceGroupMember.class));
     }
 
     @Test
@@ -76,7 +94,7 @@ class AttendanceGroupServiceTests {
                         LocalDate.of(2026, 7, 25))));
 
         return new Fixture(new AttendanceGroupServiceImpl(groups, scopes, points, members,
-                new AttendanceGroupRuleValidator(), provider));
+                new AttendanceGroupRuleValidator(), provider), members, resolver);
     }
 
     private AttendanceGroup group(long id, String status) {
@@ -112,6 +130,7 @@ class AttendanceGroupServiceTests {
         return command;
     }
 
-    private record Fixture(AttendanceGroupServiceImpl service) {
+    private record Fixture(AttendanceGroupServiceImpl service, AttendanceGroupMemberMapper members,
+                           AttendanceGroupMemberResolver resolver) {
     }
 }
