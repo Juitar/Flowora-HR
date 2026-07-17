@@ -11,6 +11,7 @@ export function SalaryScopeSelect({ kind, value, onChange }: { kind: 'DEPT' | 'E
     ? await salaryApi.departmentCandidates({ keyword: keyword || undefined, page, pageSize: 50 }, signal)
     : await salaryApi.employeeCandidates({ keyword: keyword || undefined, page, pageSize: 50 }, signal), [kind, keyword, page])
   const [options, setOptions] = useState<Record<string, { value: string; label: string }>>({})
+  useEffect(() => { setKeyword(''); setPage(1); setOptions({}) }, [kind])
   useEffect(() => {
     if (!query.state.data) return
     setOptions((current) => ({ ...current, ...Object.fromEntries(query.state.data!.records.map((item) => 'employeeId' in item ? [String(item.employeeId), { value: String(item.employeeId), label: `${item.name} / ${item.employeeNo} / ${item.departmentName}` }] : [String(item.departmentId), { value: String(item.departmentId), label: item.departmentName }])) }))
