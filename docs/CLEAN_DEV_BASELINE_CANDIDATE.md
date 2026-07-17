@@ -8,7 +8,7 @@
 - Target database: `flowora_hr_dev_clean`
 - Database execution: completed against `flowora_hr_dev_clean`
 - Flyway state: current version `20260718000700`, baseline success `1`
-- Runtime verification: pending user-controlled backend restart
+- Runtime verification: completed against the user-controlled backend on port `8080`
 
 The candidate was reviewed locally, used to initialize the clean shared database, and is ready to enter the formal migration branch. It has not modified any historical B/V migration.
 
@@ -38,7 +38,7 @@ The candidate deliberately excludes all users, employees, attendance, salary, ap
 6. After a separate database execution approval, run with `-Execute` and the exact confirmation name.
 7. Let the tool run Flyway `info`, `migrate`, `validate`, and final `info`; do not use `repair`.
 8. Let the tool create the minimal employee identity and update only the local `DB_URL` database name and standalone Flyway target.
-9. The user starts the backend with the administrator bootstrap environment enabled and performs login/menu checks.
+9. Start the backend with the administrator bootstrap environment enabled and perform login/menu checks.
 
 ## Verification Commands
 
@@ -81,10 +81,10 @@ Do not run the execute command until the candidate has entered the formal migrat
 - `flowora_hr_dev_clean` contains 95 application tables plus `flyway_schema_history`.
 - Flyway applied only `B20260718000700__flowora_hr_clean_baseline.sql`; all earlier B/V files are below baseline.
 - Flyway 11.7.2 reports current version `20260718000700`, validates 63 resolved migrations, and reports no migration necessary.
-- Baseline seeds and one minimal employee identity are present; all other application tables are empty.
+- Baseline seeds, one minimal employee identity, and the bootstrap administrator are present. The only runtime records are two normal login-log rows created by the verification requests.
 - Local `DB_URL` points only to `flowora_hr_dev_clean`; `SPRING_FLYWAY_TARGET=20260718000700` is a separate key.
 - No `repair` was run and neither `flowora_hr` nor `flowora_hr_recovered` was modified.
 
-## Remaining Gate
+## Runtime Result
 
-The administrator is intentionally absent until the user starts the backend. On that first user-controlled startup, `AUTH_BOOTSTRAP_ADMIN_*` must create the account and bind `SYSTEM_ADMIN`. Login and returned-menu checks remain runtime verification items; the delivery evidence is tracked in `CLEAN_DEV_DATABASE_DELIVERY.md`.
+The user-controlled backend startup created the `admin` account and its `SYSTEM_ADMIN` binding. Administrator and employee logins both succeeded; their current-user and menu endpoints returned the expected role and menu trees. The employee profile endpoint works and returns empty attendance and payslip data. Detailed evidence is recorded in `CLEAN_DEV_DATABASE_DELIVERY.md`.

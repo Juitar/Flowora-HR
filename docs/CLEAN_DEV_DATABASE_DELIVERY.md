@@ -46,9 +46,9 @@ Exact database counts after initialization:
 | Notification templates | 11 |
 | Dictionary types/items | 0 / 0 |
 
-The only non-empty application tables are the approved seed tables plus the minimal identity tables: one employee, one personal profile, one work profile, one employee organization node/relation, one account, one `EMPLOYEE` role binding, and one employee-number sequence.
+The only non-empty application tables immediately after initialization were the approved seed tables plus the minimal identity tables: one employee, one personal profile, one work profile, one employee organization node/relation, one account, one `EMPLOYEE` role binding, and one employee-number sequence.
 
-An exact `COUNT(*)` was executed for all 96 tables including Flyway history. Seventy-nine tables are empty. Consequently, approval/process, attendance, salary and payslip, attachment, notification message/send log, system audit/login log, report snapshot, AI session/message/log, and personnel-change process data are all zero.
+An exact `COUNT(*)` was executed for all 96 tables including Flyway history. Before runtime verification, 79 tables were empty. After the two real login checks, 78 tables remain empty and `sys_login_log` contains exactly two records created by those checks. No old data was imported: approval/process, attendance, salary and payslip, attachment, notification message/send log, system audit, report snapshot, AI session/message/log, and personnel-change process tables all remain zero.
 
 ## Flyway Evidence
 
@@ -77,7 +77,7 @@ Static RBAC joins prove:
 - `SYSTEM_ADMIN`: 64 active permissions; menus include dashboard, system management, and role management.
 - `EMPLOYEE`: 35 active permissions; menus include dashboard and personal center.
 
-The administrator is intentionally created by `BootstrapAdminInitializer`, not by SQL. Local `AUTH_BOOTSTRAP_ADMIN_*` values are enabled and configured. The user must start the backend once; then administrator creation, both logins, current-user responses, and returned menus must be checked through the running service.
+The administrator is intentionally created by `BootstrapAdminInitializer`, not by SQL. After the user-controlled startup, one `admin` account and one active `SYSTEM_ADMIN` binding exist. Local `AUTH_BOOTSTRAP_ADMIN_*` values are enabled and configured.
 
 ## Local Configuration
 
@@ -89,13 +89,13 @@ Password-free JDBC example:
 jdbc:mysql://<host>:3306/flowora_hr_dev_clean?<existing-non-secret-options>
 ```
 
-## Remaining Runtime Verification
+## Runtime Verification
 
-After the user-controlled backend startup:
+The user started the backend on port `8080`; no service process was started or stopped by this delivery work.
 
-1. Confirm exactly one administrator account and one active `SYSTEM_ADMIN` binding.
-2. Log in as administrator and confirm system-management menus are returned.
-3. Log in as employee `202601001` and confirm dashboard and personal-center menus are returned.
-4. Read the employee profile and confirm empty attendance and payslip responses.
+1. Bootstrap created one `admin` account and its active `SYSTEM_ADMIN` binding.
+2. Administrator login, `/api/auth/current-user`, and `/api/sys/permissions/current-menu` all succeeded. The returned menu tree includes dashboard and system management.
+3. Employee `202601001` login, current-user, and current-menu endpoints all succeeded. The returned menu tree includes dashboard and personal center.
+4. `/api/profile/me` returned the employee's account, personal, and work information. `/api/profile/me/attendance?month=2026-07` returned zero records, and `/api/profile/me/payslips?year=2026` returned an empty list.
 
-No backend or frontend process was started or stopped as part of this delivery.
+The runtime checks used the existing service only. They created two normal login-log rows; they did not create business or audit records.
