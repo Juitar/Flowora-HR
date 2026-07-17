@@ -6,6 +6,7 @@ import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { FloraAgent, type FloraState } from '../../../shared/components/FloraAgent'
 import { aiApi, reconnectAiMessage, streamAiMessage, type AiCapabilities, type AiDraft, type AiMessage, type AiSession, type AiStreamEvent, type AiTodos } from '../api'
+import { createAiSendGate } from '../sendGate'
 import { acceptAiSequence } from '../streamSequence'
 
 type RenderMessage = { id: string; role: 'USER' | 'ASSISTANT'; content: string; thinking?: string; status: string; sequence?: number; evidence?: string; warnings?: string; action?: { type?: string; route?: string; actionType?: string; status?: string }; errorCode?: string; feedback?: string }
@@ -20,6 +21,7 @@ export function AssistantPanel({ open, onClose, onStateChange }: { open: boolean
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [assistantId, setAssistantId] = useState<string | null>(null)
+  const [submitting, setSubmitting] = useState(false)
   const [lastQuestion, setLastQuestion] = useState<string | null>(null)
   const [historyOpen, setHistoryOpen] = useState(false)
   const [draftsOpen, setDraftsOpen] = useState(false)
@@ -28,6 +30,8 @@ export function AssistantPanel({ open, onClose, onStateChange }: { open: boolean
   const [drafts, setDrafts] = useState<AiDraft[]>([])
   const skipMessageLoadFor = useRef<string | null>(null)
   const contextVersion = useRef(0)
+  const sendGate = useRef(createAiSendGate())
+  const isSending = Boolean(assistantId) || submitting
 
   const loadSessions = useCallback(async () => {
     setLoading(true); setError(null)
@@ -58,56 +62,62 @@ export function AssistantPanel({ open, onClose, onStateChange }: { open: boolean
     try { const created = await aiApi.createSession('新会话', location.pathname); skipMessageLoadFor.current = created.id; setSessions((current) => [created, ...current]); setActiveSession(created); setMessages([]); return created }
     catch (error) { setError(error instanceof Error ? error.message : '创建会话失败'); return undefined }
   }
+  const releaseSend = () => { sendGate.current.release(); setSubmitting(false) }
   const send = async (question = input.trim()) => {
-    if (!question || assistantId) return
-    let session: AiSession | undefined = activeSession ?? undefined
-    if (!session) { session = await createSession(); if (!session) return }
-    if (isPlaceholderTitle(session.title)) {
-      try {
-        const renamed = await aiApi.updateSession(session.id, question.replace(/\s+/g, ' ').trim().slice(0, 24), session.version)
-        session = renamed
-        setSessions((current) => current.map((item) => item.id === renamed.id ? renamed : item))
-      } catch (error) {
-        // A title update conflict must not prevent the user's question from being sent.
-        setError(error instanceof Error ? `会话标题未更新：${error.message}` : '会话标题未更新')
-      }
-    }
-    setInput(''); setError(null); setLastQuestion(question); onStateChange('thinking')
-    setMessages((current) => [...current, { id: crypto.randomUUID(), role: 'USER', content: question, status: 'SUCCESS' }])
-    let streamMessageId: string | null = null
-    let streamRequestId: string | undefined
-    let lastSequence = -1
-    let terminal = false
-    const applyEvent = (name: string, event: AiStreamEvent) => {
-      const sequenceResult = acceptAiSequence(lastSequence, event.sequence)
-      if (sequenceResult === 'duplicate') return
-      if (sequenceResult === 'gap') throw new Error('AI 流事件序号不连续')
-      lastSequence = event.sequence
-      streamMessageId = event.messageId
-      streamRequestId = event.requestId
-      if (name === 'message.start') { setAssistantId(event.messageId); setMessages((current) => current.some((item) => item.id === event.messageId) ? current : [...current, { id: event.messageId, role: 'ASSISTANT', content: '', status: 'STREAMING', sequence: event.sequence }]); return }
-      if (name === 'content.delta') setMessages((current) => current.map((item) => item.id === event.messageId ? event.deltaType === 'THINKING' ? { ...item, thinking: (item.thinking ?? '') + (event.delta ?? ''), sequence: event.sequence } : { ...item, content: item.content + (event.delta ?? ''), sequence: event.sequence } : item))
-      if (name === 'evidence') setMessages((current) => current.map((item) => item.id === event.messageId ? { ...item, evidence: JSON.stringify(event.evidence), sequence: event.sequence } : item))
-      if (name === 'action') setMessages((current) => current.map((item) => item.id === event.messageId ? { ...item, action: asAction(event.action), sequence: event.sequence } : item))
-      if (name === 'message.end') { terminal = true; setMessages((current) => current.map((item) => item.id === event.messageId ? { ...item, status: event.status, sequence: event.sequence, warnings: event.warnings ? JSON.stringify(event.warnings) : item.warnings } : item)); void aiApi.drafts().then(setDrafts).catch(() => undefined); setAssistantId(null); onStateChange(event.status === 'SUCCESS' ? 'happy' : 'concerned') }
-      if (name === 'error') { terminal = true; setMessages((current) => current.map((item) => item.id === event.messageId ? { ...item, status: 'FAILED', errorCode: event.errorCode, sequence: event.sequence } : item)); setAssistantId(null); setError(event.errorCode || 'AI 回复失败'); onStateChange('concerned') }
-    }
-    const recover = async () => {
-      if (!streamMessageId) return false
-      try { await reconnectAiMessage({ messageId: streamMessageId, afterSequence: Math.max(lastSequence, 0), requestId: streamRequestId, onEvent: applyEvent }); return terminal }
-      catch {
-        const stored = await aiApi.message(streamMessageId)
-        setMessages((current) => current.map((item) => item.id === stored.id ? toRenderMessage(stored) : item))
-        terminal = true; setAssistantId(null)
-        return true
-      }
-    }
+    if (!question || assistantId || !sendGate.current.tryAcquire()) return
+    setSubmitting(true)
     try {
-      await streamAiMessage({ sessionId: session.id, question, context: { route: location.pathname, module: routeModule(location.pathname), pageName: document.title, uiState: {}, contextVersion: contextVersion.current }, onEvent: applyEvent })
-      if (!terminal && !(await recover())) throw new Error('AI 流提前结束')
-    } catch (cause) {
-      try { if (!terminal && await recover()) return } catch { /* handled below */ }
-      setError(readError(cause, 'AI 请求失败')); setAssistantId(null); onStateChange('concerned')
+      let session: AiSession | undefined = activeSession ?? undefined
+      if (!session) { session = await createSession(); if (!session) return }
+      if (isPlaceholderTitle(session.title)) {
+        try {
+          const renamed = await aiApi.updateSession(session.id, question.replace(/\s+/g, ' ').trim().slice(0, 24), session.version)
+          session = renamed
+          setSessions((current) => current.map((item) => item.id === renamed.id ? renamed : item))
+        } catch (error) {
+          // A title update conflict must not prevent the user's question from being sent.
+          setError(error instanceof Error ? `会话标题未更新：${error.message}` : '会话标题未更新')
+        }
+      }
+      setInput(''); setError(null); setLastQuestion(question); onStateChange('thinking')
+      setMessages((current) => [...current, { id: crypto.randomUUID(), role: 'USER', content: question, status: 'SUCCESS' }])
+      let streamMessageId: string | null = null
+      let streamRequestId: string | undefined
+      let lastSequence = -1
+      let terminal = false
+      const applyEvent = (name: string, event: AiStreamEvent) => {
+        const sequenceResult = acceptAiSequence(lastSequence, event.sequence)
+        if (sequenceResult === 'duplicate') return
+        if (sequenceResult === 'gap') throw new Error('AI 流事件序号不连续')
+        lastSequence = event.sequence
+        streamMessageId = event.messageId
+        streamRequestId = event.requestId
+        if (name === 'message.start') { setAssistantId(event.messageId); setMessages((current) => current.some((item) => item.id === event.messageId) ? current : [...current, { id: event.messageId, role: 'ASSISTANT', content: '', status: 'STREAMING', sequence: event.sequence }]); return }
+        if (name === 'content.delta') setMessages((current) => current.map((item) => item.id === event.messageId ? event.deltaType === 'THINKING' ? { ...item, thinking: (item.thinking ?? '') + (event.delta ?? ''), sequence: event.sequence } : { ...item, content: item.content + (event.delta ?? ''), sequence: event.sequence } : item))
+        if (name === 'evidence') setMessages((current) => current.map((item) => item.id === event.messageId ? { ...item, evidence: JSON.stringify(event.evidence), sequence: event.sequence } : item))
+        if (name === 'action') setMessages((current) => current.map((item) => item.id === event.messageId ? { ...item, action: asAction(event.action), sequence: event.sequence } : item))
+        if (name === 'message.end') { terminal = true; setMessages((current) => current.map((item) => item.id === event.messageId ? { ...item, status: event.status, sequence: event.sequence, warnings: event.warnings ? JSON.stringify(event.warnings) : item.warnings } : item)); void aiApi.drafts().then(setDrafts).catch(() => undefined); setAssistantId(null); onStateChange(event.status === 'SUCCESS' ? 'happy' : 'concerned') }
+        if (name === 'error') { terminal = true; setMessages((current) => current.map((item) => item.id === event.messageId ? { ...item, status: 'FAILED', errorCode: event.errorCode, sequence: event.sequence } : item)); setAssistantId(null); setError(event.errorCode || 'AI 回复失败'); onStateChange('concerned') }
+      }
+      const recover = async () => {
+        if (!streamMessageId) return false
+        try { await reconnectAiMessage({ messageId: streamMessageId, afterSequence: Math.max(lastSequence, 0), requestId: streamRequestId, onEvent: applyEvent }); return terminal }
+        catch {
+          const stored = await aiApi.message(streamMessageId)
+          setMessages((current) => current.map((item) => item.id === stored.id ? toRenderMessage(stored) : item))
+          terminal = true; setAssistantId(null)
+          return true
+        }
+      }
+      try {
+        await streamAiMessage({ sessionId: session.id, question, context: { route: location.pathname, module: routeModule(location.pathname), pageName: document.title, uiState: {}, contextVersion: contextVersion.current }, onEvent: applyEvent })
+        if (!terminal && !(await recover())) throw new Error('AI 流提前结束')
+      } catch (cause) {
+        try { if (!terminal && await recover()) return } catch { /* handled below */ }
+        setError(readError(cause, 'AI 请求失败')); setAssistantId(null); onStateChange('concerned')
+      }
+    } finally {
+      releaseSend()
     }
   }
   const cancel = async () => { if (!assistantId) return; try { await aiApi.cancel(assistantId) } catch (error) { setError(error instanceof Error ? error.message : '停止生成失败') } }
@@ -133,7 +143,7 @@ export function AssistantPanel({ open, onClose, onStateChange }: { open: boolean
       {error && <Alert type="error" showIcon message={error} action={lastQuestion ? <Button size="small" onClick={() => void send(lastQuestion)}>重新生成</Button> : undefined} />}
       {todos && <div className="flora-context-strip" aria-label="智能待办摘要"><span>待办</span><Tag>{todos.total ?? todos.items?.length ?? 0} 项</Tag>{todos.partial || todos.warnings?.length ? <Tooltip title={todos.warnings?.join('、') || '部分数据不可用'}><Tag color="warning">部分数据不可用</Tag></Tooltip> : null}</div>}
       {todos?.items?.length ? <List className="flora-todo-list" size="small" dataSource={todos.items.slice(0, 4)} renderItem={(item) => <List.Item><Button type="link" onClick={() => { if (isAllowedRoute(item.route)) navigate(item.route) }}>{item.title}</Button></List.Item>} /> : null}
-      {capabilities?.suggestedQuestions?.length ? <div className="flora-suggestion-row">{capabilities.suggestedQuestions.slice(0, 5).map((suggestion) => <Button key={`${suggestion.type}:${suggestion.route}:${suggestion.text}`} size="small" onClick={() => suggestion.type === 'NAVIGATE' ? isAllowedRoute(suggestion.route) && navigate(suggestion.route) : void send(suggestion.text)} disabled={Boolean(assistantId)}>{suggestion.text}</Button>)}</div> : null}
+      {capabilities?.suggestedQuestions?.length ? <div className="flora-suggestion-row">{capabilities.suggestedQuestions.slice(0, 5).map((suggestion) => <Button key={`${suggestion.type}:${suggestion.route}:${suggestion.text}`} size="small" onClick={() => suggestion.type === 'NAVIGATE' ? isAllowedRoute(suggestion.route) && navigate(suggestion.route) : void send(suggestion.text)} disabled={isSending}>{suggestion.text}</Button>)}</div> : null}
       {capabilities?.navigationSuggestions?.length ? <div className="flora-navigation-row" aria-label="受控导航建议">{capabilities.navigationSuggestions.map((suggestion) => <Button key={suggestion.route} type="link" size="small" onClick={() => { if (isAllowedRoute(suggestion.route)) navigate(suggestion.route) }}>{suggestion.label}</Button>)}</div> : null}
       {messages.map((item) => <div key={item.id} className={`flora-msg-bubble ${item.role === 'USER' ? 'user' : 'bot'}`}>
         {item.role === 'ASSISTANT' && item.thinking && <Collapse ghost size="small" items={[{ key: 'thinking', label: item.content ? '思考过程' : '正在思考', children: <div>{item.thinking}</div> }]} />}
@@ -141,7 +151,7 @@ export function AssistantPanel({ open, onClose, onStateChange }: { open: boolean
         {item.role === 'ASSISTANT' && item.status !== 'STREAMING' && <div className="flora-message-meta">{item.evidence && <Tag color="processing">含事实来源</Tag>}{item.status === 'PARTIAL_SUCCESS' && <Tag color="warning">部分完成</Tag>}{item.action?.type === 'DRAFT' ? <Button type="link" size="small" onClick={() => setDraftsOpen(true)}>查看草稿</Button> : item.action?.route && isAllowedRoute(item.action.route) ? <Button type="link" size="small" onClick={() => navigate(item.action!.route!)}>前往页面</Button> : null}<Tooltip title="有帮助"><Button type="text" size="small" icon={<LikeOutlined />} aria-label="有帮助" disabled={Boolean(item.feedback)} onClick={() => void submitFeedback(item.id, 'HELPFUL')} /></Tooltip><Tooltip title="没有帮助"><Button type="text" size="small" icon={<DislikeOutlined />} aria-label="没有帮助" disabled={Boolean(item.feedback)} onClick={() => void submitFeedback(item.id, 'NOT_HELPFUL')} /></Tooltip></div>}
       </div>)}
     </div>
-    <div className="flora-panel-footer"><Space.Compact block><Input value={input} onChange={(event) => setInput(event.target.value)} onPressEnter={() => void send()} disabled={Boolean(assistantId)} placeholder="输入你的问题" /><Button type="primary" disabled={!input.trim() || Boolean(assistantId)} onClick={() => void send()}>发送</Button>{assistantId && <Button danger icon={<StopOutlined />} aria-label="停止生成" onClick={() => void cancel()} />}</Space.Compact></div>
+    <div className="flora-panel-footer"><Space.Compact block><Input value={input} onChange={(event) => setInput(event.target.value)} onPressEnter={() => void send()} disabled={isSending} placeholder="输入你的问题" /><Button type="primary" disabled={!input.trim() || isSending} onClick={() => void send()}>发送</Button>{assistantId && <Button danger icon={<StopOutlined />} aria-label="停止生成" onClick={() => void cancel()} />}</Space.Compact></div>
   </aside>
 }
 
