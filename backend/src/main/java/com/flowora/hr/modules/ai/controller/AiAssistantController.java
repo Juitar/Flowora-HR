@@ -2,6 +2,7 @@ package com.flowora.hr.modules.ai.controller;
 
 import com.flowora.hr.common.result.Result;
 import com.flowora.hr.common.security.PermissionGuard;
+import com.flowora.hr.common.security.CurrentUserProvider;
 import com.flowora.hr.modules.ai.service.AiAssistantService;
 import com.flowora.hr.modules.ai.tool.ToolRegistry;
 import lombok.RequiredArgsConstructor;
@@ -20,15 +21,21 @@ import static com.flowora.hr.modules.ai.controller.AiApiModels.*;
 @RequestMapping("/api/v1/ai")
 @RequiredArgsConstructor
 public class AiAssistantController {
+    private static final List<String> SAFE_ROUTES = List.of("/dashboard", "/profile", "/approvals", "/attendance",
+            "/salary", "/reports", "/organization", "/system");
     private final AiAssistantService ai;
     private final ToolRegistry tools;
     private final PermissionGuard permissions;
+    private final CurrentUserProvider users;
 
     @GetMapping("/capabilities")
     public Result<Map<String, Object>> capabilities(@RequestParam(required = false) String route) {
         permissions.require("ai:assistant:use");
-        return Result.success(Map.of("route", Objects.toString(route, ""), "tools", tools.codes(),
-                "availableActions", List.of("ASK", "CREATE_DRAFT")));
+        String safeRoute = safeRoute(route);
+        return Result.success(Map.of("route", safeRoute, "tools", tools.available(users.currentUser(), safeRoute),
+                "availableActions", List.of("ASK", "NAVIGATE", "FEEDBACK"),
+                "suggestedQuestions", suggestions(safeRoute), "navigationSuggestions", navigationSuggestions(safeRoute),
+                "contextVersion", "ai-platform-v1"));
     }
 
     @PostMapping("/sessions")
@@ -75,6 +82,15 @@ public class AiAssistantController {
         return ai.replay(id, requestId);
     }
 
+    @PostMapping(value = "/messages/{id}/stream/reconnect", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public SseEmitter reconnect(@PathVariable Long id,
+                                @RequestHeader(value = "Last-Event-ID", required = false) String lastEventId,
+                                @RequestParam(required = false) Integer afterSequence) {
+        permissions.require("ai:assistant:use");
+        int sequence = afterSequence == null ? parseSequence(lastEventId) : afterSequence;
+        return ai.reconnect(id, sequence);
+    }
+
     @PostMapping("/messages/{id}/cancel")
     @ResponseStatus(HttpStatus.ACCEPTED)
     public Result<Void> cancel(@PathVariable Long id) {
@@ -103,6 +119,12 @@ public class AiAssistantController {
         return Result.success(AiApiModels.draft(ai.draft(id)));
     }
 
+    @GetMapping("/action-drafts")
+    public Result<List<DraftView>> drafts() {
+        permissions.require("ai:assistant:use");
+        return Result.success(ai.drafts().stream().map(AiApiModels::draft).toList());
+    }
+
     @PostMapping("/action-drafts/{id}/adopt")
     public Result<Map<String, Object>> adopt(@PathVariable Long id, @RequestBody VersionRequest body) {
         permissions.require("ai:assistant:use");
@@ -125,6 +147,31 @@ public class AiAssistantController {
     @PostMapping("/page-suggestions")
     public Result<Map<String, Object>> pageSuggestions(@RequestBody RouteRequest body) {
         permissions.require("ai:assistant:use");
-        return Result.success(ai.pageSuggestions(body.route()));
+        return Result.success(ai.pageSuggestions(safeRoute(body.route())));
+    }
+
+    private String safeRoute(String route) {
+        String value = Objects.toString(route, "");
+        return SAFE_ROUTES.stream().filter(prefix -> routeMatches(value, prefix)).findFirst().orElse("/dashboard");
+    }
+
+    private List<Map<String, String>> navigationSuggestions(String route) {
+        return List.of(Map.of("type", "NAVIGATE", "route", route, "label", "打开当前模块"));
+    }
+
+    private boolean routeMatches(String route, String prefix) {
+        return route.equals(prefix) || route.startsWith(prefix + "/");
+    }
+
+    private List<String> suggestions(String route) {
+        if (route.startsWith("/profile")) return List.of("总结我的个人信息状态", "查看我的待办事项");
+        if (route.startsWith("/approvals")) return List.of("总结我的审批待办", "解释当前审批状态");
+        return List.of("总结我的今日待办", "这个页面可以做什么");
+    }
+
+    private int parseSequence(String lastEventId) {
+        if (lastEventId == null || !lastEventId.contains(":")) return 0;
+        try { return Integer.parseInt(lastEventId.substring(lastEventId.lastIndexOf(':') + 1)); }
+        catch (NumberFormatException ignored) { return 0; }
     }
 }

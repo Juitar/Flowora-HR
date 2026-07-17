@@ -13,9 +13,9 @@ public final class AiApiModels {
     public record VersionRequest(Integer version) {}
     public record RouteRequest(String route) {}
     public record SessionView(Long id, String title, String lastModule, String lastPageRoute, String status, LocalDateTime lastMessageTime, Integer version) {}
-    public record MessageView(Long id, Long sessionId, Long parentMessageId, String role, String contentSummary, String status, Integer lastSequence, String errorCode) {}
-    public record DraftView(Long id, Long sessionId, Long messageId, String actionType, String targetModule, String riskLevel, String status, LocalDateTime expireTime, Integer version) {}
+    public record MessageView(Long id, Long sessionId, Long parentMessageId, String requestId, String role, String contentSummary, String status, Integer lastSequence, String evidence, String warnings, String errorCode) {}
+    public record DraftView(Long id, Long sessionId, Long messageId, String actionType, String targetModule, String businessPayload, String riskLevel, String status, LocalDateTime expireTime, Integer version) {}
     public static SessionView session(AiSession value) { return new SessionView(value.getId(),value.getTitle(),value.getLastModule(),value.getLastPageRoute(),value.getStatus(),value.getLastMessageTime(),value.getVersion()); }
-    public static MessageView message(AiMessage value) { return new MessageView(value.getId(),value.getSessionId(),value.getParentMessageId(),value.getRole(),value.getContentSummary(),value.getStatus(),value.getLastSequence(),value.getErrorCode()); }
-    public static DraftView draft(AiActionDraft value) { return new DraftView(value.getId(),value.getSessionId(),value.getMessageId(),value.getActionType(),value.getTargetModule(),value.getRiskLevel(),value.getStatus(),value.getExpireTime(),value.getVersion()); }
+    public static MessageView message(AiMessage value) { return new MessageView(value.getId(),value.getSessionId(),value.getParentMessageId(),value.getRequestId(),value.getRole(),value.getContentSummary(),value.getStatus(),value.getLastSequence(),value.getEvidence(),value.getWarnings(),value.getErrorCode()); }
+    public static DraftView draft(AiActionDraft value) { return new DraftView(value.getId(),value.getSessionId(),value.getMessageId(),value.getActionType(),value.getTargetModule(),value.getBusinessPayload(),value.getRiskLevel(),value.getStatus(),value.getExpireTime(),value.getVersion()); }
 }

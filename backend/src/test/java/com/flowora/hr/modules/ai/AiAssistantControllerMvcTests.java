@@ -4,6 +4,7 @@ import com.flowora.hr.common.config.SecurityConfig;
 import com.flowora.hr.common.exception.BusinessException;
 import com.flowora.hr.common.exception.ErrorCodes;
 import com.flowora.hr.common.security.PermissionGuard;
+import com.flowora.hr.common.security.CurrentUserProvider;
 import com.flowora.hr.modules.ai.controller.AiAssistantController;
 import com.flowora.hr.modules.ai.service.AiAssistantService;
 import com.flowora.hr.modules.ai.tool.ToolRegistry;
@@ -34,6 +35,7 @@ class AiAssistantControllerMvcTests {
     @MockitoBean private AiAssistantService ai;
     @MockitoBean private ToolRegistry tools;
     @MockitoBean private PermissionGuard permissions;
+    @MockitoBean private CurrentUserProvider users;
 
     @Test
     void rejectsAnonymousSessionAccess() throws Exception {
