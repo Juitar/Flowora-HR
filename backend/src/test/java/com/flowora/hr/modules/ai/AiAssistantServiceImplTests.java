@@ -1,6 +1,7 @@
 package com.flowora.hr.modules.ai;
 
 import com.flowora.hr.common.exception.BusinessException;
+import com.flowora.hr.common.exception.ErrorCodes;
 import com.flowora.hr.common.security.CurrentUser;
 import com.flowora.hr.common.security.CurrentUserProvider;
 import com.flowora.hr.modules.ai.entity.AiActionDraft;
@@ -21,6 +22,7 @@ import com.flowora.hr.modules.ai.service.AiIntentType;
 import com.flowora.hr.modules.ai.tool.BusinessTool;
 import com.flowora.hr.modules.ai.tool.ToolRegistry;
 import com.flowora.hr.modules.ai.service.impl.AiAssistantServiceImpl;
+import com.flowora.hr.modules.auth.model.AuthPrincipal;
 import com.flowora.hr.modules.system.service.AuditService;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
@@ -28,6 +30,8 @@ import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.time.LocalDateTime;
 import java.nio.charset.StandardCharsets;
@@ -268,6 +272,34 @@ class AiAssistantServiceImplTests {
                 "SUCCESS".equals(message.getStatus()) && message.getContentSummary() != null
                         && message.getContentSummary().contains("已创建年假申请草稿")));
         assertNotNull(assistant.get());
+    }
+
+    @Test
+    void carriesTheAuthenticatedUserIntoTheAsynchronousStream() {
+        AiSession active = session(1L, 10L);
+        streamMessages(active);
+        CurrentUserProvider securityContextUsers = () -> {
+            Object principal = SecurityContextHolder.getContext().getAuthentication().getPrincipal();
+            if (!(principal instanceof AuthPrincipal authenticated)) throw new BusinessException(ErrorCodes.FORBIDDEN, "未获取到当前登录用户");
+            return new CurrentUser(authenticated.userId(), authenticated.employeeId(), authenticated.employeeNo(), authenticated.permissionCodes());
+        };
+        AiAssistantServiceImpl securedService = new AiAssistantServiceImpl(
+                securityContextUsers, sessions, messages, drafts, feedbacks, gateway,
+                audit, todoFacade, runtime, intents, tools, new com.fasterxml.jackson.databind.ObjectMapper());
+        when(intents.classify(anyString(), anyString(), any())).thenReturn(new AiIntentDecision(AiIntentType.LEAVE_DRAFT, 1D, null, false));
+        doAnswer(invocation -> { invocation.getArgument(0, AiActionDraft.class).setId(22L); return 1; }).when(drafts).insert(any(AiActionDraft.class));
+        AuthPrincipal principal = new AuthPrincipal(10L, 100L, "employee-10", "测试用户", 1, java.util.List.of(), Set.of("att:leave:apply"));
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(principal, null, java.util.List.of()));
+
+        try {
+            securedService.stream(1L, "request-security", "client-security", "帮我准备请假申请", "/dashboard");
+            verify(drafts, timeout(TimeUnit.SECONDS.toMillis(1))).insert(any(AiActionDraft.class));
+            verify(messages, timeout(TimeUnit.SECONDS.toMillis(1))).updateById(org.mockito.ArgumentMatchers.<AiMessage>argThat(message ->
+                    "SUCCESS".equals(message.getStatus()) && message.getContentSummary() != null
+                            && message.getContentSummary().contains("已创建年假申请草稿")));
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
     }
 
     @Test

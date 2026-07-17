@@ -33,6 +33,8 @@ import com.flowora.hr.modules.ai.tool.ToolRegistry;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
@@ -234,7 +236,8 @@ public class AiAssistantServiceImpl implements AiAssistantService {
             finishWithFailure(active, exception);
             return emitter;
         }
-        CompletableFuture.runAsync(() -> runStream(active, question));
+        SecurityContext securityContext = captureSecurityContext();
+        CompletableFuture.runAsync(() -> runStreamWithSecurityContext(active, question, securityContext));
         return emitter;
         } catch (RuntimeException exception) {
             runtime.releaseSessionRun(sessionId, lockToken);
@@ -534,14 +537,25 @@ public class AiAssistantServiceImpl implements AiAssistantService {
                 error == null ? "unknown" : error.getClass().getSimpleName(), error == null ? "" : error.getMessage());
         try {
             active.message.setStatus("FAILED");
-            active.message.setErrorCode("AI_GATEWAY_ERROR");
-            sendTerminalEvent(active, "error", "AI_GATEWAY_ERROR");
+            String errorCode = failureCode(error);
+            active.message.setErrorCode(errorCode);
+            sendTerminalEvent(active, "error", errorCode);
         } catch (Exception exception) {
             completeWithError(active, error == null ? exception : error);
         } finally {
             activeStreams.remove(active.message.getId(), active);
             runtime.releaseSessionRun(active.message.getSessionId(), active.lockToken);
         }
+    }
+
+    private String failureCode(Throwable error) {
+        if (!(error instanceof BusinessException business)) return "AI_GATEWAY_ERROR";
+        return switch (business.getCode()) {
+            case ErrorCodes.FORBIDDEN -> "AI_FORBIDDEN";
+            case ErrorCodes.CONFLICT -> "AI_CONFLICT";
+            case ErrorCodes.INVALID_REQUEST -> "AI_INVALID_REQUEST";
+            default -> "AI_REQUEST_ERROR";
+        };
     }
 
     @Override
@@ -803,6 +817,21 @@ public class AiAssistantServiceImpl implements AiAssistantService {
         else if (route.startsWith("/me/attendance")) addApplicationDraftSuggestions(suggestions);
         if (suggestions.isEmpty()) suggestions.add(Map.of("type", "ASK", "text", "需要我帮你理解当前页面吗？", "route", route, "requiredPermission", "ai:assistant:use"));
         return Map.of("route", route, "contextVersion", Objects.requireNonNullElse(context.contextVersion(), 0), "suggestions", suggestions.stream().limit(5).toList());
+    }
+
+    private SecurityContext captureSecurityContext() {
+        SecurityContext copied = SecurityContextHolder.createEmptyContext();
+        copied.setAuthentication(SecurityContextHolder.getContext().getAuthentication());
+        return copied;
+    }
+
+    private void runStreamWithSecurityContext(ActiveStream active, String question, SecurityContext securityContext) {
+        try {
+            SecurityContextHolder.setContext(securityContext);
+            runStream(active, question);
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
     }
 
     private void addApplicationDraftSuggestions(List<Map<String, Object>> suggestions) {

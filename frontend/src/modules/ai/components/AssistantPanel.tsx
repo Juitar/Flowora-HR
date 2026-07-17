@@ -110,7 +110,7 @@ export function AssistantPanel({ open, onClose, onStateChange }: { open: boolean
           }
         }
         if (name === 'message.end') { terminal = true; setMessages((current) => current.map((item) => item.id === event.messageId ? { ...item, status: event.status, sequence: event.sequence, warnings: event.warnings ? JSON.stringify(event.warnings) : item.warnings } : item)); void aiApi.drafts().then(setDrafts).catch(() => undefined); setAssistantId(null); onStateChange(event.status === 'SUCCESS' ? 'happy' : 'concerned') }
-        if (name === 'error') { terminal = true; setMessages((current) => current.map((item) => item.id === event.messageId ? { ...item, status: 'FAILED', errorCode: event.errorCode, sequence: event.sequence } : item)); setAssistantId(null); setError(event.errorCode || 'AI 回复失败'); onStateChange('concerned') }
+        if (name === 'error') { terminal = true; setMessages((current) => current.map((item) => item.id === event.messageId ? { ...item, status: 'FAILED', errorCode: event.errorCode, sequence: event.sequence } : item)); setAssistantId(null); setError(aiErrorText(event.errorCode)); onStateChange('concerned') }
       }
       const recover = async () => {
         if (!streamMessageId) return false
@@ -181,7 +181,7 @@ function messageContent(item: RenderMessage): string {
   if (item.content) return item.content
   if (item.status === 'STREAMING') return item.thinking ? '' : '正在生成...'
   if (item.status === 'CANCELLED') return '已停止生成'
-  if (item.status === 'FAILED') return item.errorCode ? `生成失败：${item.errorCode}` : '生成失败'
+  if (item.status === 'FAILED') return aiErrorText(item.errorCode)
   return '暂无内容'
 }
 
@@ -191,6 +191,15 @@ function isPlaceholderTitle(title: string): boolean {
 
 function readError(cause: unknown, fallback: string): string {
   return cause instanceof Error ? cause.message : fallback
+}
+
+function aiErrorText(code?: string): string {
+  if (code === 'AI_FORBIDDEN') return '当前账号没有该业务操作权限'
+  if (code === 'AI_CONFLICT') return '当前会话或草稿已更新，请刷新后重试'
+  if (code === 'AI_INVALID_REQUEST') return '当前请求不符合操作要求'
+  if (code === 'AI_REQUEST_ERROR') return '当前请求未能完成，请稍后重试'
+  if (code === 'AI_GATEWAY_ERROR') return 'AI 服务暂时不可用，请稍后重试'
+  return code ? `生成失败：${code}` : '生成失败'
 }
 
 function isAllowedRoute(route: string): boolean {
