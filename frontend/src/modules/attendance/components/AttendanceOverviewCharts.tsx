@@ -11,7 +11,7 @@ export function AttendanceStatusChart({ data }: { data: AttendanceOverview['stat
   useEffect(() => {
     if (!ref.current || !data.length) return
     ref.current.innerHTML = ''
-    const source = data.map((item) => ({ ...item, label: statusLabels[item.status] ?? item.status }))
+    const source = data.map((item) => ({ ...item, label: statusLabels[item.status] ?? '其他' }))
     const chart = new Chart({ container: ref.current, autoFit: true, height: 250 })
     chart.coordinate({ type: 'theta', innerRadius: 0.66 })
     chart.interval().data(source).transform({ type: 'stackY' }).encode('y', 'value').encode('color', 'label')
