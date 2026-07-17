@@ -11,6 +11,19 @@ spring:
     url: ${DB_URL}
     username: ${DB_USERNAME}
     password: ${DB_PASSWORD}
+    hikari:
+      # 连接池中允许的最大连接数
+      # 4个人开发，每人预留5-10个连接，再加上一些余量，设置为 50 比较合适
+      maximum-pool-size: 50
+
+      # 连接池中保留的最小空闲连接数
+      minimum-idle: 5
+
+      # 连接在池中最大的生存时间
+      max-lifetime: 1800000
+
+      # 连接超时时间（毫秒）
+      connection-timeout: 30000
   data:
     redis:
       host: ${REDIS_HOST}
