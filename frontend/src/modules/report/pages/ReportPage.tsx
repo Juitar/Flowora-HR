@@ -25,14 +25,21 @@ const views: Array<{ value: ReportView; label: string; permission: string }> = [
   { value: 'salary', label: '薪资成本', permission: 'report:salary:export' },
   { value: 'decision', label: '决策看板', permission: 'report:decision:view' },
 ]
-const metricLabels: Record<string, string> = { activeEmployeeCount: '在职人数', newEmployeeCount: '本月入职', effectiveDepartureCount: '本月离职', attendanceRate: '出勤率', pendingApprovalCount: '我的待审批', departmentCount: '授权部门数' }
+const metricLabels: Record<string, string> = {
+  ACTIVE_EMPLOYEE_COUNT: '在职人数',
+  PROBATION_COUNT: '试用期员工',
+  NEW_EMPLOYEE_COUNT: '本月入职',
+  LEAVE_EMPLOYEE_COUNT: '本月离职',
+  PENDING_APPROVAL_COUNT: '待审批事项',
+  ATTENDANCE_ANOMALY_COUNT: '考勤异常人数',
+}
 const money = (value?: number | null) => value == null ? '--' : new Intl.NumberFormat('zh-CN', { style: 'currency', currency: 'CNY' }).format(value)
 const percentage = (value?: number | null) => value == null ? '--' : new Intl.NumberFormat('zh-CN', { style: 'percent', maximumFractionDigits: 2 }).format(value)
 
 function HrView({ month }: { month: string }) {
   const query = useReportQuery((signal) => reportApi.hr(month, signal), [month])
   const response = query.state.data
-  return <ReportState status={query.state.status} message={query.state.message} onRetry={query.retry}>{response && <><QualityBanner response={response} />{response.data ? <section className="report-metric-grid">{Object.entries((response.data as HrDashboardData).metrics).map(([key, value]) => <Card key={key} bordered={false}><span>{metricLabels[key] ?? key}</span><Statistic value={value} suffix={key.toLowerCase().includes('rate') ? '%' : undefined} /></Card>)}</section> : <InvalidData response={response} />}</>}</ReportState>
+  return <ReportState status={query.state.status} message={query.state.message} onRetry={query.retry}>{response && <><QualityBanner response={response} />{response.data ? <section className="report-metric-grid">{Object.entries((response.data as HrDashboardData).metrics).map(([key, value]) => <Card key={key} bordered={false}><span>{metricLabels[key] ?? '其他指标'}</span><Statistic value={value} suffix={key.endsWith('_RATE') ? '%' : undefined} /></Card>)}</section> : <InvalidData response={response} />}</>}</ReportState>
 }
 
 function InvalidData<T>({ response }: { response: QualityResponse<T> }) {
@@ -69,7 +76,7 @@ function DecisionView({ month }: { month: string }) {
   const { revealed } = useAmountPrivacy()
   const query = useReportQuery((signal) => reportApi.decision(month, signal), [month])
   const response = query.state.data
-  return <ReportState status={query.state.status} message={query.state.message} onRetry={query.retry}>{response && <><QualityBanner response={response} />{response.data ? <><section className="report-decision-metrics"><Card bordered={false}><span>总人力成本·{response.data.costCaliber}</span><strong><SensitiveAmount value={response.data.totalLaborCost} formatter={money} /></strong></Card><Card bordered={false}><span>异常薪资批次</span><strong>{response.data.abnormalSalaryBatchCount}</strong></Card></section><section className="report-chart-grid"><Card title="薪资成本趋势" bordered={false}>{revealed ? <TrendChart data={response.data.salaryTrend} valueFormatter={money} /> : <div className="report-private-chart"><EyeOutlined /><span>金额已隐藏</span><small>点击页面右上角“显示金额”查看趋势</small></div>}</Card><Card title="员工数趋势" bordered={false}><TrendChart data={response.data.employeeTrend} color="#65D6BE" valueFormatter={(value) => `${value} 人`} /></Card></section><Card className="report-department-costs" title="部门实际成本" bordered={false}><DepartmentTable rows={response.data.departmentCosts} /></Card></> : <InvalidData response={response} />}</>}</ReportState>
+  return <ReportState status={query.state.status} message={query.state.message} onRetry={query.retry}>{response && <><QualityBanner response={response} />{response.data ? <><section className="report-decision-metrics"><Card bordered={false}><span>总人力成本·{response.data.costCaliber}</span><strong><SensitiveAmount value={response.data.totalLaborCost} formatter={money} /></strong></Card><Card bordered={false}><span>异常薪资批次</span><strong>{response.data.abnormalSalaryBatchCount}</strong></Card></section><section className="report-chart-grid"><Card title="薪资成本趋势" bordered={false}>{revealed ? <TrendChart data={response.data.salaryTrend} seriesName="薪资成本" valueFormatter={money} /> : <div className="report-private-chart"><EyeOutlined /><span>金额已隐藏</span><small>点击页面右上角“显示金额”查看趋势</small></div>}</Card><Card title="员工数趋势" bordered={false}><TrendChart data={response.data.employeeTrend} color="#65D6BE" seriesName="员工人数" valueFormatter={(value) => `${value} 人`} /></Card></section><Card className="report-department-costs" title="部门实际成本" bordered={false}><DepartmentTable rows={response.data.departmentCosts} /></Card></> : <InvalidData response={response} />}</>}</ReportState>
 }
 
 function ReportPageContent() {

@@ -8,7 +8,7 @@ import { ScaffoldPage } from '../shared/components/ScaffoldPage'
 import { AuthGuard } from '../modules/auth/components/AuthGuard'
 import { SessionActivityGuard } from '../modules/auth/components/SessionActivityGuard'
 import { useAuthStore } from '../modules/auth/store'
-import { transferFlowRoute } from './routePaths'
+import { profilePaths, transferFlowRoute } from './routePaths'
 import error403 from '../assets/illustrations/erros/403.svg?url'
 import error404 from '../assets/illustrations/erros/404.svg?url'
 
@@ -27,7 +27,6 @@ const MyResignationIntentsPage = lazy(() => import('../modules/transfer/pages/Re
 const PendingResignationIntentsPage = lazy(() => import('../modules/transfer/pages/ResignationIntentsPages').then((module) => ({ default: module.PendingResignationIntentsPage })))
 const ProfilePage = lazy(() => import('../modules/profile/pages/ProfilePage'))
 const SystemManagementPage = lazy(() => import('../modules/system/pages/SystemManagementPage'))
-const SystemOverviewPage = lazy(() => import('../modules/system/pages/SystemOverviewPage'))
 const UserManagementPage = lazy(() => import('../modules/system/pages/UserManagementPage'))
 const RoleManagementPage = lazy(() => import('../modules/system/pages/RoleManagementPage'))
 const FieldPermissionPendingPage = lazy(() => import('../modules/system/pages/FieldPermissionPendingPage'))
@@ -133,8 +132,8 @@ export function AppRouter() {
             <Route path="/me/resignation-intents" element={<MenuProtectedPage path="/me/resignation-intents"><MyResignationIntentsPage /></MenuProtectedPage>} />
             <Route path="/hr/resignation-intents" element={<MenuProtectedPage path="/hr/resignation-intents"><PendingResignationIntentsPage /></MenuProtectedPage>} />
             <Route path={transferFlowRoute} element={<MenuProtectedPage path="/hr/flows"><TransferPage /></MenuProtectedPage>} />
-            <Route path="/profile/*" element={<MenuProtectedPage path="/profile"><ProfilePage /></MenuProtectedPage>} />
-            <Route path="/system" element={<MenuProtectedPage path="/system"><SystemOverviewPage /></MenuProtectedPage>} />
+            <Route path={`${profilePaths.home}/*`} element={<MenuProtectedPage path={profilePaths.home}><ProfilePage /></MenuProtectedPage>} />
+            <Route path="/system" element={<MenuProtectedPage path="/system"><SystemManagementPage /></MenuProtectedPage>} />
             <Route path="/system/configs" element={<MenuProtectedPage path="/system"><SystemManagementPage /></MenuProtectedPage>} />
             <Route path="/system/dictionaries" element={<MenuProtectedPage path="/system"><SystemManagementPage /></MenuProtectedPage>} />
             <Route path="/system/audit-logs" element={<MenuProtectedPage path="/system"><SystemManagementPage /></MenuProtectedPage>} />

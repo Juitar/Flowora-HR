@@ -3,6 +3,7 @@ import { Alert, Button, DatePicker, Form, Input, InputNumber, Result, Select, Sp
 import dayjs, { type Dayjs } from 'dayjs'
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { profilePaths } from '../../../app/routePaths'
 import HeroArtwork from '../../../assets/illustrations/heroes/hero_main2.svg?react'
 import { attendanceApi } from '../api/attendanceApi'
 import { aiApi } from '../../ai/api'
@@ -136,10 +137,10 @@ export default function AttendanceApplicationPage({ kind }: { kind: ApplicationK
       </aside>
       <section className="attendance-application-form-card">
         {result ? <>
-          <Result status="success" icon={<CheckCircleOutlined />} title={`${meta.title}已进入审批`} subTitle={`申请单号：${result.businessCode} · 当前状态：${result.approvalStatus}`} extra={<Space wrap><Button type="primary" onClick={() => navigate('/approvals?tab=mine')}>查看审批进度</Button><Button onClick={() => { setResult(undefined); form.resetFields(); setAttachments([]); setAttachmentBindingError(null); idempotency.current = undefined }}>继续申请</Button><Button onClick={() => navigate('/profile?tab=attendance')}>返回我的考勤</Button></Space>} />
+          <Result status="success" icon={<CheckCircleOutlined />} title={`${meta.title}已进入审批`} subTitle={`申请单号：${result.businessCode} · 当前状态：${result.approvalStatus}`} extra={<Space wrap><Button type="primary" onClick={() => navigate('/approvals?tab=mine')}>查看审批进度</Button><Button onClick={() => { setResult(undefined); form.resetFields(); setAttachments([]); setAttachmentBindingError(null); idempotency.current = undefined }}>继续申请</Button><Button onClick={() => navigate(profilePaths.attendance)}>返回我的考勤</Button></Space>} />
           {attachmentBindingError && <Alert type="warning" showIcon message="附件尚未完成绑定" description={attachmentBindingError} action={<Button size="small" onClick={() => void bindUploadedAttachment(result)}>重试绑定</Button>} />}
         </> : <>
-          <div className="attendance-application-form-heading"><div><span>APPLICATION FORM</span><Typography.Title level={2}>填写申请信息</Typography.Title></div><Link to="/profile?tab=attendance"><ArrowLeftOutlined /> 返回我的考勤</Link></div>
+          <div className="attendance-application-form-heading"><div><span>APPLICATION FORM</span><Typography.Title level={2}>填写申请信息</Typography.Title></div><Link to={profilePaths.attendance}><ArrowLeftOutlined /> 返回我的考勤</Link></div>
           <Form form={form} layout="vertical" requiredMark="optional" onFinish={() => void submit()}>
             {kind === 'leave' && <Form.Item name="leaveType" label="假期类型" rules={[{ required: true, message: '请选择假期类型' }]}><Select placeholder="选择年假、病假或其他假期" options={leaveTypes} /></Form.Item>}
             {(kind === 'leave' || kind === 'overtime') && <Form.Item name="period" label={kind === 'leave' ? '请假起止时间' : '加班起止时间'} rules={[{ required: true, message: '请选择起止时间' }, { validator: (_, value?: [Dayjs, Dayjs]) => !value || value[1].isAfter(value[0]) ? Promise.resolve() : Promise.reject(new Error('结束时间必须晚于开始时间')) }]}><DatePicker.RangePicker showTime format="YYYY-MM-DD HH:mm" /></Form.Item>}
@@ -149,7 +150,7 @@ export default function AttendanceApplicationPage({ kind }: { kind: ApplicationK
             {kind === 'repair' && <Form.Item name="checkType" label="补卡类型" rules={[{ required: true, message: '请选择补卡类型' }]}><Select options={[{ value: 'ON_DUTY', label: '上班卡' }, { value: 'OFF_DUTY', label: '下班卡' }]} /></Form.Item>}
             <Form.Item name="reason" label="申请原因" rules={[{ required: true, whitespace: true, message: '请填写申请原因' }, { max: 500, message: '申请原因不能超过 500 字' }]}><Input.TextArea rows={5} maxLength={500} showCount placeholder="请说明具体情况，避免只填写“有事”等模糊内容" /></Form.Item>
             {kind === 'leave' && <Form.Item label="附件（可选）" extra="支持 PDF、图片、Office 文档和 ZIP，单个文件不超过 20MB。"><AttachmentField scope={{ visibility: 'PRIVATE' }} value={attachments} onChange={setAttachments} maxCount={1} allowRemove /></Form.Item>}
-            <div className="attendance-application-actions"><Button onClick={() => navigate('/profile?tab=attendance')}>取消</Button><Button type="primary" htmlType="submit" loading={submitting}>提交{meta.title}</Button></div>
+            <div className="attendance-application-actions"><Button onClick={() => navigate(profilePaths.attendance)}>取消</Button><Button type="primary" htmlType="submit" loading={submitting}>提交{meta.title}</Button></div>
           </Form>
         </>}
       </section>
