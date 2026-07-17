@@ -156,6 +156,29 @@ class OrganizationQueryServiceImplTest {
         assertEquals(false, result.departments().get(1).valid());
     }
 
+    @Test
+    void reportDepartmentNamesReadsOnlyTheFrozenIdsWithoutLoginScope() {
+        Department headquarters = department(1L, "总部", "HQ");
+        Department research = department(2L, "研发", "RD");
+        when(departmentMapper.selectBatchIds(List.of(1L, 2L)))
+                .thenReturn(List.of(research, headquarters));
+
+        Map<Long, String> result = service.reportDepartmentNames(Set.of(2L, 1L));
+
+        assertEquals(Map.of(1L, "总部", 2L, "研发"), result);
+        verify(dataScopeGateway, never()).resolve(anyString());
+        verify(relationMapper, never()).selectEffectiveAt(any());
+    }
+
+    @Test
+    void reportDepartmentNamesHandlesEmptyInvalidAndMissingIdsExplicitly() {
+        assertEquals(Map.of(), service.reportDepartmentNames(Set.of()));
+        assertThrows(BusinessException.class, () -> service.reportDepartmentNames(Set.of(-1L)));
+        when(departmentMapper.selectBatchIds(List.of(99L))).thenReturn(List.of());
+        assertThrows(BusinessException.class, () -> service.reportDepartmentNames(Set.of(99L)));
+        verify(dataScopeGateway, never()).resolve(anyString());
+    }
+
     private OrganizationNode node(long nodeId, long businessId, String type) {
         OrganizationNode node = new OrganizationNode();
         node.setId(nodeId);
