@@ -18,6 +18,7 @@ import com.flowora.hr.modules.ai.service.AiRuntimeStore;
 import com.flowora.hr.modules.ai.service.AiIntentClassifier;
 import com.flowora.hr.modules.ai.service.AiIntentDecision;
 import com.flowora.hr.modules.ai.service.AiIntentType;
+import com.flowora.hr.modules.ai.tool.BusinessTool;
 import com.flowora.hr.modules.ai.tool.ToolRegistry;
 import com.flowora.hr.modules.ai.service.impl.AiAssistantServiceImpl;
 import com.flowora.hr.modules.system.service.AuditService;
@@ -251,6 +252,65 @@ class AiAssistantServiceImplTests {
     }
 
     @Test
+    void createsLeaveDraftWithADirectReplyWithoutCallingTheLlm() {
+        AiSession active = session(1L, 10L);
+        AtomicReference<AiMessage> assistant = streamMessages(active);
+        when(users.currentUser()).thenReturn(new CurrentUser(10L, 100L, "employee-10", Set.of("att:leave:apply")));
+        when(intents.classify(anyString(), anyString(), any())).thenReturn(new AiIntentDecision(AiIntentType.LEAVE_DRAFT, 1D, null, false));
+        doAnswer(invocation -> { invocation.getArgument(0, AiActionDraft.class).setId(22L); return 1; }).when(drafts).insert(any(AiActionDraft.class));
+
+        service.stream(1L, "request-leave", "client-leave", "帮我写个请假草稿，我想申请年假", "/dashboard");
+
+        verify(drafts, timeout(TimeUnit.SECONDS.toMillis(1))).insert(org.mockito.ArgumentMatchers.<AiActionDraft>argThat(draft ->
+                "LEAVE_DRAFT".equals(draft.getActionType()) && draft.getBusinessPayload().contains("ANNUAL")));
+        verify(gateway, after(TimeUnit.MILLISECONDS.toMillis(200)).never()).streamWithSystemEvents(any(), any(), any(), any(), any(), any());
+        verify(messages, timeout(TimeUnit.SECONDS.toMillis(1))).updateById(org.mockito.ArgumentMatchers.<AiMessage>argThat(message ->
+                "SUCCESS".equals(message.getStatus()) && message.getContentSummary() != null
+                        && message.getContentSummary().contains("已创建年假申请草稿")));
+        assertNotNull(assistant.get());
+    }
+
+    @Test
+    void fillsPendingLeaveDraftFromFollowUpWithoutCallingTheLlm() {
+        AiSession active = session(1L, 10L);
+        streamMessages(active);
+        AiActionDraft pending = draft(22L, "PENDING", LocalDateTime.now().plusMinutes(10), 0);
+        pending.setSessionId(1L);
+        pending.setActionType("LEAVE_DRAFT");
+        pending.setTargetModule("attendance");
+        pending.setBusinessPayload("{\"leaveType\":\"ANNUAL\"}");
+        when(intents.classify(anyString(), anyString(), any())).thenReturn(new AiIntentDecision(AiIntentType.GENERAL_QA, 0D, null, false));
+        when(drafts.selectOne(any())).thenReturn(pending);
+        when(drafts.updateById(pending)).thenReturn(1);
+
+        service.stream(1L, "request-follow-up", "client-follow-up", "今天开始，后天结束，我家里有事情", "/dashboard");
+
+        verify(drafts, timeout(TimeUnit.SECONDS.toMillis(1))).updateById(pending);
+        assertTrue(pending.getBusinessPayload().contains("家庭事务"));
+        assertTrue(pending.getBusinessPayload().contains(LocalDateTime.now().toLocalDate().toString()));
+        verify(gateway, after(TimeUnit.MILLISECONDS.toMillis(200)).never()).streamWithSystemEvents(any(), any(), any(), any(), any(), any());
+        verify(messages, timeout(TimeUnit.SECONDS.toMillis(1))).updateById(org.mockito.ArgumentMatchers.<AiMessage>argThat(message ->
+                "SUCCESS".equals(message.getStatus()) && message.getContentSummary() != null
+                        && message.getContentSummary().contains("已更新年假申请草稿")));
+    }
+
+    @Test
+    void returnsActualToolFailureInsteadOfPromptingTheLlm() {
+        AiSession active = session(1L, 10L);
+        streamMessages(active);
+        when(intents.classify(anyString(), anyString(), any())).thenReturn(new AiIntentDecision(AiIntentType.TODO_SUMMARY, 1D, null, false));
+        when(tools.execute(any(), any(), eq("self.todos"), any(), any()))
+                .thenReturn(new BusinessTool.ToolResult("BLOCKED", null, null, "TOOL_NOT_AVAILABLE"));
+
+        service.stream(1L, "request-todos", "client-todos", "总结我的今日待办", "/dashboard");
+
+        verify(gateway, after(TimeUnit.MILLISECONDS.toMillis(200)).never()).streamWithSystemEvents(any(), any(), any(), any(), any(), any());
+        verify(messages, timeout(TimeUnit.SECONDS.toMillis(1))).updateById(org.mockito.ArgumentMatchers.<AiMessage>argThat(message ->
+                "PARTIAL_SUCCESS".equals(message.getStatus()) && message.getContentSummary() != null
+                        && message.getContentSummary().contains("没有这项数据的访问权限")));
+    }
+
+    @Test
     void persistsSuccessfulAssistantMessageWhenTheStreamEnds() {
         AiSession active = session(1L, 10L);
         when(sessions.selectById(1L)).thenReturn(active);
@@ -336,6 +396,20 @@ class AiAssistantServiceImplTests {
         AiSession value = new AiSession();
         value.setId(id); value.setUserId(userId); value.setStatus("ACTIVE"); value.setVersion(0); value.setIsDeleted(0);
         return value;
+    }
+
+    private AtomicReference<AiMessage> streamMessages(AiSession active) {
+        AtomicReference<AiMessage> assistant = new AtomicReference<>();
+        when(sessions.selectById(active.getId())).thenReturn(active);
+        when(messages.selectOne(any())).thenReturn(null);
+        doAnswer(invocation -> {
+            AiMessage value = invocation.getArgument(0);
+            value.setId("USER".equals(value.getRole()) ? 11L : 12L);
+            if ("ASSISTANT".equals(value.getRole())) assistant.set(value);
+            return 1;
+        }).when(messages).insert(any(AiMessage.class));
+        when(messages.selectById(12L)).thenAnswer(invocation -> assistant.get());
+        return assistant;
     }
 
     private AiMessage message(Long id, Long sessionId, Long userId) {

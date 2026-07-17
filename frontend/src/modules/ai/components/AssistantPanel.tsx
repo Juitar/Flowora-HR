@@ -9,7 +9,7 @@ import { aiApi, reconnectAiMessage, streamAiMessage, type AiCapabilities, type A
 import { createAiSendGate } from '../sendGate'
 import { acceptAiSequence } from '../streamSequence'
 
-type RenderMessage = { id: string; role: 'USER' | 'ASSISTANT'; content: string; thinking?: string; status: string; sequence?: number; evidence?: string; warnings?: string; tool?: { toolCode?: string; status?: string }; action?: { type?: string; route?: string; actionType?: string; status?: string }; errorCode?: string; feedback?: string }
+type RenderMessage = { id: string; role: 'USER' | 'ASSISTANT'; content: string; thinking?: string; status: string; sequence?: number; evidence?: string; warnings?: string; tool?: { toolCode?: string; status?: string }; action?: { type?: string; route?: string; actionType?: string; status?: string; draftId?: string; version?: number }; errorCode?: string; feedback?: string }
 
 export function AssistantPanel({ open, onClose, onStateChange }: { open: boolean; onClose: () => void; onStateChange: (state: FloraState) => void }) {
   const location = useLocation()
@@ -131,6 +131,15 @@ export function AssistantPanel({ open, onClose, onStateChange }: { open: boolean
   const cancel = async () => { if (!assistantId) return; try { await aiApi.cancel(assistantId) } catch (error) { setError(error instanceof Error ? error.message : '停止生成失败') } }
   const submitFeedback = async (id: string, type: 'HELPFUL' | 'NOT_HELPFUL') => { try { await aiApi.feedback(id, type); setMessages((current) => current.map((item) => item.id === id ? { ...item, feedback: type } : item)); message.success('感谢你的反馈') } catch (cause) { setError(readError(cause, '反馈提交失败')) } }
   const adoptDraft = async (draft: AiDraft) => { try { const adopted = await aiApi.adoptDraft(draft.id, draft.version); if (!isAllowedRoute(adopted.redirectRoute)) throw new Error('AI 返回了未授权的跳转地址'); setDrafts((current) => current.map((item) => item.id === draft.id ? { ...item, status: 'ADOPTED', version: item.version + 1 } : item)); setDraftsOpen(false); navigate(adopted.redirectRoute, { state: { aiPrefillToken: adopted.prefillToken, aiPrefillExpiresAt: adopted.expiresAt } }) } catch (cause) { setError(readError(cause, '草稿采用失败')) } }
+  const adoptDraftFromAction = async (draftId?: string) => {
+    const draft = drafts.find((item) => item.id === draftId)
+    if (!draft) { setDraftsOpen(true); setError('草稿正在同步，请在草稿列表中确认后采用'); return }
+    await adoptDraft(draft)
+  }
+  const cancelDraft = async (draft: AiDraft) => {
+    try { await aiApi.cancelDraft(draft.id, draft.version); setDrafts((current) => current.map((item) => item.id === draft.id ? { ...item, status: 'CANCELLED', version: item.version + 1 } : item)); message.success('草稿已取消') }
+    catch (cause) { setError(readError(cause, '草稿取消失败')) }
+  }
   const selectSession = (session: AiSession) => { setActiveSession(session); setHistoryOpen(false) }
   const sessionItems = (items: AiSession[]) => <List size="small" split={false} dataSource={items} renderItem={(item) => <List.Item className={`flora-session-item ${item.id === activeSession?.id ? 'flora-session-active' : ''}`} role="button" tabIndex={0} aria-current={item.id === activeSession?.id ? 'page' : undefined} onClick={() => selectSession(item)} onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); selectSession(item) } }}>{item.title || '未命名会话'}</List.Item>} />
 
@@ -144,7 +153,7 @@ export function AssistantPanel({ open, onClose, onStateChange }: { open: boolean
       </div>}
       {draftsOpen && <div className="flora-history-drawer" role="dialog" aria-label="操作草稿">
         <div className="flora-history-drawer-header"><strong>操作草稿</strong><Button type="text" icon={<CloseOutlined />} aria-label="关闭操作草稿" onClick={() => setDraftsOpen(false)} /></div>
-        <List size="small" dataSource={drafts} locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无草稿" /> }} renderItem={(draft) => <List.Item actions={(draft.status === 'PENDING' || draft.status === 'ACTIVE') ? [<Button type="link" icon={<CheckOutlined />} onClick={() => void adoptDraft(draft)}>采用</Button>] : [<Tag>{draft.status}</Tag>]}><List.Item.Meta title={draft.actionType} description={`${draft.targetModule} · ${draft.riskLevel}`} /></List.Item>} />
+        <List size="small" dataSource={drafts} locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无草稿" /> }} renderItem={(draft) => <List.Item actions={(draft.status === 'PENDING' || draft.status === 'ACTIVE') ? [<Button key="adopt" type="link" icon={<CheckOutlined />} onClick={() => void adoptDraft(draft)}>采用并填写</Button>, <Button key="cancel" type="link" danger onClick={() => void cancelDraft(draft)}>取消</Button>] : [<Tag>{draft.status}</Tag>]}><List.Item.Meta title={draftTitle(draft.actionType)} description={draftDescription(draft)} /></List.Item>} />
       </div>}
     </div>
     <div className="flora-panel-body">
@@ -156,7 +165,7 @@ export function AssistantPanel({ open, onClose, onStateChange }: { open: boolean
       {messages.map((item) => <div key={item.id} className={`flora-msg-bubble ${item.role === 'USER' ? 'user' : 'bot'}`}>
         {item.role === 'ASSISTANT' && item.thinking && <Collapse ghost size="small" items={[{ key: 'thinking', label: item.content ? '思考过程' : '正在思考', children: <div>{item.thinking}</div> }]} />}
         {item.role === 'ASSISTANT' && item.content ? <div className="flora-markdown"><ReactMarkdown remarkPlugins={[remarkGfm]} components={{ a: ({ href, children }) => <a href={href} target="_blank" rel="noopener noreferrer">{children}</a> }}>{item.content}</ReactMarkdown></div> : messageContent(item)}
-        {item.role === 'ASSISTANT' && item.status !== 'STREAMING' && <div className="flora-message-meta">{item.tool?.toolCode && <Tag color={toolTagColor(item.tool.status)}>{toolLabel(item.tool)}</Tag>}{item.evidence && <Tag color="processing">含事实来源</Tag>}{item.status === 'PARTIAL_SUCCESS' && <Tag color="warning">部分完成</Tag>}{item.action?.type === 'DRAFT' ? <Button type="link" size="small" onClick={() => setDraftsOpen(true)}>查看草稿</Button> : item.action?.route && isAllowedRoute(item.action.route) ? <Button type="link" size="small" onClick={() => navigate(item.action!.route!)}>前往页面</Button> : null}<Tooltip title="有帮助"><Button type="text" size="small" icon={<LikeOutlined />} aria-label="有帮助" disabled={Boolean(item.feedback)} onClick={() => void submitFeedback(item.id, 'HELPFUL')} /></Tooltip><Tooltip title="没有帮助"><Button type="text" size="small" icon={<DislikeOutlined />} aria-label="没有帮助" disabled={Boolean(item.feedback)} onClick={() => void submitFeedback(item.id, 'NOT_HELPFUL')} /></Tooltip></div>}
+        {item.role === 'ASSISTANT' && item.status !== 'STREAMING' && <div className="flora-message-meta">{item.tool?.toolCode && <Tag color={toolTagColor(item.tool.status)}>{toolLabel(item.tool)}</Tag>}{item.evidence && <Tag color="processing">含事实来源</Tag>}{item.status === 'PARTIAL_SUCCESS' && <Tag color="warning">部分完成</Tag>}{item.action?.type === 'DRAFT' ? <><Button type="link" size="small" onClick={() => void adoptDraftFromAction(item.action?.draftId)}>采用并填写</Button><Button type="link" size="small" onClick={() => setDraftsOpen(true)}>查看草稿</Button></> : item.action?.route && isAllowedRoute(item.action.route) ? <Button type="link" size="small" onClick={() => navigate(item.action!.route!)}>前往页面</Button> : null}<Tooltip title="有帮助"><Button type="text" size="small" icon={<LikeOutlined />} aria-label="有帮助" disabled={Boolean(item.feedback)} onClick={() => void submitFeedback(item.id, 'HELPFUL')} /></Tooltip><Tooltip title="没有帮助"><Button type="text" size="small" icon={<DislikeOutlined />} aria-label="没有帮助" disabled={Boolean(item.feedback)} onClick={() => void submitFeedback(item.id, 'NOT_HELPFUL')} /></Tooltip></div>}
       </div>)}
     </div>
     <div className="flora-panel-footer"><Space.Compact block><Input value={input} onChange={(event) => setInput(event.target.value)} onPressEnter={() => void send()} disabled={isSending} placeholder="输入你的问题" /><Button type="primary" disabled={!input.trim() || isSending} onClick={() => void send()}>发送</Button>{assistantId && <Button danger icon={<StopOutlined />} aria-label="停止生成" onClick={() => void cancel()} />}</Space.Compact></div>
@@ -191,3 +200,11 @@ function asAction(value: unknown): RenderMessage['action'] { return value && typ
 function asTool(value: unknown): RenderMessage['tool'] { return value && typeof value === 'object' ? value as RenderMessage['tool'] : undefined }
 function toolLabel(tool: NonNullable<RenderMessage['tool']>): string { if (tool.status === 'SUCCESS') return '已读取真实数据'; if (tool.status === 'BLOCKED') return '当前无数据访问权限'; if (tool.status === 'FAILED') return '数据读取失败'; return '正在读取数据' }
 function toolTagColor(status?: string): 'success' | 'error' | 'warning' | 'processing' { if (status === 'SUCCESS') return 'success'; if (status === 'BLOCKED' || status === 'FAILED') return 'warning'; return 'processing' }
+function draftTitle(action: string): string { return ({ PROFILE_EDIT: '个人资料修改草稿', LEAVE_DRAFT: '请假申请草稿', OVERTIME_DRAFT: '加班申请草稿', REPAIR_DRAFT: '补卡申请草稿' } as Record<string, string>)[action] ?? '操作草稿' }
+function draftDescription(draft: AiDraft): string {
+  try {
+    const payload = JSON.parse(draft.businessPayload) as Record<string, unknown>
+    const details = [typeof payload.leaveType === 'string' ? ({ ANNUAL: '年假', SICK: '病假', PERSONAL: '事假', MARRIAGE: '婚假', MATERNITY: '产假', BEREAVEMENT: '丧假', COMP_TIME: '调休' } as Record<string, string>)[payload.leaveType] ?? payload.leaveType : undefined, typeof payload.startDate === 'string' || typeof payload.endDate === 'string' ? `${String(payload.startDate ?? '待确认')} 至 ${String(payload.endDate ?? '待确认')}` : undefined, typeof payload.reason === 'string' ? payload.reason : undefined].filter(Boolean)
+    return details.length ? details.join(' · ') : '可采用后跳转原业务表单继续填写'
+  } catch { return '可采用后跳转原业务表单继续填写' }
+}

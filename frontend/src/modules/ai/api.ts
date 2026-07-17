@@ -16,7 +16,7 @@ export type AiTodos = { items?: AiTodoItem[]; total?: number; partial?: boolean;
 export type AiPageContext = { route: string; module?: string; pageName?: string; entity?: Record<string, unknown>; selection?: Record<string, unknown>; uiState?: Record<string, unknown>; contextVersion: number }
 export type AiStreamEvent = { messageId: string; userMessageId?: string; sessionId?: string; requestId?: string; sequence: number; status: string; delta?: string; deltaType?: 'THINKING' | 'ANSWER'; errorCode?: string; evidence?: unknown; action?: unknown; warnings?: unknown }
 
-const aiIdFields = '(?:id|sessionId|messageId|userMessageId|parentMessageId)'
+const aiIdFields = '(?:id|sessionId|messageId|userMessageId|parentMessageId|draftId)'
 
 function parseAiJson<T>(raw: string): T {
   // Spring serializes Long IDs as JSON numbers. Preserve snowflake IDs before JSON.parse rounds them.

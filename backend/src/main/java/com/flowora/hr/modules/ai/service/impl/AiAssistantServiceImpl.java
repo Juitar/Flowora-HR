@@ -2,6 +2,7 @@ package com.flowora.hr.modules.ai.service.impl;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.flowora.hr.common.exception.BusinessException;
 import com.flowora.hr.common.exception.ErrorCodes;
@@ -38,6 +39,7 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.LocalDateTime;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -277,8 +279,13 @@ public class AiAssistantServiceImpl implements AiAssistantService {
 
     private void runStream(ActiveStream active, String question) {
         try {
-            String prompt = orchestrate(active, question);
-            gateway.streamWithSystemEvents(active.message.getRequestId(), FloraSystemPrompt.CONTENT, prompt,
+            Orchestration result = orchestrate(active, question);
+            if (result.directResponse() != null) {
+                emitDelta(active, new LlmGateway.Delta(result.directResponse(), LlmGateway.Delta.Type.ANSWER));
+                finishWithStatus(active, result.terminalStatus());
+                return;
+            }
+            gateway.streamWithSystemEvents(active.message.getRequestId(), FloraSystemPrompt.CONTENT, result.prompt(),
                     delta -> emitDelta(active, delta),
                     error -> finishWithFailure(active, error),
                     () -> finishSuccessfully(active));
@@ -287,7 +294,7 @@ public class AiAssistantServiceImpl implements AiAssistantService {
         }
     }
 
-    private String orchestrate(ActiveStream active, String question) throws Exception {
+    private Orchestration orchestrate(ActiveStream active, String question) throws Exception {
         AiIntentDecision decision = intents.classify(active.message.getRequestId(), question, active.context);
         active.message.setIntentType(decision.type().name());
         AiMessage intentUpdate = new AiMessage();
@@ -298,14 +305,19 @@ public class AiAssistantServiceImpl implements AiAssistantService {
         if (isDraftIntent(decision.type())) {
             AiActionDraft draft = createDraft(active.message.getSessionId(), active.message.getId(), draftAction(decision.type()),
                     draftModule(decision.type()), "MEDIUM", draftPayload(decision, question));
-            publishAction(active, Map.of("type", "DRAFT", "draftId", draft.getId(), "actionType", draft.getActionType(),
-                    "route", draftRoute(draft.getActionType()), "status", draft.getStatus()));
-            return question + "\n[系统已创建待用户补全并采用的草稿，不代表已提交业务申请。]";
+            publishDraftAction(active, draft);
+            return Orchestration.direct(draftResponse(draft, true), "SUCCESS");
+        }
+        AiActionDraft pendingDraft = latestPendingDraft(active.message.getSessionId());
+        if (pendingDraft != null && isDraftFollowUp(decision.type(), question)) {
+            updateDraftFromFollowUp(pendingDraft, question);
+            publishDraftAction(active, pendingDraft);
+            return Orchestration.direct(draftResponse(pendingDraft, false), "SUCCESS");
         }
         String toolCode = toolFor(decision.type());
         if (toolCode == null) {
             if (decision.type() == AiIntentType.NAVIGATE) publishAction(active, Map.of("type", "NAVIGATE", "route", navigationRoute(active.context.route())));
-            return question;
+            return Orchestration.model(question);
         }
         ToolExecutionBudget budget = new ToolExecutionBudget();
         budget.beginRound();
@@ -322,10 +334,108 @@ public class AiAssistantServiceImpl implements AiAssistantService {
         }
         if (!"SUCCESS".equals(result.status())) {
             active.message.setWarnings("[\"TOOL_" + result.status() + "\"]");
-            return question + "\n[实时业务数据当前不可用，请说明这一限制。]";
+            return Orchestration.direct(toolUnavailableResponse(toolCode, result.status(), result.warning()), "PARTIAL_SUCCESS");
         }
         active.message.setToolCalls(objectMapper.writeValueAsString(List.of(toolCode)));
-        return question + "\n[已验证业务数据，仅基于以下 JSON 回答]\n" + objectMapper.writeValueAsString(result.data());
+        return Orchestration.direct(toolResponse(toolCode, result.data()), "SUCCESS");
+    }
+
+    private void publishDraftAction(ActiveStream active, AiActionDraft draft) throws Exception {
+        publishAction(active, Map.of("type", "DRAFT", "draftId", draft.getId(), "actionType", draft.getActionType(),
+                "route", draftRoute(draft.getActionType()), "status", draft.getStatus(), "version", draft.getVersion()));
+    }
+
+    private AiActionDraft latestPendingDraft(Long sessionId) {
+        return drafts.selectOne(new LambdaQueryWrapper<AiActionDraft>()
+                .eq(AiActionDraft::getSessionId, sessionId).eq(AiActionDraft::getUserId, users.currentUser().userId())
+                .in(AiActionDraft::getStatus, List.of("PENDING", "ACTIVE")).eq(AiActionDraft::getIsDeleted, 0)
+                .gt(AiActionDraft::getExpireTime, LocalDateTime.now()).orderByDesc(AiActionDraft::getId).last("LIMIT 1"));
+    }
+
+    private void updateDraftFromFollowUp(AiActionDraft draft, String question) {
+        try {
+            JsonNode stored = JSON.readTree(draft.getBusinessPayload());
+            ObjectNode payload = stored instanceof ObjectNode object ? object.deepCopy() : JSON.createObjectNode();
+            applyFollowUpFields(draft.getActionType(), payload, question);
+            draft.setBusinessPayload(JSON.writeValueAsString(payload));
+            if (drafts.updateById(draft) != 1) throw new BusinessException(ErrorCodes.CONFLICT, "草稿已更新，请重新生成");
+        } catch (BusinessException exception) {
+            throw exception;
+        } catch (Exception exception) {
+            throw new BusinessException(ErrorCodes.INVALID_REQUEST, "无法更新草稿内容");
+        }
+    }
+
+    private void applyFollowUpFields(String action, ObjectNode payload, String question) {
+        if ("LEAVE_DRAFT".equals(action)) {
+            applyLeaveDates(payload, question);
+            if (question.contains("家里") || question.contains("家庭")) payload.put("reason", "家庭事务");
+            java.util.regex.Matcher reason = java.util.regex.Pattern.compile("(?:原因是|因为|事由是)[:：]?([^，。；]{2,100})").matcher(question);
+            if (reason.find()) payload.put("reason", reason.group(1).trim());
+            java.util.regex.Matcher hours = java.util.regex.Pattern.compile("(\\d+(?:\\.\\d+)?)\\s*小时").matcher(question);
+            if (hours.find()) payload.put("durationHours", Double.parseDouble(hours.group(1)));
+        }
+    }
+
+    private void applyLeaveDates(ObjectNode payload, String question) {
+        LocalDate today = LocalDate.now();
+        if (question.contains("今天")) payload.put("startDate", today.toString());
+        else if (question.contains("明天")) payload.put("startDate", today.plusDays(1).toString());
+        if (question.contains("后天")) payload.put("endDate", today.plusDays(2).toString());
+        else if (question.contains("明天")) payload.put("endDate", today.plusDays(1).toString());
+        java.util.regex.Matcher dates = java.util.regex.Pattern.compile("(\\d{4}-\\d{2}-\\d{2})").matcher(question);
+        if (dates.find()) payload.put("startDate", dates.group(1));
+        if (dates.find()) payload.put("endDate", dates.group(1));
+    }
+
+    private boolean isDraftFollowUp(AiIntentType type, String question) {
+        if (type != AiIntentType.GENERAL_QA) return false;
+        String value = question == null ? "" : question.trim();
+        return value.contains("今天") || value.contains("明天") || value.contains("后天")
+                || value.matches(".*\\d{4}-\\d{2}-\\d{2}.*") || value.matches(".*\\d+(?:\\.\\d+)?\\s*小时.*")
+                || value.contains("家里") || value.contains("家庭") || value.contains("原因") || value.contains("事由")
+                || value.contains("开始") || value.contains("结束") || value.matches("(?i).*(ok|好的|写一下|帮我写).*" );
+    }
+
+    private String draftResponse(AiActionDraft draft, boolean created) {
+        try {
+            JsonNode payload = JSON.readTree(draft.getBusinessPayload());
+            if ("LEAVE_DRAFT".equals(draft.getActionType())) {
+                java.util.List<String> missing = new java.util.ArrayList<>();
+                if (!payload.hasNonNull("startTime") || !payload.hasNonNull("endTime")) missing.add("具体开始和结束时间");
+                if (!payload.hasNonNull("durationHours")) missing.add("请假时长");
+                if (!payload.hasNonNull("reason")) missing.add("请假原因");
+                String range = payload.hasNonNull("startDate") || payload.hasNonNull("endDate")
+                        ? "已记录日期范围 " + payload.path("startDate").asText("待确认") + " 至 " + payload.path("endDate").asText("待确认") + "。" : "";
+                String prefix = created ? "已创建年假申请草稿。" : "已更新年假申请草稿。";
+                return prefix + range + (missing.isEmpty() ? "请打开草稿并采用，原表单会再次校验后提交。" : "还需要确认：" + String.join("、", missing) + "。你可以继续告诉我，或先打开草稿在原表单补全。");
+            }
+            return (created ? "已创建" : "已更新") + "草稿。请打开草稿抽屉核对并采用，原业务页面负责最终校验和提交。";
+        } catch (Exception exception) {
+            return "草稿已创建。请打开草稿抽屉核对并采用。";
+        }
+    }
+
+    private String toolUnavailableResponse(String toolCode, String status, String warning) {
+        String reason = "BLOCKED".equals(status) ? "当前账号没有这项数据的访问权限" : "数据读取失败";
+        return "未能读取“" + toolCode + "”的真实数据：" + reason + (warning == null ? "。" : "（" + warning + "）。");
+    }
+
+    private String toolResponse(String toolCode, JsonNode data) throws Exception {
+        if ("self.todos".equals(toolCode)) {
+            int total = data.path("total").asInt(0);
+            StringBuilder response = new StringBuilder("已读取你的真实待办，共 ").append(total).append(" 项。");
+            JsonNode items = data.path("items");
+            for (int index = 0; index < Math.min(5, items.size()); index++) response.append("\n- ").append(items.get(index).path("title").asText("待办事项"));
+            if (data.path("partial").asBoolean(false)) response.append("\n部分来源暂不可用，已在工具状态中标明。");
+            return response.toString();
+        }
+        return "已读取“" + toolCode + "”的真实数据：\n```json\n" + objectMapper.writerWithDefaultPrettyPrinter().writeValueAsString(data) + "\n```";
+    }
+
+    private record Orchestration(String prompt, String directResponse, String terminalStatus) {
+        static Orchestration model(String prompt) { return new Orchestration(prompt, null, null); }
+        static Orchestration direct(String response, String status) { return new Orchestration(null, response, status); }
     }
 
     private void publishTool(ActiveStream active, String name, String code, String status, String warning) throws Exception {
@@ -399,12 +509,16 @@ public class AiAssistantServiceImpl implements AiAssistantService {
     }
 
     private void finishSuccessfully(ActiveStream active) {
+        finishWithStatus(active, "SUCCESS");
+    }
+
+    private void finishWithStatus(ActiveStream active, String status) {
         if (!active.finalized.compareAndSet(false, true)) return;
         try {
             synchronized (active.content) {
                 active.message.setContentSummary(active.content.toString());
             }
-            active.message.setStatus("SUCCESS");
+            active.message.setStatus(status);
             sendTerminalEvent(active, "message.end", null);
         } catch (Exception exception) {
             completeWithError(active, exception);
