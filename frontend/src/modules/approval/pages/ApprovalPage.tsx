@@ -51,6 +51,17 @@ type Row = ProcessTask | ProcessInstance
 type DateRange = [Dayjs | null, Dayjs | null] | null
 const PAGE_SIZE = 20
 
+function ApprovalListSkeleton() {
+  return <div className="approval-list-skeleton" role="status" aria-label="审批列表加载中">
+    <span className="approval-skeleton-line approval-skeleton-line--heading" />
+    <span className="approval-skeleton-line" />
+    <span className="approval-skeleton-line" />
+    <span className="approval-skeleton-line" />
+    <span className="approval-skeleton-line" />
+    <span className="approval-skeleton-line approval-skeleton-line--ending" />
+  </div>
+}
+
 const statusLabel: Record<string, string> = {
   RUNNING: '审批中', PENDING: '待处理', APPROVED: '已通过', REJECTED: '已驳回',
   CANCELLED: '已撤回', TERMINATED: '已终止', ESCALATED: '已升级',
@@ -104,7 +115,7 @@ export default function ApprovalPage() {
   )
   const [rows, setRows] = useState<Row[]>([])
   const [total, setTotal] = useState(0)
-  const [loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [detail, setDetail] = useState<ProcessDetail | null>(null)
   const [detailLoading, setDetailLoading] = useState(false)
@@ -351,13 +362,13 @@ export default function ApprovalPage() {
       </div>
     </Card>
 
-    <Card className="approval-list-card" bordered={false}>
-      <div className="approval-list-header"><div><Typography.Title level={4}>{tab === 'pending' ? '审批任务列表' : tab === 'mine' ? '审批申请列表' : '已处理任务'}</Typography.Title><span>共 {total} 条记录</span></div><Button icon={<ReloadOutlined />} onClick={() => void loadList()}>刷新</Button></div>
+    <Card className="approval-list-card" bordered={false} aria-busy={loading}>
+      <div className="approval-list-header"><div><Typography.Title level={4}>{tab === 'pending' ? '审批任务列表' : tab === 'mine' ? '审批申请列表' : '已处理任务'}</Typography.Title><span>共 {total} 条记录</span></div><Button icon={<ReloadOutlined />} disabled={loading} onClick={() => void loadList()}>刷新</Button></div>
       {error && <Alert type="error" showIcon message={error} action={<Button onClick={() => void loadList()}>重试</Button>} />}
-      <Table<Row> className="approval-table" rowKey={(row) => isTask(row) ? row.taskId : row.instanceId}
-        columns={columns} dataSource={rows} loading={loading} scroll={{ x: 1080 }}
+      {loading ? <ApprovalListSkeleton /> : <Table<Row> className="approval-table" rowKey={(row) => isTask(row) ? row.taskId : row.instanceId}
+        columns={columns} dataSource={rows} scroll={{ x: 1080 }}
         locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无审批记录" /> }}
-        pagination={{ current: page, pageSize: PAGE_SIZE, total, showSizeChanger: false, showTotal: (count) => `共 ${count} 条`, onChange: (next) => updateQuery({ page: String(next) }) }} />
+        pagination={{ current: page, pageSize: PAGE_SIZE, total, showSizeChanger: false, showTotal: (count) => `共 ${count} 条`, onChange: (next) => updateQuery({ page: String(next) }) }} />}
     </Card>
 
     <details className="approval-insights">
