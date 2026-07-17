@@ -25,9 +25,10 @@ public class ReportDepartureStatisticsGatewayAdapter implements ReportDepartureS
         if (query == null || query.requesterId() == null) {
             throw new IllegalStateException("Report caller is required");
         }
+        Set<Long> departmentIds = new LinkedHashSet<>(query.authorizedDepartmentIds());
         var result = departureStatistics.countEffectiveDepartures(new EffectiveDepartureCountQuery(
                 YearMonth.parse(query.statisticsMonth()),
-                new AuthorizedScope("DEPT_ONLY", new LinkedHashSet<>(query.authorizedDepartmentIds()), Set.of(), null),
+                new AuthorizedScope(departmentIds.isEmpty() ? "ALL_EMPLOYEE" : "DEPT_ONLY", departmentIds, Set.of(), null),
                 query.requestId()));
         return new ReportDepartureStatisticsResult(Math.toIntExact(result.effectiveDepartureCount()), LocalDateTime.now());
     }

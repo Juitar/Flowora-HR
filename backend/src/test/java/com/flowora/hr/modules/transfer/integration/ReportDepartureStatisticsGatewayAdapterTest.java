@@ -42,4 +42,19 @@ class ReportDepartureStatisticsGatewayAdapterTest {
         assertEquals(3, result.effectiveDepartureCount());
         assertTrue(!result.dataAsOf().isBefore(before));
     }
+
+    @Test
+    void mapsAnEmptyAuthorizedDepartmentScopeToAllEmployees() {
+        TransferDepartureStatisticsFacade departureStatistics = mock(TransferDepartureStatisticsFacade.class);
+        ReportDepartureStatisticsGatewayAdapter adapter = new ReportDepartureStatisticsGatewayAdapter(departureStatistics);
+        when(departureStatistics.countEffectiveDepartures(org.mockito.ArgumentMatchers.any())).thenReturn(
+                new EffectiveDepartureCountResult(YearMonth.of(2026, 7), 4, null, "report-request-2"));
+
+        adapter.query(new ReportDepartureStatisticsQuery("2026-07", List.of(), 99L, "report-request-2"));
+
+        var query = forClass(EffectiveDepartureCountQuery.class);
+        verify(departureStatistics).countEffectiveDepartures(query.capture());
+        assertEquals("ALL_EMPLOYEE", query.getValue().authorizedScope().scopeType());
+        assertEquals(Set.of(), query.getValue().authorizedScope().departmentIds());
+    }
 }
