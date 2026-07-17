@@ -3,6 +3,7 @@ import { Alert, Button, DatePicker, Form, Input, InputNumber, Result, Select, Sp
 import dayjs, { type Dayjs } from 'dayjs'
 import { useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import { profilePaths } from '../../../app/routePaths'
 import HeroArtwork from '../../../assets/illustrations/heroes/hero_main2.svg?react'
 import { attendanceApi } from '../api/attendanceApi'
 import type { AttendanceApplicationResult } from '../types/attendance'
@@ -90,8 +91,8 @@ export default function AttendanceApplicationPage({ kind }: { kind: ApplicationK
         <Alert showIcon type="info" message="审批结果以后端为准" description="提交申请不会立即改变考勤结果；审批通过后由考勤模块回写并重算未锁定汇总。" />
       </aside>
       <section className="attendance-application-form-card">
-        {result ? <Result status="success" icon={<CheckCircleOutlined />} title={`${meta.title}已进入审批`} subTitle={`申请单号：${result.businessCode} · 当前状态：${result.approvalStatus}`} extra={<Space wrap><Button type="primary" onClick={() => navigate('/approvals?tab=mine')}>查看审批进度</Button><Button onClick={() => { setResult(undefined); form.resetFields(); idempotency.current = undefined }}>继续申请</Button><Button onClick={() => navigate('/profile?tab=attendance')}>返回我的考勤</Button></Space>} /> : <>
-          <div className="attendance-application-form-heading"><div><span>APPLICATION FORM</span><Typography.Title level={2}>填写申请信息</Typography.Title></div><Link to="/profile?tab=attendance"><ArrowLeftOutlined /> 返回我的考勤</Link></div>
+        {result ? <Result status="success" icon={<CheckCircleOutlined />} title={`${meta.title}已进入审批`} subTitle={`申请单号：${result.businessCode} · 当前状态：${result.approvalStatus}`} extra={<Space wrap><Button type="primary" onClick={() => navigate('/approvals?tab=mine')}>查看审批进度</Button><Button onClick={() => { setResult(undefined); form.resetFields(); idempotency.current = undefined }}>继续申请</Button><Button onClick={() => navigate(profilePaths.attendance)}>返回我的考勤</Button></Space>} /> : <>
+          <div className="attendance-application-form-heading"><div><span>APPLICATION FORM</span><Typography.Title level={2}>填写申请信息</Typography.Title></div><Link to={profilePaths.attendance}><ArrowLeftOutlined /> 返回我的考勤</Link></div>
           <Form form={form} layout="vertical" requiredMark="optional" onFinish={() => void submit()}>
             {kind === 'leave' && <Form.Item name="leaveType" label="假期类型" rules={[{ required: true, message: '请选择假期类型' }]}><Select placeholder="选择年假、病假或其他假期" options={leaveTypes} /></Form.Item>}
             {(kind === 'leave' || kind === 'overtime') && <Form.Item name="period" label={kind === 'leave' ? '请假起止时间' : '加班起止时间'} rules={[{ required: true, message: '请选择起止时间' }, { validator: (_, value?: [Dayjs, Dayjs]) => !value || value[1].isAfter(value[0]) ? Promise.resolve() : Promise.reject(new Error('结束时间必须晚于开始时间')) }]}><DatePicker.RangePicker showTime format="YYYY-MM-DD HH:mm" /></Form.Item>}
@@ -101,7 +102,7 @@ export default function AttendanceApplicationPage({ kind }: { kind: ApplicationK
             {kind === 'repair' && <Form.Item name="checkType" label="补卡类型" rules={[{ required: true, message: '请选择补卡类型' }]}><Select options={[{ value: 'ON_DUTY', label: '上班卡' }, { value: 'OFF_DUTY', label: '下班卡' }]} /></Form.Item>}
             <Form.Item name="reason" label="申请原因" rules={[{ required: true, whitespace: true, message: '请填写申请原因' }, { max: 500, message: '申请原因不能超过 500 字' }]}><Input.TextArea rows={5} maxLength={500} showCount placeholder="请说明具体情况，避免只填写“有事”等模糊内容" /></Form.Item>
             {kind === 'leave' && <Alert className="attendance-application-attachment-note" showIcon type="info" message="附件为可选项" description="当前申请接口支持附件 ID，但文件上传后绑定申请单的完整契约尚未冻结。本页暂不要求手填附件 ID，避免产生无法追踪的附件。" />}
-            <div className="attendance-application-actions"><Button onClick={() => navigate('/profile?tab=attendance')}>取消</Button><Button type="primary" htmlType="submit" loading={submitting}>提交{meta.title}</Button></div>
+            <div className="attendance-application-actions"><Button onClick={() => navigate(profilePaths.attendance)}>取消</Button><Button type="primary" htmlType="submit" loading={submitting}>提交{meta.title}</Button></div>
           </Form>
         </>}
       </section>

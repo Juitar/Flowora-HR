@@ -13,6 +13,9 @@ import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 @Service
 public class AttendanceRuleResolverImpl implements AttendanceRuleResolver {
@@ -35,33 +38,38 @@ public class AttendanceRuleResolverImpl implements AttendanceRuleResolver {
                 .eq(EmployeeShiftCalendar::getShiftDate, workDate)
                 .eq(EmployeeShiftCalendar::getStatus, "SCHEDULED"));
         if (shift != null) {
-            AttendanceGroup group = requireEnabledGroup(shift.getAttendanceGroupId());
-            return new AttendanceRule(group.getId(), shift.getShiftType(), shift.getOnDutyTime(), shift.getOffDutyTime(),
-                    group.getCheckinStartTime(), group.getCheckoutEndTime(),
-                    group.getFlexibleMinutes(), group.getLateThresholdMinutes(), group.getEarlyLeaveThresholdMinutes(),
-                    Boolean.TRUE.equals(group.getNeedGps()));
+            AttendanceGroup group = enabledGroup(shift.getAttendanceGroupId());
+            if (group != null) {
+                return new AttendanceRule(group.getId(), shift.getShiftType(), shift.getOnDutyTime(), shift.getOffDutyTime(),
+                        group.getCheckinStartTime(), group.getCheckoutEndTime(),
+                        group.getFlexibleMinutes(), group.getLateThresholdMinutes(), group.getEarlyLeaveThresholdMinutes(),
+                        Boolean.TRUE.equals(group.getNeedGps()));
+            }
         }
-        List<AttendanceGroupMember> members = memberMapper.selectList(new LambdaQueryWrapper<AttendanceGroupMember>()
+        List<AttendanceGroupMember> candidates = memberMapper.selectList(new LambdaQueryWrapper<AttendanceGroupMember>()
                 .eq(AttendanceGroupMember::getEmployeeId, employeeId)
                 .le(AttendanceGroupMember::getEffectiveStartDate, workDate)
                 .and(wrapper -> wrapper.isNull(AttendanceGroupMember::getEffectiveEndDate)
                         .or().ge(AttendanceGroupMember::getEffectiveEndDate, workDate)));
+        Map<Long, AttendanceGroup> enabledGroups = candidates.isEmpty() ? Map.of()
+                : groupMapper.selectBatchIds(candidates.stream().map(AttendanceGroupMember::getGroupId).distinct().toList())
+                .stream().filter(group -> "ENABLED".equals(group.getStatus()))
+                .collect(Collectors.toMap(AttendanceGroup::getId, Function.identity()));
+        List<AttendanceGroupMember> members = candidates.stream()
+                .filter(member -> enabledGroups.containsKey(member.getGroupId())).toList();
         if (members.size() != 1) {
             throw new BusinessException(members.isEmpty() ? 2_07_001 : 2_07_003,
                     members.isEmpty() ? "员工未归属有效考勤组" : "员工命中多个有效考勤组");
         }
-        AttendanceGroup group = requireEnabledGroup(members.getFirst().getGroupId());
+        AttendanceGroup group = enabledGroups.get(members.getFirst().getGroupId());
         return new AttendanceRule(group.getId(), group.getWorkType(), group.getWorkStartTime(), group.getWorkEndTime(),
                 group.getCheckinStartTime(), group.getCheckoutEndTime(),
                 group.getFlexibleMinutes(), group.getLateThresholdMinutes(), group.getEarlyLeaveThresholdMinutes(),
                 Boolean.TRUE.equals(group.getNeedGps()));
     }
 
-    private AttendanceGroup requireEnabledGroup(Long groupId) {
+    private AttendanceGroup enabledGroup(Long groupId) {
         AttendanceGroup group = groupMapper.selectById(groupId);
-        if (group == null || !"ENABLED".equals(group.getStatus())) {
-            throw new BusinessException(2_07_001, "考勤组不存在或未启用");
-        }
-        return group;
+        return group != null && "ENABLED".equals(group.getStatus()) ? group : null;
     }
 }

@@ -12,6 +12,7 @@ import type {
   AttendanceRecord,
   CheckinPayload,
   CheckinResult,
+  TodayCheckinStatus,
   EmployeeShift,
   EmployeeShiftPayload,
   Identifier,
@@ -72,6 +73,9 @@ export const attendanceApi = {
   },
   checkin(payload: CheckinPayload) {
     return unwrap(httpClient.post<Result<CheckinResult>>('/attendance/checkin', payload))
+  },
+  todayCheckinStatus(signal?: AbortSignal) {
+    return unwrap(httpClient.get<Result<TodayCheckinStatus>>('/attendance/checkin/today', { signal }))
   },
   submitLeave(payload: LeaveApplicationPayload) {
     return unwrap(httpClient.post<Result<AttendanceApplicationResult>>('/attendance/leaves', payload))
