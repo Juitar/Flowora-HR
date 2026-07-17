@@ -121,7 +121,7 @@ public class DepartmentServiceImpl implements DepartmentService {
         long operatorId = operatorProvider.operatorId();
         long revision = versionService.lockAndIncrement(operatorId);
         Department department = requireDepartment(id, false);
-        if (request.managerId() != null && !Objects.equals(request.managerId(), department.getManagerId())) employeeGateway.validateActiveManager(request.managerId(), LocalDateTime.now());
+        validateManagerAssignment(id, request.managerId(), department.getManagerId());
         if (request.name() != null) department.setName(request.name().trim());
         if (request.managerId() != null) department.setManagerId(request.managerId());
         if (request.sortOrder() != null) department.setSortOrder(request.sortOrder());
@@ -306,15 +306,7 @@ public class DepartmentServiceImpl implements DepartmentService {
         long operatorId = operatorProvider.operatorId();
         long revision = versionService.lockAndIncrement(operatorId);
         Department department = requireDepartment(id, false);
-        if (managerId != null && !Objects.equals(managerId, department.getManagerId())) {
-            employeeGateway.validateActiveDepartmentMember(managerId, id, LocalDateTime.now());
-            long otherDepartmentCount = departmentMapper.selectCount(new LambdaQueryWrapper<Department>()
-                    .eq(Department::getManagerId, managerId).ne(Department::getId, id));
-            if (otherDepartmentCount > 0) {
-                throw new BusinessException(OrganizationErrorCode.DEPARTMENT_MANAGER_INVALID,
-                        "The employee already manages another department");
-            }
-        }
+        validateManagerAssignment(id, managerId, department.getManagerId());
         department.setManagerId(managerId);
         department.setUpdaterId(operatorId);
         ensureUpdated(departmentMapper.updateById(department));
@@ -340,6 +332,15 @@ public class DepartmentServiceImpl implements DepartmentService {
             ensureUpdated(departmentMapper.updateById(item));
         }
         return departmentIds;
+    }
+
+    private void validateManagerAssignment(Long departmentId, Long managerId, Long currentManagerId) {
+        if (managerId == null || Objects.equals(managerId, currentManagerId)) return;
+        employeeGateway.validateActiveDepartmentMember(managerId, departmentId, LocalDateTime.now());
+        long otherDepartmentCount = departmentMapper.selectCount(new LambdaQueryWrapper<Department>()
+                .eq(Department::getManagerId, managerId).ne(Department::getId, departmentId));
+        if (otherDepartmentCount > 0) throw new BusinessException(OrganizationErrorCode.DEPARTMENT_MANAGER_INVALID,
+                "The employee already manages another department");
     }
 
     private long countEmployeesInSubtree(Department department) {
