@@ -6421,6 +6421,8 @@ body {
 .profile-entry-card:nth-child(3) { grid-column: span 4; }
 .profile-entry-card:nth-child(4),
 .profile-entry-card:nth-child(5) { grid-column: span 6; }
+.profile-entry-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.profile-entry-card { min-height: 126px; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 14px; border: 1px solid var(--border-light); border-radius: 14px; padding: 18px; background: var(--surface-light); color: var(--text-primary-light); cursor: pointer; text-align: left; transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease; }
 .profile-entry-card:hover, .profile-entry-card:focus-visible { transform: translateY(-2px); border-color: color-mix(in srgb, var(--accent-blue) 45%, var(--border-light)); box-shadow: var(--shadow-soft); outline: none; }
 .profile-entry-card > span:nth-child(2) { display: grid; gap: 5px; }
 .profile-entry-card small { color: var(--text-secondary-light); line-height: 1.55; }
@@ -6644,6 +6646,8 @@ body {
   .system-filter-bar { align-items: stretch; }
   .system-filter-bar .ant-input-affix-wrapper,
   .system-filter-bar .ant-select { width: 100%; }
+
+  .profile-workspace-wide { grid-column: auto; }
 
   .dashboard-real-grid {
     grid-template-columns: minmax(0, 1fr);

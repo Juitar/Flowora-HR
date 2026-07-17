@@ -27,6 +27,7 @@ const views: Array<{ value: ReportView; label: string; permission: string }> = [
 ]
 const metricLabels: Record<string, string> = { activeEmployeeCount: '在职人数', newEmployeeCount: '本月入职', effectiveDepartureCount: '本月离职', attendanceRate: '出勤率', pendingApprovalCount: '我的待审批', departmentCount: '授权部门数' }
 const money = (value?: number | null) => value == null ? '--' : new Intl.NumberFormat('zh-CN', { style: 'currency', currency: 'CNY' }).format(value)
+const percentage = (value?: number | null) => value == null ? '--' : new Intl.NumberFormat('zh-CN', { style: 'percent', maximumFractionDigits: 2 }).format(value)
 
 function HrView({ month }: { month: string }) {
   const query = useReportQuery((signal) => reportApi.hr(month, signal), [month])
@@ -41,7 +42,7 @@ function InvalidData<T>({ response }: { response: QualityResponse<T> }) {
 }
 
 function DepartmentTable({ rows }: { rows: DepartmentRow[] }) {
-  return <Table<DepartmentRow> rowKey={(row) => String(row.departmentId)} dataSource={rows} columns={[{ title: '部门 ID', dataIndex: 'departmentId', fixed: 'left', render: (value) => String(value) }, { title: '员工数', dataIndex: 'employeeCount' }, { title: '出勤率', dataIndex: 'attendanceRate', render: (value) => value == null ? '--' : `${value}%` }, { title: '迟到/早退', render: (_, row) => `${row.lateCount ?? 0} / ${row.earlyLeaveCount ?? 0}` }, { title: '请假人数', dataIndex: 'leaveRequestEmployeeCount' }, { title: '旷工天数', dataIndex: 'absenceDays' }, { title: '加班小时', dataIndex: 'overtimeHours' }, { title: '实际成本', dataIndex: 'salaryCost', align: 'right', render: (value) => <SensitiveAmount value={value} formatter={money} /> }, { title: '人均薪资', dataIndex: 'averageSalary', align: 'right', render: (value) => <SensitiveAmount value={value} formatter={money} /> }, { title: '质量', dataIndex: 'qualityStatus', render: (value) => <Tag color={value === 'VALID' ? 'success' : value === 'INVALID' ? 'error' : 'warning'}>{value}</Tag> }]} pagination={{ pageSize: 20 }} scroll={{ x: 1200 }} />
+  return <Table<DepartmentRow> rowKey={(row) => String(row.departmentId)} dataSource={rows} columns={[{ title: '部门 ID', dataIndex: 'departmentId', fixed: 'left', render: (value) => String(value) }, { title: '员工数', dataIndex: 'employeeCount' }, { title: '出勤率', dataIndex: 'attendanceRate', render: (value) => percentage(value) }, { title: '迟到/早退', render: (_, row) => `${row.lateCount ?? 0} / ${row.earlyLeaveCount ?? 0}` }, { title: '请假人数', dataIndex: 'leaveRequestEmployeeCount' }, { title: '旷工天数', dataIndex: 'absenceDays' }, { title: '加班小时', dataIndex: 'overtimeHours' }, { title: '实际成本', dataIndex: 'salaryCost', align: 'right', render: (value) => <SensitiveAmount value={value} formatter={money} /> }, { title: '人均薪资', dataIndex: 'averageSalary', align: 'right', render: (value) => <SensitiveAmount value={value} formatter={money} /> }, { title: '质量', dataIndex: 'qualityStatus', render: (value) => <Tag color={value === 'VALID' ? 'success' : value === 'INVALID' ? 'error' : 'warning'}>{value}</Tag> }]} pagination={{ pageSize: 20 }} scroll={{ x: 1200 }} />
 }
 
 function DepartmentView({ month }: { month: string }) {

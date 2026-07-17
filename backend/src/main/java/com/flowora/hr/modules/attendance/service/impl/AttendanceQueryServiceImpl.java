@@ -48,10 +48,13 @@ public class AttendanceQueryServiceImpl implements AttendanceQueryService {
         YearMonth value = month(month);
         page(page, size);
         if (employeeIds == null || employeeIds.isEmpty()) return new PageResult<>(0, page, size, List.of());
+        java.time.LocalDate today = java.time.LocalDate.now();
+        if (value.atDay(1).isAfter(today)) return new PageResult<>(0, page, size, List.of());
         Page<AttendanceRecord> result = recordMapper.selectPage(Page.of(page, size),
                 new LambdaQueryWrapper<AttendanceRecord>().in(AttendanceRecord::getEmployeeId, employeeIds)
                         .ge(AttendanceRecord::getWorkDate, value.atDay(1))
                         .lt(AttendanceRecord::getWorkDate, value.plusMonths(1).atDay(1))
+                        .le(AttendanceRecord::getWorkDate, today)
                         .orderByDesc(AttendanceRecord::getWorkDate, AttendanceRecord::getCheckTime));
         return new PageResult<>(result.getTotal(), page, size, result.getRecords().stream()
                 .map(item -> new AttendanceRecordView(item.getId(), item.getEmployeeId(), item.getWorkDate(),

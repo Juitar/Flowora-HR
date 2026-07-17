@@ -1,12 +1,12 @@
 import { ReloadOutlined, UndoOutlined } from '@ant-design/icons'
-import { Alert, Button, Card, Select, Skeleton, Space, Table, Tag } from 'antd'
+import { Alert, Button, Card, Empty, Select, Skeleton, Space, Table, Tag } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
 import dayjs from 'dayjs'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useAuthStore } from '../../auth/store'
-import { FloworaEmptyState } from '../../../shared/components/FloworaEmptyState'
+import emptyNoRecords from '../../../assets/illustrations/empties/empty-no-records.svg?url'
 import { systemApi, type NotificationSendLog } from '../api'
-import { SystemHeader } from './UserManagementPage'
+import { SystemPageHeader } from './SystemPageHeader'
 import { readError, SystemPermissionDenied } from './NotificationTemplatePage'
 
 const formatTime = (value?: string | null) => value ? dayjs(value).format('YYYY-MM-DD HH:mm:ss') : '--'
@@ -43,9 +43,9 @@ export default function NotificationSendLogsPage() {
     { title: '操作', width: 90, fixed: 'right', render: (_, row) => row.sendStatus === 'FAILED' ? <Button type="link" icon={<UndoOutlined />} loading={retryingId === row.id} onClick={() => void retry(row)}>重试</Button> : '--' },
   ]
   return <main className="system-page">
-    <SystemHeader title="通知发送日志" description="查看真实邮件投递状态；失败记录可按现有权限重新进入投递队列。" />
+    <SystemPageHeader title="通知发送日志" description="查看真实邮件投递状态；失败记录可按现有权限重新进入投递队列。" />
     <Card className="workspace-card" extra={<Space><Select allowClear value={status} onChange={setStatus} placeholder="发送状态" options={[...new Set((logs ?? []).map((row) => row.sendStatus))].map((value) => ({ value, label: value }))} /><Select allowClear value={channel} onChange={setChannel} placeholder="渠道" options={[...new Set((logs ?? []).map((row) => row.channel))].map((value) => ({ value, label: value }))} /><Button icon={<ReloadOutlined />} onClick={() => void load()}>刷新</Button></Space>}>
-      {error ? <Alert type="error" showIcon message="操作失败" description={error} action={<Button size="small" onClick={() => void load()}>重新加载</Button>} /> : logs === null ? <Skeleton active /> : <Table rowKey="id" columns={columns} dataSource={filtered} pagination={false} scroll={{ x: 1160 }} locale={{ emptyText: <FloworaEmptyState title="暂无通知发送日志" description="当前筛选条件下没有已返回的发送记录。" /> }} />}
+      {error ? <Alert type="error" showIcon message="操作失败" description={error} action={<Button size="small" onClick={() => void load()}>重新加载</Button>} /> : logs === null ? <Skeleton active /> : <Table rowKey="id" columns={columns} dataSource={filtered} pagination={false} scroll={{ x: 1160 }} locale={{ emptyText: <Empty image={<img src={emptyNoRecords} alt="" />} description="暂无通知发送日志" /> }} />}
     </Card>
   </main>
 }

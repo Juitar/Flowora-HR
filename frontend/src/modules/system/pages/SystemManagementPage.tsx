@@ -60,7 +60,6 @@ export default function SystemManagementPage() {
       setPendingJobId(null)
     }
   }
-
   const extra = <Space>
     {tab === 'dicts' && <Button type="primary" icon={<PlusOutlined />} onClick={() => setEditingDict('new')}>新增字典</Button>}
     <Button icon={<ReloadOutlined />} onClick={() => void load()}>刷新</Button>

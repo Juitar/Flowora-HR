@@ -9,15 +9,16 @@ import {
   MobileOutlined,
   WalletOutlined,
 } from '@ant-design/icons'
-import { Alert, Breadcrumb, Button, Calendar, Card, Descriptions, Drawer, Form, Input, List, Modal, Segmented, Skeleton, Space, Table, Tag, Tooltip, Typography, message } from 'antd'
+import { Alert, Breadcrumb, Button, Calendar, Card, Descriptions, Drawer, Empty, Form, Input, List, Modal, Segmented, Skeleton, Space, Table, Tag, Tooltip, Typography, message } from 'antd'
 import type { TableColumnsType } from 'antd'
 import dayjs, { type Dayjs } from 'dayjs'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
-import { isConflictError } from '../../../shared/http/client'
-import { FloworaEmptyState } from '../../../shared/components/FloworaEmptyState'
+import { ApiError } from '../../../shared/http/client'
+import emptyNoData from '../../../assets/illustrations/empties/empty-no-data.svg?url'
 import { useAuthStore } from '../../auth/store'
 import { profileApi } from '../api'
+import { createRequestGate } from '../requestGate'
 import type { AttendanceData, AttendanceRecord, EditableProfile, LoginLog, Payslip, PayslipDetail, Preference, ProfileData } from '../types'
 import HeroArtwork from '../../../assets/illustrations/heroes/hero_main3.svg?react'
 
@@ -56,6 +57,10 @@ export default function ProfilePage() {
   const [payslipDetail, setPayslipDetail] = useState<PayslipDetail | null>(null)
   const [verifying, setVerifying] = useState(false)
   const [preference, setPreference] = useState<Preference>({})
+  const attendanceRequests = useRef(createRequestGate())
+  const payslipRequests = useRef(createRequestGate())
+  const [attendanceError, setAttendanceError] = useState<string | null>(null)
+  const [payslipError, setPayslipError] = useState<string | null>(null)
 
   const reloadBase = useCallback(async () => {
     setLoading(true)
@@ -83,13 +88,19 @@ export default function ProfilePage() {
   }, [navigate, view])
   useEffect(() => {
     if (view !== 'attendance') return
+    const request = attendanceRequests.current.next()
+    setAttendance(null)
+    setAttendanceError(null)
     setAttendanceLoading(true)
-    profileApi.attendance(month).then(setAttendance).catch(showRequestError).finally(() => setAttendanceLoading(false))
+    profileApi.attendance(month).then((data) => { if (attendanceRequests.current.isCurrent(request)) setAttendance(data) }).catch((cause) => { if (attendanceRequests.current.isCurrent(request)) setAttendanceError(readRequestError(cause)) }).finally(() => { if (attendanceRequests.current.isCurrent(request)) setAttendanceLoading(false) })
   }, [month, view])
   useEffect(() => {
     if (view !== 'payslips') return
+    const request = payslipRequests.current.next()
+    setPayslips(null)
+    setPayslipError(null)
     setPayslipsLoading(true)
-    profileApi.payslips(year).then(setPayslips).catch(showRequestError).finally(() => setPayslipsLoading(false))
+    profileApi.payslips(year).then((data) => { if (payslipRequests.current.isCurrent(request)) setPayslips(data) }).catch((cause) => { if (payslipRequests.current.isCurrent(request)) setPayslipError(readRequestError(cause)) }).finally(() => { if (payslipRequests.current.isCurrent(request)) setPayslipsLoading(false) })
   }, [view, year])
   useEffect(() => {
     if (view !== 'security' || !permissions.includes('profile:security:manage')) return
@@ -99,7 +110,7 @@ export default function ProfilePage() {
   if (view === 'applications') return <main className="profile-page"><Skeleton active paragraph={{ rows: 6 }} /></main>
   if (loading) return <main className="profile-page"><Skeleton active paragraph={{ rows: 12 }} /></main>
   if (error) return <main className="profile-page"><Alert type="error" showIcon message="个人中心加载失败" description={error} action={<Button size="small" icon={<ReloadOutlined />} onClick={() => void reloadBase()}>重试</Button>} /></main>
-  if (!profile) return <main className="profile-page"><FloworaEmptyState title="未关联员工档案" description="请联系 HR 完成员工档案关联。" /></main>
+  if (!profile) return <main className="profile-page"><Empty image={<img src={emptyNoData} alt="" />} description="未关联员工档案，请联系 HR 完成员工档案关联。" /></main>
 
   const canEdit = permissions.includes('profile:me:update')
   const title = view === 'home' ? '个人中心' : ({ info: '我的档案', attendance: '我的考勤', payslips: '我的工资条', security: '账号安全' } as const)[view]
@@ -108,8 +119,8 @@ export default function ProfilePage() {
       <Breadcrumb items={[{ title: '个人中心', onClick: () => navigate('/profile') }, { title }]} />
       <section className="profile-subpage-header glass-card"><div><Typography.Text className="profile-kicker">MY WORKSPACE</Typography.Text><Typography.Title level={2}>{title}</Typography.Title><Typography.Text type="secondary">仅展示当前账号有权限访问的本人数据。</Typography.Text></div><Button icon={<LeftOutlined />} onClick={() => navigate('/profile')}>返回个人中心</Button></section>
       {view === 'info' && <ProfileInfo profile={profile} canEdit={canEdit} onEdit={() => setEditing(true)} />}
-      {view === 'attendance' && <AttendanceWorkspace data={attendance} loading={attendanceLoading} month={month} onMonthChange={(next) => updateQuery({ month: next })} onCheckin={() => navigate('/attendance/records')} />}
-      {view === 'payslips' && <PayslipWorkspace payslips={payslips} loading={payslipsLoading} year={year} onYearChange={(next) => updateQuery({ year: String(next) })} onSelect={setSelectedPayslip} />}
+      {view === 'attendance' && <AttendanceWorkspace data={attendance} loading={attendanceLoading} error={attendanceError} month={month} onMonthChange={(next) => updateQuery({ month: next })} onCheckin={() => navigate('/attendance/records')} />}
+      {view === 'payslips' && <PayslipWorkspace payslips={payslips} loading={payslipsLoading} error={payslipError} year={year} onYearChange={(next) => updateQuery({ year: String(next) })} onSelect={setSelectedPayslip} />}
       {view === 'security' && <SecurityWorkspace canReadLogs={permissions.includes('profile:security:manage')} logs={logs} preference={preference} onPreferenceChange={setPreference} />}
     </>}
     <EditableProfileDrawer open={editing} profile={profile} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); void reloadBase() }} onConflict={() => { setEditing(false); void reloadBase() }} />
@@ -143,18 +154,20 @@ function ProfileInfo({ profile, canEdit, onEdit }: { profile: ProfileData; canEd
   return <Card className="workspace-card" title="档案信息" extra={canEdit ? <Button icon={<EditOutlined />} onClick={onEdit}>编辑开放信息</Button> : null}><Descriptions column={{ xs: 1, md: 2 }} items={[{ key: 'name', label: '姓名', children: info?.name ?? '--' }, { key: 'number', label: '工号', children: profile.employeeNo ?? '--' }, { key: 'email', label: '邮箱', children: info?.email ?? '--' }, { key: 'phone', label: '联系电话', children: info?.phone ?? '--' }, { key: 'address', label: '现居住地址', children: info?.currentAddress ?? '--' }, { key: 'contact', label: '紧急联系人', children: info?.emergencyContact ?? '--' }, { key: 'contactPhone', label: '紧急联系电话', children: info?.emergencyPhone ?? '--' }, { key: 'birthday', label: '生日', children: info?.birthday ?? '--' }]} /></Card>
 }
 
-function AttendanceWorkspace({ data, loading, month, onMonthChange, onCheckin }: { data: AttendanceData | null; loading: boolean; month: string; onMonthChange: (month: string) => void; onCheckin: () => void }) {
+function AttendanceWorkspace({ data, loading, error, month, onMonthChange, onCheckin }: { data: AttendanceData | null; loading: boolean; error: string | null; month: string; onMonthChange: (month: string) => void; onCheckin: () => void }) {
   const recordsByDate = useMemo(() => new Map((data?.records ?? []).map((record) => [record.workDate, record])), [data])
   const columns: TableColumnsType<AttendanceRecord> = [{ title: '日期', dataIndex: 'workDate' }, { title: '类型', dataIndex: 'checkType' }, { title: '打卡时间', dataIndex: 'checkTime', render: (value) => value ? dayjs(value).format('MM-DD HH:mm') : '--' }, { title: '状态', dataIndex: 'status', render: (value) => <Tag>{value}</Tag> }, { title: '异常原因', dataIndex: 'abnormalReason', ellipsis: true }]
-  if (loading || !data) return <Skeleton active paragraph={{ rows: 9 }} />
-  return <section className="profile-workspace-grid"><Card className="workspace-card" title={`${month} 考勤日历`} extra={<Button type="link" onClick={onCheckin}>前往考勤中心</Button>}><Calendar fullscreen={false} value={dayjs(`${month}-01`)} onPanelChange={(value) => onMonthChange(value.format('YYYY-MM'))} cellRender={(date: Dayjs, info) => info.type === 'date' ? <AttendanceCell record={recordsByDate.get(date.format('YYYY-MM-DD'))} /> : info.originNode} /></Card><Card className="workspace-card" title="假期余额">{data.leaveBalances.length ? <Descriptions column={1} items={data.leaveBalances.map((item) => ({ key: item.leaveType, label: item.leaveType, children: `${item.remainingHours ?? '--'} 小时` }))} /> : <FloworaEmptyState title="暂无假期余额" />}</Card><Card className="workspace-card profile-workspace-wide" title="打卡记录"><Table rowKey="id" columns={columns} dataSource={data.records} pagination={{ pageSize: 10 }} scroll={{ x: 760 }} /></Card></section>
+  if (loading) return <Skeleton active paragraph={{ rows: 9 }} />
+  if (error) return <Alert type="error" showIcon message="考勤加载失败" description={error} />
+  if (!data) return <Empty image={<img src={emptyNoData} alt="" />} description="暂无考勤数据" />
+  return <section className="profile-workspace-grid"><Card className="workspace-card" title={`${month} 考勤日历`} extra={<Button type="link" onClick={onCheckin}>前往考勤中心</Button>}><Calendar fullscreen={false} value={dayjs(`${month}-01`)} onPanelChange={(value) => onMonthChange(value.format('YYYY-MM'))} cellRender={(date: Dayjs, info) => info.type === 'date' ? <AttendanceCell record={recordsByDate.get(date.format('YYYY-MM-DD'))} /> : info.originNode} /></Card><Card className="workspace-card" title="假期余额">{data.leaveBalances.length ? <Descriptions column={1} items={data.leaveBalances.map((item) => ({ key: item.leaveType, label: item.leaveType, children: `${item.remainingHours ?? '--'} 小时` }))} /> : <Empty image={<img src={emptyNoData} alt="" />} description="暂无假期余额" />}</Card><Card className="workspace-card profile-workspace-wide" title="打卡记录"><Table rowKey="id" columns={columns} dataSource={data.records} pagination={{ pageSize: 10 }} scroll={{ x: 760 }} /></Card></section>
 }
 
 function AttendanceCell({ record }: { record?: AttendanceRecord }) { return <div className={record?.status === 'NORMAL' ? 'attendance-calendar-dot is-normal' : record ? 'attendance-calendar-dot is-abnormal' : 'attendance-calendar-dot'}>{record ? <small>{record.checkType === 'ON_DUTY' ? '上班' : '下班'}</small> : null}</div> }
 
-function PayslipWorkspace({ payslips, loading, year, onYearChange, onSelect }: { payslips: Payslip[] | null; loading: boolean; year: number; onYearChange: (year: number) => void; onSelect: (item: Payslip) => void }) {
+function PayslipWorkspace({ payslips, loading, error, year, onYearChange, onSelect }: { payslips: Payslip[] | null; loading: boolean; error: string | null; year: number; onYearChange: (year: number) => void; onSelect: (item: Payslip) => void }) {
   const years = [dayjs().year(), dayjs().year() - 1, dayjs().year() - 2].map((value) => ({ value, label: `${value} 年` }))
-  return <Card className="workspace-card" title="工资条历史" extra={<Segmented value={year} options={years} onChange={(value) => onYearChange(Number(value))} />}>{loading || !payslips ? <Skeleton active paragraph={{ rows: 8 }} /> : !payslips.length ? <FloworaEmptyState title="暂无可查看工资条" /> : <List className="profile-payslip-list" dataSource={payslips} renderItem={(item) => <List.Item actions={[<Button type="link" onClick={() => onSelect(item)}>查看明细</Button>]}><List.Item.Meta title={<Space><Typography.Text strong>{item.salaryMonth}</Typography.Text><Tag color={item.publishStatus === 'READ' ? 'success' : 'processing'}>{item.publishStatus}</Tag></Space>} description={item.firstReadTime ? `首次查看：${dayjs(item.firstReadTime).format('YYYY-MM-DD HH:mm')}` : '首次查看需要身份验证'} /></List.Item>} />}</Card>
+  return <Card className="workspace-card" title="工资条历史" extra={<Segmented value={year} options={years} onChange={(value) => onYearChange(Number(value))} />}>{loading ? <Skeleton active paragraph={{ rows: 8 }} /> : error ? <Alert type="error" showIcon message="工资条加载失败" description={error} /> : !payslips?.length ? <Empty image={<img src={emptyNoData} alt="" />} description="暂无可查看工资条" /> : <List className="profile-payslip-list" dataSource={payslips} renderItem={(item) => <List.Item actions={[<Button type="link" onClick={() => onSelect(item)}>查看明细</Button>]}><List.Item.Meta title={<Space><Typography.Text strong>{item.salaryMonth}</Typography.Text><Tag color={item.publishStatus === 'READ' ? 'success' : 'processing'}>{item.publishStatus}</Tag></Space>} description={item.firstReadTime ? `首次查看：${dayjs(item.firstReadTime).format('YYYY-MM-DD HH:mm')}` : '首次查看需要身份验证'} /></List.Item>} />}</Card>
 }
 
 function SecurityWorkspace({ canReadLogs, logs, preference, onPreferenceChange }: { canReadLogs: boolean; logs: LoginLog[] | null; preference: Preference; onPreferenceChange: (value: Preference) => void }) {
@@ -172,7 +185,7 @@ function ChangePasswordModal({ open, onClose, onSubmit }: { open: boolean; onClo
 function EditableProfileDrawer({ open, profile, onClose, onSaved, onConflict }: { open: boolean; profile: ProfileData; onClose: () => void; onSaved: () => void; onConflict: () => void }) {
   const [form] = Form.useForm<EditableProfile>(); const [saving, setSaving] = useState(false); const [conflict, setConflict] = useState(false)
   useEffect(() => { if (open) { setConflict(false); form.setFieldsValue(pickEditable(profile.personalInfo)) } }, [form, open, profile.personalInfo])
-  const save = async () => { const values = await form.validateFields(); setSaving(true); try { await profileApi.updateEditableInfo(values, profile.version); message.success('资料已更新'); onSaved() } catch (cause) { if (isConflictError(cause)) setConflict(true); else showRequestError(cause) } finally { setSaving(false) } }
+  const save = async () => { const values = await form.validateFields(); setSaving(true); try { await profileApi.updateEditableInfo(values, profile.version); message.success('资料已更新'); onSaved() } catch (cause) { if (cause instanceof ApiError && cause.status === 409) setConflict(true); else showRequestError(cause) } finally { setSaving(false) } }
   return <Drawer title="编辑个人资料" open={open} onClose={onClose} width="min(520px, 100vw)" destroyOnHidden extra={<Button type="primary" loading={saving} onClick={() => void save()}>保存</Button>}><Space direction="vertical" size={16} className="full-width"><Alert showIcon type="info" message="仅可编辑个人联系信息" description="姓名、工号、部门、岗位、薪资和身份信息由后端控制。" />{conflict && <Alert type="warning" showIcon message="资料已被更新" description="刷新后载入最新资料，请确认后重新编辑。" action={<Button size="small" onClick={onConflict}>刷新资料</Button>} />}</Space><Form form={form} layout="vertical" className="profile-edit-form"><Form.Item label="邮箱" name="email" rules={[{ type: 'email', message: '请输入有效的邮箱地址' }]}><Input /></Form.Item><Form.Item label="现居住地址" name="currentAddress"><Input.TextArea rows={3} maxLength={200} /></Form.Item><Form.Item label="生日" name="birthday"><Input placeholder="YYYY-MM-DD" /></Form.Item><Form.Item label="紧急联系人" name="emergencyContact"><Input maxLength={64} /></Form.Item><Form.Item label="紧急联系电话" name="emergencyPhone"><Input maxLength={32} /></Form.Item></Form></Drawer>
 }
 
@@ -181,4 +194,5 @@ function SecondFactorModal({ open, payslip, loading, onCancel, onVerify }: { ope
 function PayslipDetailModal({ detail, onClose }: { detail: PayslipDetail | null; onClose: () => void }) { return <Modal title={`${detail?.salaryMonth ?? ''} 工资条`} open={Boolean(detail)} onCancel={onClose} footer={<Button onClick={onClose}>关闭</Button>} width="min(760px, 96vw)">{detail && <Space direction="vertical" size={20} className="payslip-detail"><Descriptions column={2} items={[{ key: 'gross', label: '应发工资', children: detail.grossSalary ?? '--' }, { key: 'deduction', label: '扣款', children: detail.deductionAmount ?? '--' }, { key: 'tax', label: '个税', children: detail.taxAmount ?? '--' }, { key: 'net', label: '实发工资', children: detail.netSalary ?? '--' }]} /><Table rowKey={(record, index) => `${record.itemCode ?? 'item'}-${index}`} size="small" pagination={false} dataSource={detail.items ?? []} columns={[{ title: '项目', dataIndex: 'itemName' }, { title: '类型', dataIndex: 'itemType' }, { title: '金额', dataIndex: 'amount' }]} /></Space>}</Modal> }
 
 function pickEditable(value?: EditableProfile): EditableProfile { return editableFields.reduce<EditableProfile>((result, key) => ({ ...result, [key]: value?.[key] ?? undefined }), {}) }
-function showRequestError(error: unknown): void { message.error(error instanceof Error ? error.message : '请求失败，请稍后重试') }
+function readRequestError(error: unknown): string { return error instanceof Error ? error.message : '请求失败，请稍后重试' }
+function showRequestError(error: unknown): void { message.error(readRequestError(error)) }

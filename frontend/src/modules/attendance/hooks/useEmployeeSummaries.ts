@@ -10,7 +10,8 @@ export function useEmployeeSummaries(employeeIds: Identifier[]) {
   return { ...query, byId }
 }
 
-export function employeeLabel(summary: AttendanceEmployeeSummary | undefined, employeeId: Identifier) {
+export function employeeLabel(summary: AttendanceEmployeeSummary | undefined, employeeId: Identifier, loading = false) {
+  if (!summary && loading) return { primary: '员工信息加载中…', secondary: '正在获取姓名、工号与部门' }
   if (!summary) return { primary: String(employeeId), secondary: '档案摘要不可用' }
   return { primary: summary.name, secondary: `${summary.employeeNo} · ${summary.departmentName ?? `部门 ${String(summary.departmentId)}`}` }
 }
