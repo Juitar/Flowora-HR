@@ -1,7 +1,7 @@
-import { BellOutlined, LogoutOutlined, MenuFoldOutlined, MenuUnfoldOutlined, MoonOutlined, SafetyCertificateOutlined, SearchOutlined, SunOutlined } from '@ant-design/icons'
+import { ArrowRightOutlined, BellOutlined, LogoutOutlined, MenuFoldOutlined, MenuUnfoldOutlined, MoonOutlined, SafetyCertificateOutlined, SearchOutlined, SunOutlined } from '@ant-design/icons'
 import { Avatar, Badge, Button, ConfigProvider, Empty, Input, Layout, Menu, Tooltip, Typography, theme } from 'antd'
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import { navigationGroups, pages } from '../app/pageRegistry'
 import { useThemeStore } from '../shared/utils/themeStore'
 import { FloraAgent } from '../shared/components/FloraAgent'
@@ -16,6 +16,7 @@ import { useAuthStore } from '../modules/auth/store'
 import { NotificationDrawer } from '../modules/notification/components/NotificationDrawer'
 import { useNotifications } from '../modules/notification/hooks/useNotifications'
 import { AssistantPanel } from '../modules/ai/components/AssistantPanel'
+import { aiApi, type AiTodos } from '../modules/ai/api'
 import { AppErrorBoundary } from '../shared/components/AppErrorBoundary'
 import { FloworaEmptyState, renderFloworaEmpty } from '../shared/components/FloworaEmptyState'
 
@@ -100,6 +101,9 @@ export function AppLayout() {
   const [notificationOpen, setNotificationOpen] = useState(false)
   const notifications = useNotifications(true)
   const [floraState, setFloraState] = useState<FloraState>('idle')
+  const [floraTodos, setFloraTodos] = useState<AiTodos | null>(null)
+  const [floraPosition, setFloraPosition] = useState<{ left: number; top: number } | null>(null)
+  const floraDrag = useRef<{ startX: number; startY: number; left: number; top: number; moved: boolean } | null>(null)
 
   const navigate = useNavigate()
   const location = useLocation()
@@ -127,6 +131,15 @@ export function AppLayout() {
   }, [])
 
   useEffect(() => {
+    if (!user) return
+    let active = true
+    const loadTodos = () => { void aiApi.todos().then((value) => { if (active) setFloraTodos(value) }).catch(() => { if (active) setFloraTodos(null) }) }
+    loadTodos()
+    const timer = window.setInterval(loadTodos, 60_000)
+    return () => { active = false; window.clearInterval(timer) }
+  }, [user])
+
+  useEffect(() => {
     const openNotifications = () => setNotificationOpen(true)
     window.addEventListener('open-notifications', openNotifications)
     return () => window.removeEventListener('open-notifications', openNotifications)
@@ -148,6 +161,36 @@ export function AppLayout() {
 
   const currentTitle = pages[location.pathname]?.title ?? (selectedKey ? pages[selectedKey]?.title : undefined) ?? 'Flowora HR'
   const permissionBadge = getPermissionBadgeText(location.pathname)
+  const floraTodoCount = floraTodos?.total ?? floraTodos?.items?.length ?? 0
+  const firstFloraTodo = floraTodos?.items?.find((item) => isInternalRoute(item.route))
+  const openFlora = () => { setFloraOpen(true); setFloraState('listening') }
+  const onFloraPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    const rect = event.currentTarget.getBoundingClientRect()
+    floraDrag.current = { startX: event.clientX, startY: event.clientY, left: rect.left, top: rect.top, moved: false }
+    event.currentTarget.setPointerCapture(event.pointerId)
+  }
+  const onFloraPointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    const drag = floraDrag.current
+    if (!drag) return
+    const deltaX = event.clientX - drag.startX
+    const deltaY = event.clientY - drag.startY
+    if (Math.abs(deltaX) + Math.abs(deltaY) > 4) drag.moved = true
+    const left = Math.min(Math.max(8, drag.left + deltaX), Math.max(8, window.innerWidth - 84))
+    const top = Math.min(Math.max(8, drag.top + deltaY), Math.max(8, window.innerHeight - 92))
+    setFloraPosition({ left, top })
+  }
+  const onFloraPointerUp = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId)
+  }
+  const onFloraClick = () => {
+    const moved = floraDrag.current?.moved
+    floraDrag.current = null
+    if (!moved) openFlora()
+  }
+  const openFloraTodo = (route?: string) => {
+    if (route && isInternalRoute(route)) navigate(route)
+    else openFlora()
+  }
 
   return (
     <ConfigProvider theme={themeMode === 'light' ? lightTheme : darkTheme} renderEmpty={renderFloworaEmpty}>
@@ -256,22 +299,31 @@ export function AppLayout() {
 
         {/* 全局固定 AI 助手 (Flora) */}
         {!floraOpen && <div
-          className={`global-flora-agent ${floraOpen ? 'active' : ''}`}
-          onClick={() => {
-            const nextOpen = !floraOpen
-            setFloraOpen(nextOpen)
-            setFloraState(nextOpen ? 'listening' : 'idle')
-          }}
+          className={`global-flora-agent ${floraOpen ? 'active' : ''} ${floraDrag.current ? 'is-dragging' : ''}`}
+          style={floraPosition ? { left: floraPosition.left, top: floraPosition.top, right: 'auto', bottom: 'auto' } : undefined}
+          role="button"
+          tabIndex={0}
+          aria-label={floraTodoCount > 0 ? `打开 Flora 智能助手，当前有 ${floraTodoCount} 项待办` : '打开 Flora 智能助手'}
+          onPointerDown={onFloraPointerDown}
+          onPointerMove={onFloraPointerMove}
+          onPointerUp={onFloraPointerUp}
+          onClick={onFloraClick}
+          onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openFlora() } }}
           title="Flora 智能助手"
         >
           <FloraAgent state={floraOpen && floraState === 'idle' ? 'listening' : floraState} size={64} />
-          <div className="flora-hover-bubble">
-            需要我帮你配置系统吗？
-          </div>
+          {floraTodoCount > 0 ? <div className="flora-todo-bubble" onPointerDown={(event) => event.stopPropagation()} onClick={(event) => event.stopPropagation()}>
+            <span><strong>{floraTodoCount}</strong> 项待办</span>
+            {firstFloraTodo && <Button type="link" size="small" icon={<ArrowRightOutlined />} onClick={() => openFloraTodo(firstFloraTodo.route)}>去处理</Button>}
+          </div> : <div className="flora-hover-bubble">需要我帮你处理工作吗？</div>}
         </div>}
 
         <AssistantPanel open={floraOpen} onClose={() => { setFloraOpen(false); setFloraState('idle') }} onStateChange={setFloraState} />
       </div>
     </ConfigProvider>
   )
+}
+
+function isInternalRoute(route?: string): route is string {
+  return Boolean(route && route.startsWith('/') && !route.startsWith('//'))
 }

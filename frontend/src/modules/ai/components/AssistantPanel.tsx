@@ -1,4 +1,4 @@
-import { CheckOutlined, CloseOutlined, DislikeOutlined, FileTextOutlined, LikeOutlined, PlusOutlined, StopOutlined } from '@ant-design/icons'
+import { CalendarOutlined, CheckOutlined, ClockCircleOutlined, CloseOutlined, DislikeOutlined, FileDoneOutlined, FileTextOutlined, LikeOutlined, PlusOutlined, StopOutlined } from '@ant-design/icons'
 import { Alert, Button, Collapse, Empty, Input, List, Skeleton, Space, Tag, Tooltip, message } from 'antd'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
@@ -32,6 +32,11 @@ export function AssistantPanel({ open, onClose, onStateChange }: { open: boolean
   const contextVersion = useRef(0)
   const sendGate = useRef(createAiSendGate())
   const isSending = Boolean(assistantId) || submitting
+  const quickActions = [
+    { key: 'leave', label: '请假', icon: <CalendarOutlined />, question: '帮我准备请假申请' },
+    { key: 'overtime', label: '加班', icon: <ClockCircleOutlined />, question: '帮我准备加班申请' },
+    { key: 'repair', label: '补卡', icon: <FileDoneOutlined />, question: '帮我准备补卡申请' },
+  ]
 
   const loadSessions = useCallback(async () => {
     setLoading(true); setError(null)
@@ -158,9 +163,7 @@ export function AssistantPanel({ open, onClose, onStateChange }: { open: boolean
     </div>
     <div className="flora-panel-body">
       {error && <Alert type="error" showIcon message={error} action={lastQuestion ? <Button size="small" onClick={() => void send(lastQuestion)}>重新生成</Button> : undefined} />}
-      {todos && <div className="flora-context-strip" aria-label="智能待办摘要"><span>待办</span><Tag>{todos.total ?? todos.items?.length ?? 0} 项</Tag>{todos.partial || todos.warnings?.length ? <Tooltip title={todos.warnings?.join('、') || '部分数据不可用'}><Tag color="warning">部分数据不可用</Tag></Tooltip> : null}</div>}
-      {todos?.items?.length ? <List className="flora-todo-list" size="small" dataSource={todos.items.slice(0, 4)} renderItem={(item) => <List.Item><Button type="link" onClick={() => { if (isAllowedRoute(item.route)) navigate(item.route) }}>{item.title}</Button></List.Item>} /> : null}
-      {capabilities?.suggestedQuestions?.length ? <div className="flora-suggestion-row">{capabilities.suggestedQuestions.slice(0, 5).map((suggestion) => <Button key={`${suggestion.type}:${suggestion.route}:${suggestion.text}`} size="small" onClick={() => suggestion.type === 'NAVIGATE' ? isAllowedRoute(suggestion.route) && navigate(suggestion.route) : void send(suggestion.text)} disabled={isSending}>{suggestion.text}</Button>)}</div> : null}
+      {todos && <Collapse className="flora-todo-collapse" ghost size="small" items={[{ key: 'todos', label: <span className="flora-todo-collapse-label">待办 <Tag>{todos.total ?? todos.items?.length ?? 0} 项</Tag>{todos.partial || todos.warnings?.length ? <Tag color="warning">部分数据不可用</Tag> : null}</span>, children: todos.items?.length ? <List className="flora-todo-list" size="small" dataSource={todos.items.slice(0, 6)} renderItem={(item) => <List.Item><Button type="link" onClick={() => { if (isAllowedRoute(item.route)) navigate(item.route) }}>{item.title}</Button></List.Item>} /> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="当前没有待办" /> }]} />}
       {capabilities?.navigationSuggestions?.length ? <div className="flora-navigation-row" aria-label="受控导航建议">{capabilities.navigationSuggestions.map((suggestion) => <Button key={suggestion.route} type="link" size="small" onClick={() => { if (isAllowedRoute(suggestion.route)) navigate(suggestion.route) }}>{suggestion.label}</Button>)}</div> : null}
       {messages.map((item) => <div key={item.id} className={`flora-msg-bubble ${item.role === 'USER' ? 'user' : 'bot'}`}>
         {item.role === 'ASSISTANT' && item.thinking && <Collapse ghost size="small" items={[{ key: 'thinking', label: item.content ? '思考过程' : '正在思考', children: <div>{item.thinking}</div> }]} />}
@@ -168,7 +171,7 @@ export function AssistantPanel({ open, onClose, onStateChange }: { open: boolean
         {item.role === 'ASSISTANT' && item.status !== 'STREAMING' && <div className="flora-message-meta">{item.tool?.toolCode && <Tag color={toolTagColor(item.tool.status)}>{toolLabel(item.tool)}</Tag>}{item.evidence && <Tag color="processing">含事实来源</Tag>}{item.status === 'PARTIAL_SUCCESS' && <Tag color="warning">部分完成</Tag>}{item.action?.type === 'DRAFT' ? <><Button type="link" size="small" onClick={() => void adoptDraftFromAction(item.action?.draftId)}>采用并填写</Button><Button type="link" size="small" onClick={() => setDraftsOpen(true)}>查看草稿</Button></> : item.action?.route && isAllowedRoute(item.action.route) ? <Button type="link" size="small" onClick={() => navigate(item.action!.route!)}>前往页面</Button> : null}<Tooltip title="有帮助"><Button type="text" size="small" icon={<LikeOutlined />} aria-label="有帮助" disabled={Boolean(item.feedback)} onClick={() => void submitFeedback(item.id, 'HELPFUL')} /></Tooltip><Tooltip title="没有帮助"><Button type="text" size="small" icon={<DislikeOutlined />} aria-label="没有帮助" disabled={Boolean(item.feedback)} onClick={() => void submitFeedback(item.id, 'NOT_HELPFUL')} /></Tooltip></div>}
       </div>)}
     </div>
-    <div className="flora-panel-footer"><Space.Compact block><Input value={input} onChange={(event) => setInput(event.target.value)} onPressEnter={() => void send()} disabled={isSending} placeholder="输入你的问题" /><Button type="primary" disabled={!input.trim() || isSending} onClick={() => void send()}>发送</Button>{assistantId && <Button danger icon={<StopOutlined />} aria-label="停止生成" onClick={() => void cancel()} />}</Space.Compact></div>
+    <div className="flora-panel-footer"><div className="flora-quick-actions" aria-label="快捷草稿操作">{quickActions.map((action) => <Button key={action.key} size="small" type="text" icon={action.icon} disabled={isSending} onClick={() => void send(action.question)}>{action.label}</Button>)}</div><Space.Compact block><Input value={input} onChange={(event) => setInput(event.target.value)} onPressEnter={() => void send()} disabled={isSending} placeholder="输入你的问题" /><Button type="primary" disabled={!input.trim() || isSending} onClick={() => void send()}>发送</Button>{assistantId && <Button danger icon={<StopOutlined />} aria-label="停止生成" onClick={() => void cancel()} />}</Space.Compact></div>
   </aside>
 }
 

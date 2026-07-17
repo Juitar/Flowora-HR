@@ -905,12 +905,17 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
+  touch-action: none;
 }
 .global-flora-agent:hover {
   transform: scale(1.05);
 }
 .global-flora-agent.active {
   transform: scale(0.95);
+}
+.global-flora-agent.is-dragging {
+  transition: none;
+  cursor: grabbing;
 }
 
 /* Flora 机器人分层动效样式 */
@@ -1035,6 +1040,29 @@ body {
   color: var(--text-primary-dark);
 }
 
+.flora-todo-bubble {
+  position: absolute;
+  right: 2px;
+  bottom: 76px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 5px 7px 5px 11px;
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-pill);
+  background: rgba(255, 255, 255, 0.88);
+  box-shadow: 0 10px 24px rgba(65, 82, 125, 0.14);
+  color: var(--text-primary-light);
+  font-size: 12px;
+  white-space: nowrap;
+  backdrop-filter: blur(16px) saturate(130%);
+  -webkit-backdrop-filter: blur(16px) saturate(130%);
+}
+.flora-todo-bubble strong { color: var(--accent-blue); }
+.flora-todo-bubble .ant-btn { height: 22px; padding-inline: 5px; font-size: 12px; }
+.flowora-dark .flora-todo-bubble { border-color: var(--border-dark); background: rgba(14, 29, 45, 0.88); color: var(--text-primary-dark); }
+
 /* AI 对话滑出面板 */
 .flora-sliding-panel {
   position: fixed;
@@ -1136,6 +1164,42 @@ body {
 .flora-panel-footer {
   padding: 16px 20px;
   border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.flora-quick-actions {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 9px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.flora-quick-actions::-webkit-scrollbar { display: none; }
+.flora-quick-actions .ant-btn {
+  flex: 0 0 auto;
+  height: 27px;
+  padding-inline: 8px;
+  border: 1px solid rgba(104, 123, 255, 0.18);
+  border-radius: var(--radius-pill);
+  background: rgba(104, 123, 255, 0.07);
+  color: var(--text-primary-light);
+  font-size: 12px;
+}
+.flora-quick-actions .ant-btn:hover,
+.flora-quick-actions .ant-btn:focus-visible { border-color: rgba(104, 123, 255, 0.42); background: rgba(104, 123, 255, 0.13); color: var(--accent-blue); }
+.flowora-dark .flora-quick-actions .ant-btn { border-color: rgba(101, 214, 190, 0.22); background: rgba(101, 214, 190, 0.09); color: var(--text-primary-dark); }
+.flowora-dark .flora-quick-actions .ant-btn:hover,
+.flowora-dark .flora-quick-actions .ant-btn:focus-visible { border-color: rgba(101, 214, 190, 0.46); background: rgba(101, 214, 190, 0.16); color: var(--accent-mint); }
+
+.flora-todo-collapse { margin-bottom: 2px; }
+.flora-todo-collapse .ant-collapse-header { padding: 3px 0 !important; }
+.flora-todo-collapse .ant-collapse-content-box { padding: 6px 0 4px !important; }
+.flora-todo-collapse-label { display: inline-flex; align-items: center; gap: 6px; color: var(--text-primary-light); font-size: 12px; font-weight: 600; }
+.flowora-dark .flora-todo-collapse-label { color: var(--text-primary-dark); }
+.flora-todo-list .ant-list-item { padding: 5px 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  .global-flora-agent,
+  .flora-hover-bubble { transition: none; }
 }
 
 /* AI 建议卡片特有样式 */
