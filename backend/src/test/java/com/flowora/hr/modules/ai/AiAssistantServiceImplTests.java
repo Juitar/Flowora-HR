@@ -311,6 +311,17 @@ class AiAssistantServiceImplTests {
     }
 
     @Test
+    void returnsAPageSpecificSuggestionUsingOnlyTheMinimalContext() {
+        Map<String, Object> response = service.pageSuggestions(new com.flowora.hr.modules.ai.service.PageContext(
+                "/dashboard", "dashboard", null, null, null, Map.of(), 7));
+
+        @SuppressWarnings("unchecked")
+        Map<String, Object> suggestion = ((java.util.List<Map<String, Object>>) response.get("suggestions")).getFirst();
+        assertEquals("总结我今天需要处理的事项", suggestion.get("text"));
+        assertEquals(7, response.get("contextVersion"));
+    }
+
+    @Test
     void persistsSuccessfulAssistantMessageWhenTheStreamEnds() {
         AiSession active = session(1L, 10L);
         when(sessions.selectById(1L)).thenReturn(active);

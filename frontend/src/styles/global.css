@@ -923,6 +923,8 @@ body {
   transform-style: preserve-3d;
   perspective: 1000px;
 }
+.global-flora-agent .flora-agent-wrapper,
+.global-flora-agent .flora-agent-wrapper * { pointer-events: none; }
 
 /* 躯体漂浮动画 */
 .flora-agent-wrapper .flora-layer-body {
@@ -1040,28 +1042,35 @@ body {
   color: var(--text-primary-dark);
 }
 
-.flora-todo-bubble {
+.flora-context-bubble {
   position: absolute;
   right: 2px;
   bottom: 76px;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 32px;
-  padding: 5px 7px 5px 11px;
+  display: grid;
+  gap: 2px;
+  min-width: 142px;
+  padding: 5px 7px;
   border: 1px solid var(--border-light);
-  border-radius: var(--radius-pill);
+  border-radius: 12px;
   background: rgba(255, 255, 255, 0.88);
   box-shadow: 0 10px 24px rgba(65, 82, 125, 0.14);
   color: var(--text-primary-light);
   font-size: 12px;
-  white-space: nowrap;
   backdrop-filter: blur(16px) saturate(130%);
   -webkit-backdrop-filter: blur(16px) saturate(130%);
 }
+.flora-context-bubble:not(.has-todos) { opacity: 0; transform: translateY(6px) scale(0.96); pointer-events: none; transition: opacity 160ms ease, transform 160ms ease; }
+.global-flora-agent:hover .flora-context-bubble:not(.has-todos),
+.global-flora-agent:focus-visible .flora-context-bubble:not(.has-todos) { opacity: 1; transform: translateY(0) scale(1); pointer-events: auto; }
+.flora-page-hint.ant-btn { justify-content: flex-start; width: 100%; max-height: 0; min-height: 0; padding: 0 5px; overflow: hidden; opacity: 0; color: inherit; text-align: left; white-space: normal; transition: max-height 160ms ease, opacity 160ms ease, padding 160ms ease; }
+.global-flora-agent:hover .flora-page-hint.ant-btn,
+.global-flora-agent:focus-visible .flora-page-hint.ant-btn { max-height: 64px; min-height: 25px; padding-block: 2px; opacity: 1; }
+.flora-page-hint.ant-btn:hover, .flora-page-hint.ant-btn:focus-visible { color: var(--accent-blue); background: rgba(104, 123, 255, 0.08); }
+.flora-todo-bubble { display: flex; align-items: center; gap: 6px; min-height: 25px; padding: 2px 5px; white-space: nowrap; }
 .flora-todo-bubble strong { color: var(--accent-blue); }
 .flora-todo-bubble .ant-btn { height: 22px; padding-inline: 5px; font-size: 12px; }
-.flowora-dark .flora-todo-bubble { border-color: var(--border-dark); background: rgba(14, 29, 45, 0.88); color: var(--text-primary-dark); }
+.flowora-dark .flora-context-bubble { border-color: var(--border-dark); background: rgba(14, 29, 45, 0.88); color: var(--text-primary-dark); }
+.flowora-dark .flora-page-hint.ant-btn:hover, .flowora-dark .flora-page-hint.ant-btn:focus-visible { color: var(--accent-mint); background: rgba(101, 214, 190, 0.1); }
 
 /* AI 对话滑出面板 */
 .flora-sliding-panel {

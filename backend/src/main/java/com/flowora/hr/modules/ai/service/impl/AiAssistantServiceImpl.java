@@ -795,11 +795,20 @@ public class AiAssistantServiceImpl implements AiAssistantService {
     public Map<String, Object> pageSuggestions(PageContext context) {
         String route = Objects.toString(context.route(), "/dashboard");
         List<Map<String, Object>> suggestions = new java.util.ArrayList<>();
-        if (route.startsWith("/profile")) suggestions.add(Map.of("type", "ASK", "text", "总结我的考勤和假期余额", "route", "/profile/attendance", "requiredPermission", "profile:attendance:view"));
+        if (route.startsWith("/dashboard")) suggestions.add(Map.of("type", "ASK", "text", "总结我今天需要处理的事项", "route", "/dashboard", "requiredPermission", "ai:assistant:todo:view"));
+        else if (route.startsWith("/profile/attendance")) suggestions.add(Map.of("type", "ASK", "text", "总结我的考勤和假期余额", "route", "/profile/attendance", "requiredPermission", "profile:attendance:view"));
+        else if (route.startsWith("/profile/applications")) addApplicationDraftSuggestions(suggestions);
+        else if (route.startsWith("/profile")) suggestions.add(Map.of("type", "ASK", "text", "帮我查看和整理个人资料", "route", "/profile/info", "requiredPermission", "profile:me:view"));
+        else if (route.startsWith("/approvals")) suggestions.add(Map.of("type", "ASK", "text", "查看我的审批待办和申请进度", "route", "/approvals?tab=mine", "requiredPermission", "process:instance:view"));
+        else if (route.startsWith("/me/attendance")) addApplicationDraftSuggestions(suggestions);
+        if (suggestions.isEmpty()) suggestions.add(Map.of("type", "ASK", "text", "需要我帮你理解当前页面吗？", "route", route, "requiredPermission", "ai:assistant:use"));
+        return Map.of("route", route, "contextVersion", Objects.requireNonNullElse(context.contextVersion(), 0), "suggestions", suggestions.stream().limit(5).toList());
+    }
+
+    private void addApplicationDraftSuggestions(List<Map<String, Object>> suggestions) {
         if (users.currentUser().hasAuthority("att:leave:apply")) suggestions.add(Map.of("type", "DRAFT", "text", "帮我准备请假申请", "route", "/me/attendance/leaves/new", "requiredPermission", "att:leave:apply"));
         if (users.currentUser().hasAuthority("att:overtime:apply")) suggestions.add(Map.of("type", "DRAFT", "text", "帮我准备加班申请", "route", "/me/attendance/overtimes/new", "requiredPermission", "att:overtime:apply"));
         if (users.currentUser().hasAuthority("att:repair:apply")) suggestions.add(Map.of("type", "DRAFT", "text", "帮我准备补卡申请", "route", "/me/attendance/repairs/new", "requiredPermission", "att:repair:apply"));
-        return Map.of("route", route, "contextVersion", Objects.requireNonNullElse(context.contextVersion(), 0), "suggestions", suggestions.stream().limit(5).toList());
     }
 
     private String hash(String value) {

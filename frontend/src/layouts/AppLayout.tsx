@@ -16,7 +16,7 @@ import { useAuthStore } from '../modules/auth/store'
 import { NotificationDrawer } from '../modules/notification/components/NotificationDrawer'
 import { useNotifications } from '../modules/notification/hooks/useNotifications'
 import { AssistantPanel } from '../modules/ai/components/AssistantPanel'
-import { aiApi, type AiTodos } from '../modules/ai/api'
+import { aiApi, type AiPageSuggestion, type AiTodos } from '../modules/ai/api'
 import { AppErrorBoundary } from '../shared/components/AppErrorBoundary'
 import { FloworaEmptyState, renderFloworaEmpty } from '../shared/components/FloworaEmptyState'
 
@@ -102,8 +102,10 @@ export function AppLayout() {
   const notifications = useNotifications(true)
   const [floraState, setFloraState] = useState<FloraState>('idle')
   const [floraTodos, setFloraTodos] = useState<AiTodos | null>(null)
+  const [floraPageHint, setFloraPageHint] = useState<AiPageSuggestion | null>(null)
   const [floraPosition, setFloraPosition] = useState<{ left: number; top: number } | null>(null)
   const floraDrag = useRef<{ startX: number; startY: number; left: number; top: number; moved: boolean } | null>(null)
+  const floraContextVersion = useRef(0)
 
   const navigate = useNavigate()
   const location = useLocation()
@@ -138,6 +140,20 @@ export function AppLayout() {
     const timer = window.setInterval(loadTodos, 60_000)
     return () => { active = false; window.clearInterval(timer) }
   }, [user])
+
+  useEffect(() => {
+    if (!user) return
+    const contextVersion = floraContextVersion.current + 1
+    floraContextVersion.current = contextVersion
+    let active = true
+    setFloraPageHint(null)
+    void aiApi.pageSuggestions({ route: location.pathname, module: floraModule(location.pathname), contextVersion })
+      .then((value) => {
+        if (active && value.contextVersion === contextVersion) setFloraPageHint(value.suggestions[0] ?? null)
+      })
+      .catch(() => { if (active) setFloraPageHint(null) })
+    return () => { active = false }
+  }, [location.pathname, user])
 
   useEffect(() => {
     const openNotifications = () => setNotificationOpen(true)
@@ -312,9 +328,12 @@ export function AppLayout() {
           title="Flora 智能助手"
         >
           <FloraAgent state={floraOpen && floraState === 'idle' ? 'listening' : floraState} size={64} />
-          {floraTodoCount > 0 ? <div className="flora-todo-bubble" onPointerDown={(event) => event.stopPropagation()} onClick={(event) => event.stopPropagation()}>
-            <span><strong>{floraTodoCount}</strong> 项待办</span>
-            {firstFloraTodo && <Button type="link" size="small" icon={<ArrowRightOutlined />} onClick={() => openFloraTodo(firstFloraTodo.route)}>去处理</Button>}
+          {floraPageHint || floraTodoCount > 0 ? <div className={`flora-context-bubble ${floraTodoCount > 0 ? 'has-todos' : ''}`} onPointerDown={(event) => event.stopPropagation()} onClick={(event) => event.stopPropagation()}>
+            {floraPageHint && <Button className="flora-page-hint" type="text" size="small" onClick={openFlora}>{floraPageHint.text}</Button>}
+            {floraTodoCount > 0 && <div className="flora-todo-bubble">
+              <span><strong>{floraTodoCount}</strong> 项待办</span>
+              {firstFloraTodo && <Button type="link" size="small" icon={<ArrowRightOutlined />} onClick={() => openFloraTodo(firstFloraTodo.route)}>去处理</Button>}
+            </div>}
           </div> : <div className="flora-hover-bubble">需要我帮你处理工作吗？</div>}
         </div>}
 
@@ -326,4 +345,9 @@ export function AppLayout() {
 
 function isInternalRoute(route?: string): route is string {
   return Boolean(route && route.startsWith('/') && !route.startsWith('//'))
+}
+
+function floraModule(route: string): string {
+  if (route.startsWith('/me/attendance') || route.startsWith('/attendance')) return 'attendance'
+  return route.split('/')[1] || 'dashboard'
 }
