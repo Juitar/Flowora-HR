@@ -10,6 +10,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.function.Consumer;
+import java.util.Optional;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -46,7 +47,7 @@ final class DeepSeekLlmGateway implements LlmGateway {
     public void streamWithSystemEvents(String requestId, String systemPrompt, String userPrompt,
                                        Consumer<Delta> onDelta, Consumer<Throwable> onError, Runnable onComplete) {
         try {
-            HttpResponse<Stream<String>> response = client.send(request(systemPrompt, userPrompt), HttpResponse.BodyHandlers.ofLines());
+            HttpResponse<Stream<String>> response = client.send(request(systemPrompt, userPrompt, true), HttpResponse.BodyHandlers.ofLines());
             try (Stream<String> lines = response.body()) {
                 if (response.statusCode() < 200 || response.statusCode() >= 300) {
                     throw new IOException("DeepSeek request failed: HTTP " + response.statusCode() + " "
@@ -60,7 +61,18 @@ final class DeepSeekLlmGateway implements LlmGateway {
         }
     }
 
-    private HttpRequest request(String systemPrompt, String userPrompt) throws IOException {
+    @Override
+    public Optional<String> complete(String requestId, String systemPrompt, String userPrompt) {
+        try {
+            HttpResponse<String> response = client.send(request(systemPrompt, userPrompt, false), HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() < 200 || response.statusCode() >= 300) return Optional.empty();
+            return Optional.ofNullable(objectMapper.readTree(response.body()).path("choices").path(0).path("message").path("content").asText(null));
+        } catch (Exception ignored) {
+            return Optional.empty();
+        }
+    }
+
+    private HttpRequest request(String systemPrompt, String userPrompt, boolean stream) throws IOException {
         var messages = objectMapper.createArrayNode();
         if (systemPrompt != null && !systemPrompt.isBlank()) {
             messages.add(objectMapper.createObjectNode().put("role", "system").put("content", systemPrompt));
@@ -68,9 +80,9 @@ final class DeepSeekLlmGateway implements LlmGateway {
         messages.add(objectMapper.createObjectNode().put("role", "user").put("content", userPrompt));
         JsonNode request = objectMapper.createObjectNode()
                 .put("model", model)
-                .put("stream", true)
+                .put("stream", stream)
                 .set("messages", messages);
-        ((com.fasterxml.jackson.databind.node.ObjectNode) request).putObject("thinking").put("type", "enabled");
+        if (stream) ((com.fasterxml.jackson.databind.node.ObjectNode) request).putObject("thinking").put("type", "enabled");
         return HttpRequest.newBuilder(URI.create(endpoint))
                 .header("Authorization", "Bearer " + apiKey)
                 .header("Content-Type", "application/json")

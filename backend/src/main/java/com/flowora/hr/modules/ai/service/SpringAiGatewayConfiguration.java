@@ -6,6 +6,8 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
+import java.util.Optional;
+
 @Configuration
 @ConditionalOnProperty(name = "ai.gateway.enabled", havingValue = "true")
 @ConditionalOnProperty(name = "spring.ai.model.chat", havingValue = "openai-sdk")
@@ -32,6 +34,15 @@ class SpringAiGatewayConfiguration {
                                                java.util.function.Consumer<Throwable> onError, Runnable onComplete) {
                 client.prompt().system(systemPrompt).user(userPrompt).stream().content()
                         .subscribe(content -> onDelta.accept(new Delta(content, Delta.Type.ANSWER)), onError, onComplete);
+            }
+
+            @Override
+            public Optional<String> complete(String requestId, String systemPrompt, String userPrompt) {
+                try {
+                    return Optional.ofNullable(client.prompt().system(systemPrompt).user(userPrompt).call().content());
+                } catch (RuntimeException ignored) {
+                    return Optional.empty();
+                }
             }
         };
     }

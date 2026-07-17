@@ -18,10 +18,17 @@ import com.flowora.hr.modules.ai.service.AiAssistantService;
 import com.flowora.hr.modules.ai.service.AiRuntimeStore;
 import com.flowora.hr.modules.ai.service.AiStreamEvent;
 import com.flowora.hr.modules.ai.service.AiTodoFacade;
+import com.flowora.hr.modules.ai.service.AiIntentClassifier;
+import com.flowora.hr.modules.ai.service.AiIntentDecision;
+import com.flowora.hr.modules.ai.service.AiIntentType;
+import com.flowora.hr.modules.ai.service.PageContext;
 import com.flowora.hr.modules.ai.service.FloraSystemPrompt;
 import com.flowora.hr.modules.ai.service.LlmGateway;
 import com.flowora.hr.modules.system.service.AuditEvent;
 import com.flowora.hr.modules.system.service.AuditService;
+import com.flowora.hr.modules.ai.tool.BusinessTool;
+import com.flowora.hr.modules.ai.tool.ToolExecutionBudget;
+import com.flowora.hr.modules.ai.tool.ToolRegistry;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -57,6 +64,9 @@ public class AiAssistantServiceImpl implements AiAssistantService {
     private final AuditService audit;
     private final AiTodoFacade todoFacade;
     private final AiRuntimeStore runtime;
+    private final AiIntentClassifier intents;
+    private final ToolRegistry tools;
+    private final ObjectMapper objectMapper;
     private final Map<Long, ActiveStream> activeStreams = new ConcurrentHashMap<>();
 
     private AiSession ownSession(Long id) {
@@ -158,7 +168,7 @@ public class AiAssistantServiceImpl implements AiAssistantService {
     }
 
     @Override
-    public SseEmitter stream(Long sessionId, String requestId, String clientMessageId, String question, String route) {
+    public SseEmitter stream(Long sessionId, String requestId, String clientMessageId, String question, PageContext context) {
         if (clientMessageId == null || clientMessageId.isBlank() || question == null || question.isBlank()) {
             throw new BusinessException(ErrorCodes.INVALID_REQUEST, "消息标识和问题不能为空");
         }
@@ -207,11 +217,11 @@ public class AiAssistantServiceImpl implements AiAssistantService {
         user.setStatus("SUCCESS");
         updateInitialState(user);
         assistant.setStatus("STREAMING");
-        assistant.setContextSnapshot(route == null ? null : "{\"route\":\"" + route.replace("\"", "") + "\"}");
+        assistant.setContextSnapshot(contextSnapshot(context));
         updateInitialState(assistant);
 
         SseEmitter emitter = new SseEmitter(30_000L);
-        ActiveStream active = new ActiveStream(emitter, assistant, lockToken);
+        ActiveStream active = new ActiveStream(emitter, assistant, lockToken, context);
         activeStreams.put(assistant.getId(), active);
         bindEmitter(active, emitter);
         try {
@@ -262,12 +272,13 @@ public class AiAssistantServiceImpl implements AiAssistantService {
                 || !Objects.equals(userMessage.getUserId(), users.currentUser().userId())) {
             throw new BusinessException(ErrorCodes.NOT_FOUND, "无法重放该消息");
         }
-        return stream(userMessage.getSessionId(), requestId, "replay-" + messageId + "-" + UUID.randomUUID(), userMessage.getContentSummary(), null);
+        return stream(userMessage.getSessionId(), requestId, "replay-" + messageId + "-" + UUID.randomUUID(), userMessage.getContentSummary(), PageContext.legacy(null));
     }
 
     private void runStream(ActiveStream active, String question) {
         try {
-            gateway.streamWithSystemEvents(active.message.getRequestId(), FloraSystemPrompt.CONTENT, question,
+            String prompt = orchestrate(active, question);
+            gateway.streamWithSystemEvents(active.message.getRequestId(), FloraSystemPrompt.CONTENT, prompt,
                     delta -> emitDelta(active, delta),
                     error -> finishWithFailure(active, error),
                     () -> finishSuccessfully(active));
@@ -275,6 +286,98 @@ public class AiAssistantServiceImpl implements AiAssistantService {
             finishWithFailure(active, exception);
         }
     }
+
+    private String orchestrate(ActiveStream active, String question) throws Exception {
+        AiIntentDecision decision = intents.classify(active.message.getRequestId(), question, active.context);
+        active.message.setIntentType(decision.type().name());
+        AiMessage intentUpdate = new AiMessage();
+        intentUpdate.setId(active.message.getId());
+        intentUpdate.setIntentType(active.message.getIntentType());
+        messages.updateById(intentUpdate);
+        publishAction(active, Map.of("type", "INTENT", "intent", decision.type().name(), "confidence", decision.confidence()));
+        if (isDraftIntent(decision.type())) {
+            AiActionDraft draft = createDraft(active.message.getSessionId(), active.message.getId(), draftAction(decision.type()),
+                    draftModule(decision.type()), "MEDIUM", draftPayload(decision, question));
+            publishAction(active, Map.of("type", "DRAFT", "draftId", draft.getId(), "actionType", draft.getActionType(),
+                    "route", draftRoute(draft.getActionType()), "status", draft.getStatus()));
+            return question + "\n[系统已创建待用户补全并采用的草稿，不代表已提交业务申请。]";
+        }
+        String toolCode = toolFor(decision.type());
+        if (toolCode == null) {
+            if (decision.type() == AiIntentType.NAVIGATE) publishAction(active, Map.of("type", "NAVIGATE", "route", navigationRoute(active.context.route())));
+            return question;
+        }
+        ToolExecutionBudget budget = new ToolExecutionBudget();
+        budget.beginRound();
+        publishTool(active, "tool.start", toolCode, "RUNNING", null);
+        BusinessTool.ToolResult result = tools.execute(users.currentUser(), active.context.route(), toolCode, toolInput(active.context), budget);
+        publishTool(active, "tool.end", toolCode, result.status(), result.warning());
+        if (result.evidence() != null) {
+            Object evidence = objectMapper.readTree("{\"source\":\"" + result.evidence().replace("\"", "") + "\"}");
+            active.message.setEvidence(objectMapper.writeValueAsString(evidence));
+            publish(active, "evidence", nextEvent(active, "STREAMING", null, null, null, evidence, null, null));
+        }
+        if (result.warning() != null) {
+            active.message.setWarnings("[\"" + result.warning() + "\"]");
+        }
+        if (!"SUCCESS".equals(result.status())) {
+            active.message.setWarnings("[\"TOOL_" + result.status() + "\"]");
+            return question + "\n[实时业务数据当前不可用，请说明这一限制。]";
+        }
+        active.message.setToolCalls(objectMapper.writeValueAsString(List.of(toolCode)));
+        return question + "\n[已验证业务数据，仅基于以下 JSON 回答]\n" + objectMapper.writeValueAsString(result.data());
+    }
+
+    private void publishTool(ActiveStream active, String name, String code, String status, String warning) throws Exception {
+        publish(active, name, nextEvent(active, status, null, null, null, null,
+                Map.of("toolCode", code, "status", status), warning == null ? null : List.of(warning)));
+    }
+
+    private void publishAction(ActiveStream active, Map<String, Object> action) throws Exception {
+        publish(active, "action", nextEvent(active, "STREAMING", null, null, null, null, action, null));
+    }
+
+    private AiStreamEvent nextEvent(ActiveStream active, String status, String delta, String deltaType, String errorCode,
+                                    Object evidence, Object action, Object warnings) {
+        active.message.setLastSequence(active.message.getLastSequence() + 1);
+        return new AiStreamEvent(active.message.getId(), active.message.getParentMessageId(), active.message.getSessionId(),
+                active.message.getRequestId(), active.message.getLastSequence(), status, delta, deltaType, errorCode, evidence, action, warnings);
+    }
+
+    private JsonNode toolInput(PageContext context) {
+        return objectMapper.valueToTree(Map.of("month", Objects.toString(context.uiState() == null ? null : context.uiState().get("month"), "")));
+    }
+
+    private boolean isDraftIntent(AiIntentType type) {
+        return Set.of(AiIntentType.PROFILE_EDIT_DRAFT, AiIntentType.LEAVE_DRAFT, AiIntentType.OVERTIME_DRAFT, AiIntentType.REPAIR_DRAFT).contains(type);
+    }
+
+    private String draftAction(AiIntentType type) {
+        return switch (type) { case PROFILE_EDIT_DRAFT -> "PROFILE_EDIT"; case LEAVE_DRAFT -> "LEAVE_DRAFT"; case OVERTIME_DRAFT -> "OVERTIME_DRAFT"; case REPAIR_DRAFT -> "REPAIR_DRAFT"; default -> throw new IllegalArgumentException(); };
+    }
+
+    private String draftModule(AiIntentType type) { return type == AiIntentType.PROFILE_EDIT_DRAFT ? "profile" : "attendance"; }
+
+    private String draftPayload(AiIntentDecision decision, String question) {
+        var payload = objectMapper.createObjectNode();
+        if (decision.slots() != null && decision.slots().isObject()) payload.setAll((com.fasterxml.jackson.databind.node.ObjectNode) decision.slots());
+        if (decision.type() == AiIntentType.PROFILE_EDIT_DRAFT) {
+            java.util.regex.Matcher email = java.util.regex.Pattern.compile("[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}").matcher(question);
+            if (email.find()) payload.put("email", email.group());
+        }
+        if (decision.type() == AiIntentType.LEAVE_DRAFT && !payload.has("leaveType")) {
+            Map<String, String> types = Map.of("年假", "ANNUAL", "病假", "SICK", "事假", "PERSONAL", "婚假", "MARRIAGE", "产假", "MATERNITY", "丧假", "BEREAVEMENT", "调休", "COMP_TIME");
+            types.forEach((label, code) -> { if (question.contains(label)) payload.put("leaveType", code); });
+        }
+        try { return objectMapper.writeValueAsString(payload); }
+        catch (Exception exception) { throw new BusinessException(ErrorCodes.INVALID_REQUEST, "草稿字段格式非法"); }
+    }
+
+    private String toolFor(AiIntentType type) {
+        return switch (type) { case TODO_SUMMARY, APPROVAL_TODOS, MY_APPLICATIONS -> "self.todos"; case PROFILE_SUMMARY -> "profile.mySummary"; case ATTENDANCE_SUMMARY -> "attendance.mySummary"; case LEAVE_BALANCE -> "attendance.myBalances"; case PAYSLIP_LIST -> "salary.myPayslips"; default -> null; };
+    }
+
+    private String navigationRoute(String route) { return route == null || route.isBlank() ? "/dashboard" : route; }
 
     private void emitDelta(ActiveStream active, LlmGateway.Delta delta) {
         if (active.finalized.get()) return;
@@ -433,6 +536,11 @@ public class AiAssistantServiceImpl implements AiAssistantService {
         messages.updateById(update);
     }
 
+    private String contextSnapshot(PageContext context) {
+        try { return objectMapper.writeValueAsString(context); }
+        catch (Exception exception) { throw new BusinessException(ErrorCodes.INVALID_REQUEST, "页面上下文格式非法"); }
+    }
+
     private static final class ActiveStream {
         private volatile SseEmitter emitter;
         private final AiMessage message;
@@ -440,11 +548,13 @@ public class AiAssistantServiceImpl implements AiAssistantService {
         private final StringBuilder content = new StringBuilder();
         private final AtomicBoolean finalized = new AtomicBoolean(false);
         private final AtomicLong connectionGeneration = new AtomicLong();
+        private final PageContext context;
 
-        private ActiveStream(SseEmitter emitter, AiMessage message, String lockToken) {
+        private ActiveStream(SseEmitter emitter, AiMessage message, String lockToken, PageContext context) {
             this.emitter = emitter;
             this.message = message;
             this.lockToken = lockToken;
+            this.context = context;
         }
     }
 
@@ -454,7 +564,9 @@ public class AiAssistantServiceImpl implements AiAssistantService {
         AiMessage source = message(messageId);
         if (!Objects.equals(source.getSessionId(), sessionId)) throw new BusinessException(ErrorCodes.NOT_FOUND, "消息不属于该会话");
         if (!Set.of("LOW", "MEDIUM").contains(risk)) throw new BusinessException(ErrorCodes.FORBIDDEN, "仅允许创建低风险或中风险草稿");
-        if (!draftRoutes().containsKey(module)) throw new BusinessException(ErrorCodes.INVALID_REQUEST, "目标模块不支持草稿跳转");
+        String expectedModule = draftModuleForAction(action);
+        if (!Objects.equals(expectedModule, module)) throw new BusinessException(ErrorCodes.INVALID_REQUEST, "草稿动作与目标模块不匹配");
+        requireDraftPermission(action);
         validateDraftPayload(payload);
         AiActionDraft draft = new AiActionDraft();
         draft.setSessionId(sessionId);
@@ -502,8 +614,29 @@ public class AiAssistantServiceImpl implements AiAssistantService {
         draft.setVersion(draft.getVersion() + 1);
         drafts.updateById(draft);
         audit.record(new AuditEvent(users.currentUser().userId(), "ai", "ADOPT_DRAFT", "AI_DRAFT", id, null, null, null, "SUCCESS", null));
-        return Map.of("redirectRoute", draftRoutes().get(draft.getTargetModule()), "prefillToken", prefillToken,
+        return Map.of("redirectRoute", draftRoute(draft.getActionType()), "prefillToken", prefillToken,
                 "expiresAt", draft.getExpireTime().toString());
+    }
+
+    @Override
+    public Map<String, Object> consumePrefill(String token) {
+        if (token == null || token.isBlank()) throw new BusinessException(ErrorCodes.INVALID_REQUEST, "预填令牌不能为空");
+        AiActionDraft draft = drafts.selectOne(new LambdaQueryWrapper<AiActionDraft>()
+                .eq(AiActionDraft::getUserId, users.currentUser().userId()).eq(AiActionDraft::getPrefillTokenHash, hash(token))
+                .eq(AiActionDraft::getStatus, "ADOPTED").eq(AiActionDraft::getIsDeleted, 0));
+        if (draft == null || draft.getExpireTime().isBefore(LocalDateTime.now())) throw new BusinessException(ErrorCodes.CONFLICT, "预填令牌无效或已过期");
+        requireDraftPermission(draft.getActionType());
+        int updated = drafts.update(null, new com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper<AiActionDraft>()
+                .eq(AiActionDraft::getId, draft.getId()).eq(AiActionDraft::getUserId, users.currentUser().userId())
+                .eq(AiActionDraft::getStatus, "ADOPTED").eq(AiActionDraft::getPrefillTokenHash, hash(token))
+                .set(AiActionDraft::getPrefillTokenHash, null));
+        if (updated != 1) throw new BusinessException(ErrorCodes.CONFLICT, "预填令牌已使用");
+        try {
+            return Map.of("draftId", draft.getId(), "actionType", draft.getActionType(), "targetModule", draft.getTargetModule(),
+                    "redirectRoute", draftRoute(draft.getActionType()), "payload", JSON.readTree(draft.getBusinessPayload()), "expiresAt", draft.getExpireTime().toString());
+        } catch (Exception exception) {
+            throw new BusinessException(ErrorCodes.CONFLICT, "草稿内容不可用");
+        }
     }
 
     @Override
@@ -545,8 +678,14 @@ public class AiAssistantServiceImpl implements AiAssistantService {
     }
 
     @Override
-    public Map<String, Object> pageSuggestions(String route) {
-        return Map.of("route", Objects.toString(route, ""), "suggestions", List.of("可询问当前页面的业务规则或创建低风险草稿"));
+    public Map<String, Object> pageSuggestions(PageContext context) {
+        String route = Objects.toString(context.route(), "/dashboard");
+        List<Map<String, Object>> suggestions = new java.util.ArrayList<>();
+        if (route.startsWith("/profile")) suggestions.add(Map.of("type", "ASK", "text", "总结我的考勤和假期余额", "route", "/profile/attendance", "requiredPermission", "profile:attendance:view"));
+        if (users.currentUser().hasAuthority("att:leave:apply")) suggestions.add(Map.of("type", "DRAFT", "text", "帮我准备请假申请", "route", "/me/attendance/leaves/new", "requiredPermission", "att:leave:apply"));
+        if (users.currentUser().hasAuthority("att:overtime:apply")) suggestions.add(Map.of("type", "DRAFT", "text", "帮我准备加班申请", "route", "/me/attendance/overtimes/new", "requiredPermission", "att:overtime:apply"));
+        if (users.currentUser().hasAuthority("att:repair:apply")) suggestions.add(Map.of("type", "DRAFT", "text", "帮我准备补卡申请", "route", "/me/attendance/repairs/new", "requiredPermission", "att:repair:apply"));
+        return Map.of("route", route, "contextVersion", Objects.requireNonNullElse(context.contextVersion(), 0), "suggestions", suggestions.stream().limit(5).toList());
     }
 
     private String hash(String value) {
@@ -561,9 +700,33 @@ public class AiAssistantServiceImpl implements AiAssistantService {
         return Set.of("PENDING", "ACTIVE").contains(draft.getStatus());
     }
 
-    private Map<String, String> draftRoutes() {
-        return Map.of("profile", "/profile", "approval", "/approvals", "attendance", "/attendance",
-                "salary", "/salary", "report", "/reports", "system", "/system", "organization", "/organization");
+    private String draftRoute(String action) {
+        return switch (action) {
+            case "LEAVE_DRAFT" -> "/me/attendance/leaves/new";
+            case "OVERTIME_DRAFT" -> "/me/attendance/overtimes/new";
+            case "REPAIR_DRAFT" -> "/me/attendance/repairs/new";
+            case "PROFILE_EDIT" -> "/profile";
+            default -> throw new BusinessException(ErrorCodes.INVALID_REQUEST, "不支持的草稿动作");
+        };
+    }
+
+    private String draftModuleForAction(String action) {
+        return switch (Objects.toString(action, "")) {
+            case "LEAVE_DRAFT", "OVERTIME_DRAFT", "REPAIR_DRAFT" -> "attendance";
+            case "PROFILE_EDIT" -> "profile";
+            default -> throw new BusinessException(ErrorCodes.INVALID_REQUEST, "不支持的草稿动作");
+        };
+    }
+
+    private void requireDraftPermission(String action) {
+        String permission = switch (action) {
+            case "LEAVE_DRAFT" -> "att:leave:apply";
+            case "OVERTIME_DRAFT" -> "att:overtime:apply";
+            case "REPAIR_DRAFT" -> "att:repair:apply";
+            case "PROFILE_EDIT" -> "profile:me:update";
+            default -> "ai:assistant:draft:create";
+        };
+        if (!users.currentUser().hasAuthority(permission)) throw new BusinessException(ErrorCodes.FORBIDDEN, "当前账号无草稿目标权限");
     }
 
     private void validateDraftPayload(String payload) {

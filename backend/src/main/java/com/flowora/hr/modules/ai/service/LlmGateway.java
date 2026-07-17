@@ -1,5 +1,6 @@
 package com.flowora.hr.modules.ai.service;
 import java.util.function.Consumer;
+import java.util.Optional;
 public interface LlmGateway {
     void stream(String requestId, String prompt, Consumer<String> onDelta, Consumer<Throwable> onError, Runnable onComplete);
 
@@ -12,6 +13,10 @@ public interface LlmGateway {
                                         Consumer<Delta> onDelta, Consumer<Throwable> onError, Runnable onComplete) {
         streamWithEvents(requestId, "[System instructions]\\n" + systemPrompt + "\\n\\n[User message]\\n" + userPrompt,
                 onDelta, onError, onComplete);
+    }
+
+    default Optional<String> complete(String requestId, String systemPrompt, String userPrompt) {
+        return Optional.empty();
     }
 
     record Delta(String content, Type type) {
