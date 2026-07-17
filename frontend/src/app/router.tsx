@@ -15,6 +15,7 @@ const ForceChangePasswordPage = lazy(() => import('../modules/auth/pages/ForceCh
 const ApprovalPage = lazy(() => import('../modules/approval/pages/ApprovalPage'))
 const ProcessOutboxManagementPage = lazy(() => import('../modules/approval/pages/ProcessOutboxManagementPage'))
 const AttendancePage = lazy(() => import('../modules/attendance/pages/AttendancePage'))
+const AttendanceApplicationPage = lazy(() => import('../modules/attendance/pages/AttendanceApplicationPage'))
 const SalaryPage = lazy(() => import('../modules/salary/pages/SalaryPage'))
 const ReportPage = lazy(() => import('../modules/report/pages/ReportPage'))
 const OrganizationPage = lazy(() => import('../modules/organization-employee/OrganizationPage'))
@@ -65,6 +66,11 @@ function ProcessOutboxManagementRoute() {
   return permissions.includes('process:outbox:manage') ? <ProcessOutboxManagementPage /> : <PermissionDenied />
 }
 
+function PermissionProtectedPage({ permission, children }: { permission: string; children: ReactNode }) {
+  const permissions = useAuthStore((state) => state.permissions)
+  return permissions.includes(permission) ? children : <PermissionDenied />
+}
+
 function PermissionDenied() {
   return <ScaffoldPage page={{ title: '无权访问', eyebrow: '403', description: '当前账号没有该页面权限。', kind: 'workspace' }} />
 }
@@ -95,6 +101,9 @@ export function AppRouter() {
           <Route element={<><SessionActivityGuard /><AppLayout /></>}>
             <Route path="/dashboard" element={<DashboardRoute />} />
             <Route path="/attendance/*" element={<MenuProtectedPage path="/attendance"><AttendancePage /></MenuProtectedPage>} />
+            <Route path="/me/attendance/leaves/new" element={<PermissionProtectedPage permission="att:leave:apply"><AttendanceApplicationPage kind="leave" /></PermissionProtectedPage>} />
+            <Route path="/me/attendance/overtimes/new" element={<PermissionProtectedPage permission="att:overtime:apply"><AttendanceApplicationPage kind="overtime" /></PermissionProtectedPage>} />
+            <Route path="/me/attendance/repairs/new" element={<PermissionProtectedPage permission="att:repair:apply"><AttendanceApplicationPage kind="repair" /></PermissionProtectedPage>} />
             <Route path="/salary/*" element={<MenuProtectedPage path="/salary"><SalaryPage /></MenuProtectedPage>} />
             <Route path="/reports" element={<MenuProtectedPage path="/reports"><ReportPage /></MenuProtectedPage>} />
             <Route path="/organization/*" element={<MenuProtectedPage path="/organization"><OrganizationPage /></MenuProtectedPage>} />

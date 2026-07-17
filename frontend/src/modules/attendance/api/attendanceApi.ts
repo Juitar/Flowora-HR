@@ -7,6 +7,7 @@ import type {
   AttendanceEmployeeCandidate,
   AttendanceEmployeeSummary,
   AttendanceOverview,
+  AttendanceApplicationResult,
   AttendanceGroupPayload,
   AttendanceRecord,
   CheckinPayload,
@@ -15,6 +16,9 @@ import type {
   EmployeeShiftPayload,
   Identifier,
   MonthlySummary,
+  LeaveApplicationPayload,
+  OvertimeApplicationPayload,
+  RepairApplicationPayload,
   PageResult,
   WorkCalendarDay,
   WorkCalendarPayload,
@@ -68,6 +72,15 @@ export const attendanceApi = {
   },
   checkin(payload: CheckinPayload) {
     return unwrap(httpClient.post<Result<CheckinResult>>('/attendance/checkin', payload))
+  },
+  submitLeave(payload: LeaveApplicationPayload) {
+    return unwrap(httpClient.post<Result<AttendanceApplicationResult>>('/attendance/leaves', payload))
+  },
+  submitOvertime(payload: OvertimeApplicationPayload) {
+    return unwrap(httpClient.post<Result<AttendanceApplicationResult>>('/attendance/overtimes', payload))
+  },
+  submitRepair(payload: RepairApplicationPayload) {
+    return unwrap(httpClient.post<Result<AttendanceApplicationResult>>('/attendance/repairs', payload))
   },
   groups(params: { page: number; size: number; status?: string; keyword?: string }, signal?: AbortSignal) {
     return unwrap(httpClient.get<Result<PageResult<AttendanceGroup>>>('/attendance/groups', { params, signal }))
