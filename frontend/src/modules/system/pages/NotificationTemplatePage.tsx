@@ -1,10 +1,10 @@
 import { EditOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/icons'
-import { Alert, Button, Card, Drawer, Form, Input, Select, Skeleton, Space, Switch, Table, Tag, Typography, message } from 'antd'
+import { Alert, Button, Card, Drawer, Empty, Form, Input, Select, Skeleton, Space, Switch, Table, Tag, Typography, message } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
 import { useCallback, useEffect, useState } from 'react'
 import { useAuthStore } from '../../auth/store'
-import { ApiError, isConflictError } from '../../../shared/http/client'
-import { FloworaEmptyState } from '../../../shared/components/FloworaEmptyState'
+import { ApiError } from '../../../shared/http/client'
+import emptyNoConfig from '../../../assets/illustrations/empties/empty-no-config.svg?url'
 import { systemApi, type NotificationChannel, type NotificationTemplate, type NotificationTemplatePayload } from '../api'
 import { SystemPageHeader } from './SystemPageHeader'
 
@@ -39,7 +39,7 @@ export default function NotificationTemplatePage() {
   return <main className="system-page">
     <SystemPageHeader title="通知模板" description="维护已确认的站内信与邮件模板，保存后由后续业务通知使用。" />
     <Card className="workspace-card" extra={<Space><Button type="primary" icon={<PlusOutlined />} onClick={() => setEditing('new')}>新增模板</Button><Button icon={<ReloadOutlined />} onClick={() => void load()}>刷新</Button></Space>}>
-      {error ? <Alert type="error" showIcon message="加载失败" description={error} action={<Button size="small" onClick={() => void load()}>重试</Button>} /> : templates === null ? <Skeleton active /> : <Table rowKey="id" columns={columns} dataSource={templates} pagination={false} scroll={{ x: 980 }} locale={{ emptyText: <FloworaEmptyState title="暂无通知模板" description="当前账号可管理的模板尚未配置。" /> }} />}
+      {error ? <Alert type="error" showIcon message="加载失败" description={error} action={<Button size="small" onClick={() => void load()}>重试</Button>} /> : templates === null ? <Skeleton active /> : <Table rowKey="id" columns={columns} dataSource={templates} pagination={false} scroll={{ x: 980 }} locale={{ emptyText: <Empty image={<img src={emptyNoConfig} alt="" />} description="暂无通知模板" /> }} />}
     </Card>
     <TemplateDrawer value={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); void load() }} />
   </main>
@@ -84,7 +84,7 @@ export function SystemPermissionDenied({ title }: { title: string }) {
 }
 
 export function readError(cause: unknown, fallback: string) {
-  if (isConflictError(cause)) return '数据已被其他操作更新，请刷新后重试'
+  if (cause instanceof ApiError && cause.status === 409) return '数据已被其他操作更新，请刷新后重试'
   if (cause instanceof ApiError && cause.status === 403) return '后端拒绝访问，请刷新权限后重试'
   return cause instanceof Error ? cause.message : fallback
 }
