@@ -82,7 +82,7 @@ export default function AttendanceMonthlyPage() {
             rowKey={(row) => String(row.id)}
             dataSource={query.state.data?.records ?? []}
             columns={[
-              { title: '员工', dataIndex: 'employeeId', fixed: 'left', render: (value) => { const label = employeeLabel(summaries.byId.get(String(value)), value); return <div><strong>{label.primary}</strong><small className="attendance-cell-note">{label.secondary}</small></div> } },
+              { title: '员工', dataIndex: 'employeeId', fixed: 'left', render: (value) => { const label = employeeLabel(summaries.byId.get(String(value)), value, summaries.state.status === 'loading'); return <div><strong>{label.primary}</strong><small className="attendance-cell-note">{label.secondary}</small></div> } },
               { title: '月份', dataIndex: 'summaryMonth' },
               { title: '应/实出勤', render: (_, row) => `${row.workDays ?? 0} / ${row.actualWorkDays ?? 0} 天` },
               { title: '迟到', render: (_, row) => `${row.lateCount ?? 0} 次·${row.lateMinutes ?? 0} 分钟` },

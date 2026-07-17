@@ -26,7 +26,7 @@ export default function AttendanceRecordsPage() {
             dataSource={query.state.data?.records ?? []}
             columns={[
               { title: '工作日期', dataIndex: 'workDate' },
-              { title: '员工', dataIndex: 'employeeId', render: (value) => { const label = employeeLabel(summaries.byId.get(String(value)), value); return <div><strong>{label.primary}</strong><small className="attendance-cell-note">{label.secondary}</small></div> } },
+              { title: '员工', dataIndex: 'employeeId', render: (value) => { const label = employeeLabel(summaries.byId.get(String(value)), value, summaries.state.status === 'loading'); return <div><strong>{label.primary}</strong><small className="attendance-cell-note">{label.secondary}</small></div> } },
               { title: '打卡类型', dataIndex: 'checkType', render: (value) => <Tag>{value === 'ON_DUTY' ? '上班' : value === 'OFF_DUTY' ? '下班' : value}</Tag> },
               { title: '打卡时间', dataIndex: 'checkTime', render: (value: string) => dayjs(value).format('YYYY-MM-DD HH:mm:ss') },
               { title: '结果', dataIndex: 'status', render: (value) => <Tag color={statusColor[value]}>{value}</Tag> },

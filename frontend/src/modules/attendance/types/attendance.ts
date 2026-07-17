@@ -200,6 +200,40 @@ export interface GroupFormValues {
   effectiveEndDate?: Dayjs
 }
 
+export interface AttendanceApplicationResult {
+  id: Identifier
+  businessCode: string
+  approvalStatus: string
+  processInstanceId?: Identifier | null
+}
+
+export interface LeaveApplicationPayload {
+  leaveType: 'ANNUAL' | 'SICK' | 'PERSONAL' | 'MARRIAGE' | 'MATERNITY' | 'BEREAVEMENT' | 'COMP_TIME'
+  startTime: string
+  endTime: string
+  durationHours: number
+  reason: string
+  attachmentId?: Identifier | null
+  requestId: string
+}
+
+export interface OvertimeApplicationPayload {
+  startTime: string
+  endTime: string
+  durationHours: number
+  convertType: 'PAY' | 'COMP_TIME'
+  reason: string
+  requestId: string
+}
+
+export interface RepairApplicationPayload {
+  workDate: string
+  checkType: 'ON_DUTY' | 'OFF_DUTY'
+  repairTime: string
+  reason: string
+  requestId: string
+}
+
 export type RemoteStatus = 'idle' | 'loading' | 'success' | 'empty' | 'forbidden' | 'unavailable' | 'error'
 
 export interface RemoteState<T> {

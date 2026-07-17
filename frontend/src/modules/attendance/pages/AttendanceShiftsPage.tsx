@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Button, DatePicker, Drawer, Form, Input, message, Select, Space, Table, Tag, TimePicker } from 'antd'
 import { EditOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/icons'
 import dayjs, { type Dayjs } from 'dayjs'
@@ -21,7 +21,20 @@ export default function AttendanceShiftsPage() {
   const [editing, setEditing] = useState<EmployeeShift>()
   const [open, setOpen] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [today, setToday] = useState(() => dayjs().startOf('day'))
   const [form] = Form.useForm<ShiftForm>()
+  useEffect(() => {
+    let timer = 0
+    const scheduleNextDay = () => {
+      const now = dayjs()
+      timer = window.setTimeout(() => {
+        setToday(dayjs().startOf('day'))
+        scheduleNextDay()
+      }, Math.max(1_000, now.add(1, 'day').startOf('day').diff(now) + 1_000))
+    }
+    scheduleNextDay()
+    return () => window.clearTimeout(timer)
+  }, [])
   const query = useAttendanceQuery((signal) => attendanceApi.shifts({ month: month.format('YYYY-MM'), page, size: 20 }, signal), [month.format('YYYY-MM'), page])
   const groups = useAttendanceQuery((signal) => attendanceApi.groups({ page: 1, size: 200, status: 'ENABLED' }, signal), [])
   const showCreate = () => { setEditing(undefined); form.resetFields(); form.setFieldsValue({ shiftDate: dayjs(), shiftType: 'FIXED', status: 'SCHEDULED' } as Partial<ShiftForm>); setOpen(true) }
@@ -34,7 +47,7 @@ export default function AttendanceShiftsPage() {
     finally { setSaving(false) }
   }
   return <AttendanceShell title="员工排班" description="员工姓名和工号仅用于选择与展示，排班关联仍保存员工 ID。" extra={canManage ? <Button type="primary" icon={<PlusOutlined />} onClick={showCreate}>安排班次</Button> : undefined}>
-    <section className="attendance-workspace-card"><div className="attendance-toolbar"><DatePicker picker="month" allowClear={false} value={month} onChange={(value) => { if (value) { setMonth(value); setPage(1) } }} /><Button icon={<ReloadOutlined />} onClick={query.retry} /></div><AttendanceState status={query.state.status} message={query.state.message} onRetry={query.retry}><Table<EmployeeShift> rowKey={(row) => String(row.id)} dataSource={query.state.data?.records ?? []} columns={[{ title: '排班日期', dataIndex: 'shiftDate' }, { title: '员工', dataIndex: 'employeeId', render: (value) => String(value) }, { title: '考勤组', dataIndex: 'attendanceGroupId', render: (value) => groups.state.data?.records.find((item) => String(item.id) === String(value))?.groupName ?? String(value) }, { title: '班次类型', dataIndex: 'shiftType', render: (value) => <Tag>{value}</Tag> }, { title: '时间', render: (_, row) => row.onDutyTime || row.offDutyTime ? `${row.onDutyTime ?? '--'} — ${row.offDutyTime ?? '--'}` : '--' }, { title: '状态', dataIndex: 'status', render: (value) => <Tag color={value === 'ENABLED' ? 'success' : 'default'}>{value}</Tag> }, { title: '备注', dataIndex: 'remark', render: (value) => value || '--' }, { title: '操作', render: (_, row) => canManage ? <Button type="link" icon={<EditOutlined />} onClick={() => showEdit(row)}>编辑</Button> : '--' }]} pagination={{ current: page, pageSize: 20, total: query.state.data?.total ?? 0, showSizeChanger: false, onChange: setPage }} scroll={{ x: 960 }} /></AttendanceState></section>
+    <section className="attendance-workspace-card"><div className="attendance-toolbar"><DatePicker picker="month" allowClear={false} value={month} onChange={(value) => { if (value) { setMonth(value); setPage(1) } }} /><Button icon={<ReloadOutlined />} onClick={query.retry} /></div><AttendanceState status={query.state.status} message={query.state.message} onRetry={query.retry}><Table<EmployeeShift> rowKey={(row) => String(row.id)} dataSource={query.state.data?.records ?? []} rowClassName={(row) => dayjs(row.shiftDate).isAfter(today, 'day') ? 'attendance-shift-future' : ''} columns={[{ title: '排班日期', dataIndex: 'shiftDate', render: (value) => <Space size={8}><span>{value}</span>{dayjs(value).isAfter(today, 'day') && <Tag bordered={false}>待执行</Tag>}</Space> }, { title: '员工', dataIndex: 'employeeId', render: (value) => String(value) }, { title: '考勤组', dataIndex: 'attendanceGroupId', render: (value) => groups.state.data?.records.find((item) => String(item.id) === String(value))?.groupName ?? String(value) }, { title: '班次类型', dataIndex: 'shiftType', render: (value) => <Tag>{value}</Tag> }, { title: '时间', render: (_, row) => row.onDutyTime || row.offDutyTime ? `${row.onDutyTime ?? '--'} — ${row.offDutyTime ?? '--'}` : '--' }, { title: '状态', dataIndex: 'status', render: (value) => <Tag color={value === 'ENABLED' ? 'success' : 'default'}>{value}</Tag> }, { title: '备注', dataIndex: 'remark', render: (value) => value || '--' }, { title: '操作', render: (_, row) => canManage ? <Button type="link" icon={<EditOutlined />} onClick={() => showEdit(row)}>编辑</Button> : '--' }]} pagination={{ current: page, pageSize: 20, total: query.state.data?.total ?? 0, showSizeChanger: false, onChange: setPage }} scroll={{ x: 960 }} /></AttendanceState></section>
     <Drawer title={editing ? '编辑排班' : '安排班次'} width={520} open={open} onClose={() => setOpen(false)} extra={<Button type="primary" loading={saving} onClick={save}>保存</Button>}><Form form={form} layout="vertical"><Form.Item name="employeeId" label="员工" rules={[{ required: true }]}><EmployeeCandidateSelect disabled={Boolean(editing)} /></Form.Item><Form.Item name="shiftDate" label="排班日期" rules={[{ required: true }]}><DatePicker disabled={Boolean(editing)} /></Form.Item><Form.Item name="attendanceGroupId" label="考勤组" rules={[{ required: true }]}><Select loading={groups.state.status === 'loading'} options={(groups.state.data?.records ?? []).map((item) => ({ value: String(item.id), label: item.groupName }))} /></Form.Item><Form.Item name="shiftType" label="班次类型" rules={[{ required: true }]}><Select options={[{ value: 'FIXED', label: '固定班次' }, { value: 'FLEXIBLE', label: '自由工时' }]} /></Form.Item><Space size="middle"><Form.Item name="onDutyTime" label="上班时间"><TimePicker format="HH:mm" /></Form.Item><Form.Item name="offDutyTime" label="下班时间"><TimePicker format="HH:mm" /></Form.Item></Space><Form.Item name="status" label="状态" rules={[{ required: true }]}><Select options={[{ value: 'SCHEDULED', label: '已排班' }, { value: 'CANCELED', label: '已取消' }]} /></Form.Item><Form.Item name="remark" label="备注"><Input.TextArea maxLength={500} /></Form.Item></Form></Drawer>
   </AttendanceShell>
 }
