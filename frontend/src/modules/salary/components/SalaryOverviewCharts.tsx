@@ -15,7 +15,7 @@ export function SalaryStatusChart({ data }: { data: SalaryOverview['statusDistri
   useEffect(() => {
     if (!ref.current || !data.length) return
     ref.current.innerHTML = ''
-    const source = data.map((item) => ({ label: statusLabels[item.status] ?? item.status, value: item.count }))
+    const source = data.map((item) => ({ label: statusLabels[item.status] ?? '其他', value: item.count }))
     const chart = new Chart({ container: ref.current, autoFit: true, height: 250 })
     chart.coordinate({ type: 'theta', innerRadius: 0.66 })
     chart.interval().data(source).transform({ type: 'stackY' }).encode('y', 'value').encode('color', 'label')
