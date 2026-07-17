@@ -1,4 +1,4 @@
-import { AuditOutlined, BookOutlined, ClockCircleOutlined, ControlOutlined, SafetyCertificateOutlined, SettingOutlined, TeamOutlined } from '@ant-design/icons'
+import { AuditOutlined, BellOutlined, BookOutlined, ClockCircleOutlined, ControlOutlined, SafetyCertificateOutlined, SettingOutlined, TeamOutlined } from '@ant-design/icons'
 import { Card, Statistic, Tag, Typography } from 'antd'
 import { useMemo, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -16,6 +16,8 @@ export default function SystemOverviewPage() {
     { key: 'roles', title: '角色权限', description: '配置固定角色的菜单与按钮权限。', icon: <SafetyCertificateOutlined />, path: '/system/roles', permissions: ['sys:role:list'] },
     { key: 'audit', title: '审计日志', description: '追踪已记录的系统操作。', icon: <AuditOutlined />, path: '/system/audit-logs', permissions: ['sys:audit:view'] },
     { key: 'jobs', title: '定时任务', description: '查看、启停及手动触发系统任务。', icon: <ClockCircleOutlined />, path: '/system/jobs', permissions: ['sys:job:manage'] },
+    { key: 'notification-templates', title: '通知模板', description: '维护站内信和邮件的通知模板。', icon: <BellOutlined />, path: '/system/notifications/templates', permissions: ['notify:template:manage'] },
+    { key: 'notification-logs', title: '通知发送日志', description: '查看邮件投递状态并重试失败记录。', icon: <BellOutlined />, path: '/system/notifications/send-logs', permissions: ['notify:log:view'] },
     { key: 'fields', title: '字段权限', description: '字段权限接口待接入，当前不提供伪配置。', icon: <ControlOutlined />, path: '/system/field-permissions', permissions: ['sys:field-permission:update'] },
   ], [])
   const visible = entries.filter((entry) => entry.permissions.some((permission) => permissions.includes(permission)))

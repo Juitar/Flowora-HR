@@ -30,6 +30,8 @@ const SystemOverviewPage = lazy(() => import('../modules/system/pages/SystemOver
 const UserManagementPage = lazy(() => import('../modules/system/pages/UserManagementPage'))
 const RoleManagementPage = lazy(() => import('../modules/system/pages/RoleManagementPage'))
 const FieldPermissionPendingPage = lazy(() => import('../modules/system/pages/FieldPermissionPendingPage'))
+const NotificationTemplatePage = lazy(() => import('../modules/system/pages/NotificationTemplatePage'))
+const NotificationSendLogsPage = lazy(() => import('../modules/system/pages/NotificationSendLogsPage'))
 
 function PageRoute({ path }: { path: string }) {
   const menus = useAuthStore((state) => state.menus)
@@ -132,6 +134,8 @@ export function AppRouter() {
             <Route path="/system/users" element={<MenuProtectedPage path="/system"><UserManagementPage /></MenuProtectedPage>} />
             <Route path="/system/roles/:roleId?" element={<MenuProtectedPage path="/system"><RoleManagementPage /></MenuProtectedPage>} />
             <Route path="/system/field-permissions" element={<MenuProtectedPage path="/system"><FieldPermissionPendingPage /></MenuProtectedPage>} />
+            <Route path="/system/notifications/templates" element={<MenuProtectedPage path="/system"><NotificationTemplatePage /></MenuProtectedPage>} />
+            <Route path="/system/notifications/send-logs" element={<MenuProtectedPage path="/system"><NotificationSendLogsPage /></MenuProtectedPage>} />
             <Route path="/approvals" element={<ApprovalRoute />} />
             <Route path="/approvals/outbox" element={<ProcessOutboxManagementRoute />} />
             {Object.keys(pages).filter((path) => !['/dashboard', '/approvals', '/system', '/profile', '/reports'].includes(path) && !path.startsWith('/attendance') && !path.startsWith('/salary') && !path.startsWith('/organization') && !path.startsWith('/hr/flows') && path !== '/me/resignation-intents' && path !== '/hr/resignation-intents').map((path) => <Route key={path} path={path} element={<PageRoute path={path} />} />)}
