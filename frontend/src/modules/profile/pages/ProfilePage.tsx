@@ -14,6 +14,7 @@ import type { TableColumnsType } from 'antd'
 import dayjs, { type Dayjs } from 'dayjs'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { profilePaths, profileViewFromPathname, type ProfileView } from '../../../app/routePaths'
 import { ApiError } from '../../../shared/http/client'
 import emptyNoData from '../../../assets/illustrations/empties/empty-no-data.svg?url'
 import { useAuthStore } from '../../auth/store'
@@ -22,25 +23,14 @@ import { createRequestGate } from '../requestGate'
 import type { AttendanceData, AttendanceRecord, EditableProfile, LoginLog, Payslip, PayslipDetail, Preference, ProfileData } from '../types'
 import HeroArtwork from '../../../assets/illustrations/heroes/hero_main3.svg?react'
 
-type ProfileView = 'home' | 'info' | 'attendance' | 'payslips' | 'security' | 'applications'
-
 const editableFields: Array<keyof EditableProfile> = ['email', 'currentAddress', 'birthday', 'emergencyContact', 'emergencyPhone']
-
-function getView(pathname: string): ProfileView {
-  if (pathname.endsWith('/info')) return 'info'
-  if (pathname.endsWith('/attendance')) return 'attendance'
-  if (pathname.endsWith('/payslips')) return 'payslips'
-  if (pathname.endsWith('/security')) return 'security'
-  if (pathname.endsWith('/applications')) return 'applications'
-  return 'home'
-}
 
 export default function ProfilePage() {
   const location = useLocation()
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const permissions = useAuthStore((state) => state.permissions)
-  const view = getView(location.pathname)
+  const view = profileViewFromPathname(location.pathname)
   const month = /^\d{4}-\d{2}$/.test(params.get('month') ?? '') ? params.get('month')! : dayjs().format('YYYY-MM')
   const year = Number(params.get('year')) || dayjs().year()
   const [profile, setProfile] = useState<ProfileData | null>(null)
@@ -115,11 +105,11 @@ export default function ProfilePage() {
   const canEdit = permissions.includes('profile:me:update')
   const title = view === 'home' ? '个人中心' : ({ info: '我的档案', attendance: '我的考勤', payslips: '我的工资条', security: '账号安全' } as const)[view]
   return <main className="profile-page" aria-label={title}>
-    {view === 'home' ? <ProfileHome profile={profile} dashboard={dashboard} canEdit={canEdit} canAttendance={permissions.includes('profile:attendance:view')} canPayslips={permissions.includes('profile:payslip:view')} canSecurity={permissions.includes('profile:security:manage') || canEdit} onEdit={() => setEditing(true)} onOpen={(target) => navigate(`/profile/${target}`)} /> : <>
-      <Breadcrumb items={[{ title: '个人中心', onClick: () => navigate('/profile') }, { title }]} />
-      <section className="profile-subpage-header glass-card"><div><Typography.Text className="profile-kicker">MY WORKSPACE</Typography.Text><Typography.Title level={2}>{title}</Typography.Title><Typography.Text type="secondary">仅展示当前账号有权限访问的本人数据。</Typography.Text></div><Button icon={<LeftOutlined />} onClick={() => navigate('/profile')}>返回个人中心</Button></section>
+    {view === 'home' ? <ProfileHome profile={profile} dashboard={dashboard} canEdit={canEdit} canAttendance={permissions.includes('profile:attendance:view')} canPayslips={permissions.includes('profile:payslip:view')} canSecurity={permissions.includes('profile:security:manage') || canEdit} onEdit={() => setEditing(true)} onOpen={(target) => navigate(profilePaths[target])} /> : <>
+      <Breadcrumb items={[{ title: '个人中心', onClick: () => navigate(profilePaths.home) }, { title }]} />
+      <section className="profile-subpage-header glass-card"><div><Typography.Text className="profile-kicker">MY WORKSPACE</Typography.Text><Typography.Title level={2}>{title}</Typography.Title><Typography.Text type="secondary">仅展示当前账号有权限访问的本人数据。</Typography.Text></div><Button icon={<LeftOutlined />} onClick={() => navigate(profilePaths.home)}>返回个人中心</Button></section>
       {view === 'info' && <ProfileInfo profile={profile} canEdit={canEdit} onEdit={() => setEditing(true)} />}
-      {view === 'attendance' && <AttendanceWorkspace data={attendance} loading={attendanceLoading} error={attendanceError} month={month} onMonthChange={(next) => updateQuery({ month: next })} onCheckin={() => navigate('/attendance/records')} />}
+      {view === 'attendance' && <AttendanceWorkspace data={attendance} loading={attendanceLoading} error={attendanceError} month={month} onMonthChange={(next) => updateQuery({ month: next })} canOpenAttendanceCenter={permissions.includes('att:record:view')} onOpenAttendanceCenter={() => navigate('/attendance/records')} />}
       {view === 'payslips' && <PayslipWorkspace payslips={payslips} loading={payslipsLoading} error={payslipError} year={year} onYearChange={(next) => updateQuery({ year: String(next) })} onSelect={setSelectedPayslip} />}
       {view === 'security' && <SecurityWorkspace canReadLogs={permissions.includes('profile:security:manage')} logs={logs} preference={preference} onPreferenceChange={setPreference} />}
     </>}
@@ -133,7 +123,7 @@ export default function ProfilePage() {
   </main>
 }
 
-function ProfileHome({ profile, dashboard, canEdit, canAttendance, canPayslips, canSecurity, onEdit, onOpen }: { profile: ProfileData; dashboard: Record<string, unknown> | null; canEdit: boolean; canAttendance: boolean; canPayslips: boolean; canSecurity: boolean; onEdit: () => void; onOpen: (target: 'info' | 'attendance' | 'applications' | 'payslips' | 'security') => void }) {
+function ProfileHome({ profile, dashboard, canEdit, canAttendance, canPayslips, canSecurity, onEdit, onOpen }: { profile: ProfileData; dashboard: Record<string, unknown> | null; canEdit: boolean; canAttendance: boolean; canPayslips: boolean; canSecurity: boolean; onEdit: () => void; onOpen: (target: Exclude<ProfileView, 'home'>) => void }) {
   const degraded = Array.isArray(dashboard?.degradedCards) ? dashboard.degradedCards.join('、') : ''
   const cards = [
     { key: 'info', title: '我的档案', description: `${profile.employeeNo ?? '--'} · ${profile.workInfo?.jobLevel ?? '岗位信息待同步'}`, icon: <EditOutlined />, enabled: true },
@@ -154,13 +144,13 @@ function ProfileInfo({ profile, canEdit, onEdit }: { profile: ProfileData; canEd
   return <Card className="workspace-card" title="档案信息" extra={canEdit ? <Button icon={<EditOutlined />} onClick={onEdit}>编辑开放信息</Button> : null}><Descriptions column={{ xs: 1, md: 2 }} items={[{ key: 'name', label: '姓名', children: info?.name ?? '--' }, { key: 'number', label: '工号', children: profile.employeeNo ?? '--' }, { key: 'email', label: '邮箱', children: info?.email ?? '--' }, { key: 'phone', label: '联系电话', children: info?.phone ?? '--' }, { key: 'address', label: '现居住地址', children: info?.currentAddress ?? '--' }, { key: 'contact', label: '紧急联系人', children: info?.emergencyContact ?? '--' }, { key: 'contactPhone', label: '紧急联系电话', children: info?.emergencyPhone ?? '--' }, { key: 'birthday', label: '生日', children: info?.birthday ?? '--' }]} /></Card>
 }
 
-function AttendanceWorkspace({ data, loading, error, month, onMonthChange, onCheckin }: { data: AttendanceData | null; loading: boolean; error: string | null; month: string; onMonthChange: (month: string) => void; onCheckin: () => void }) {
+function AttendanceWorkspace({ data, loading, error, month, onMonthChange, canOpenAttendanceCenter, onOpenAttendanceCenter }: { data: AttendanceData | null; loading: boolean; error: string | null; month: string; onMonthChange: (month: string) => void; canOpenAttendanceCenter: boolean; onOpenAttendanceCenter: () => void }) {
   const recordsByDate = useMemo(() => new Map((data?.records ?? []).map((record) => [record.workDate, record])), [data])
   const columns: TableColumnsType<AttendanceRecord> = [{ title: '日期', dataIndex: 'workDate' }, { title: '类型', dataIndex: 'checkType' }, { title: '打卡时间', dataIndex: 'checkTime', render: (value) => value ? dayjs(value).format('MM-DD HH:mm') : '--' }, { title: '状态', dataIndex: 'status', render: (value) => <Tag>{value}</Tag> }, { title: '异常原因', dataIndex: 'abnormalReason', ellipsis: true }]
   if (loading) return <Skeleton active paragraph={{ rows: 9 }} />
   if (error) return <Alert type="error" showIcon message="考勤加载失败" description={error} />
   if (!data) return <Empty image={<img src={emptyNoData} alt="" />} description="暂无考勤数据" />
-  return <section className="profile-workspace-grid"><Card className="workspace-card" title={`${month} 考勤日历`} extra={<Button type="link" onClick={onCheckin}>前往考勤中心</Button>}><Calendar fullscreen={false} value={dayjs(`${month}-01`)} onPanelChange={(value) => onMonthChange(value.format('YYYY-MM'))} cellRender={(date: Dayjs, info) => info.type === 'date' ? <AttendanceCell record={recordsByDate.get(date.format('YYYY-MM-DD'))} /> : info.originNode} /></Card><Card className="workspace-card" title="假期余额">{data.leaveBalances.length ? <Descriptions column={1} items={data.leaveBalances.map((item) => ({ key: item.leaveType, label: item.leaveType, children: `${item.remainingHours ?? '--'} 小时` }))} /> : <Empty image={<img src={emptyNoData} alt="" />} description="暂无假期余额" />}</Card><Card className="workspace-card profile-workspace-wide" title="打卡记录"><Table rowKey="id" columns={columns} dataSource={data.records} pagination={{ pageSize: 10 }} scroll={{ x: 760 }} /></Card></section>
+  return <section className="profile-workspace-grid"><Card className="workspace-card" title={`${month} 考勤日历`} extra={canOpenAttendanceCenter ? <Button type="link" onClick={onOpenAttendanceCenter}>前往考勤中心</Button> : undefined}><Calendar fullscreen={false} value={dayjs(`${month}-01`)} onPanelChange={(value) => onMonthChange(value.format('YYYY-MM'))} cellRender={(date: Dayjs, info) => info.type === 'date' ? <AttendanceCell record={recordsByDate.get(date.format('YYYY-MM-DD'))} /> : info.originNode} /></Card><Card className="workspace-card" title="假期余额">{data.leaveBalances.length ? <Descriptions column={1} items={data.leaveBalances.map((item) => ({ key: item.leaveType, label: item.leaveType, children: `${item.remainingHours ?? '--'} 小时` }))} /> : <Empty image={<img src={emptyNoData} alt="" />} description="暂无假期余额" />}</Card><Card className="workspace-card profile-workspace-wide" title="打卡记录"><Table rowKey="id" columns={columns} dataSource={data.records} pagination={{ pageSize: 10 }} scroll={{ x: 760 }} /></Card></section>
 }
 
 function AttendanceCell({ record }: { record?: AttendanceRecord }) { return <div className={record?.status === 'NORMAL' ? 'attendance-calendar-dot is-normal' : record ? 'attendance-calendar-dot is-abnormal' : 'attendance-calendar-dot'}>{record ? <small>{record.checkType === 'ON_DUTY' ? '上班' : '下班'}</small> : null}</div> }

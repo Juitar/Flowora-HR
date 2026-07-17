@@ -2,6 +2,7 @@ import { ArrowRightOutlined, BellOutlined, BulbOutlined, ClockCircleOutlined, Re
 import { Alert, Button, Card, Empty, Skeleton, Space, Tag, Typography, message } from 'antd'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { profilePaths } from '../../../app/routePaths'
 import HeroArtwork from '../../../assets/illustrations/heroes/hero_main.svg?react'
 import LeafBlue from '../../../assets/illustrations/elements/leaf-variants/leaf-blue.svg?react'
 import LeafPurple from '../../../assets/illustrations/elements/leaf-variants/leaf-purple.svg?react'
@@ -100,13 +101,13 @@ export default function DashboardPage() {
     </section>
     {error && <Alert showIcon type="error" message="个人摘要加载失败" description={error} action={<Button size="small" icon={<ReloadOutlined />} onClick={() => void reload()}>重试</Button>} />}
     <section className="dashboard-grid dashboard-real-grid" aria-label="真实数据摘要">
-      <DashboardDataCard title="个人档案" loading={loading} data={asRecord(dashboard?.profile)} fallback="暂无可展示的档案摘要" action={canOpenProfile ? <Button type="link" onClick={() => navigate('/profile?tab=info')}>查看资料</Button> : undefined}>
+      <DashboardDataCard title="个人档案" loading={loading} data={asRecord(dashboard?.profile)} fallback="暂无可展示的档案摘要" action={canOpenProfile ? <Button type="link" onClick={() => navigate(profilePaths.info)}>查看资料</Button> : undefined}>
         {(value) => { const profile = asRecord(value); return <Space direction="vertical" size={4}><Typography.Text strong>{stringValue(asRecord(profile?.personalInfo), 'name') ?? user?.realName ?? '--'}</Typography.Text><Typography.Text type="secondary">工号：{stringValue(profile, 'employeeNo') ?? '--'}</Typography.Text><Typography.Text type="secondary">入职日期：{stringValue(profile, 'hireDate') ?? '--'}</Typography.Text></Space> }}
       </DashboardDataCard>
-      <DashboardDataCard title="本月考勤" loading={loading} data={asRecord(dashboard?.attendance)} fallback="考勤摘要暂不可用" action={canOpenProfile ? <Button type="link" onClick={() => navigate('/profile?tab=attendance')}>查看考勤</Button> : undefined}>
+      <DashboardDataCard title="本月考勤" loading={loading} data={asRecord(dashboard?.attendance)} fallback="考勤摘要暂不可用" action={canOpenProfile ? <Button type="link" onClick={() => navigate(profilePaths.attendance)}>查看考勤</Button> : undefined}>
         {(value) => { const attendance = asRecord(value); return <Space direction="vertical" size={4}><Typography.Text strong>{stringValue(attendance, 'month') ?? '--'}</Typography.Text><Typography.Text type="secondary">本月记录：{attendance ? arrayValue(attendance, 'records').length : 0} 条</Typography.Text><Typography.Text type="secondary">假期余额：{attendance ? arrayValue(attendance, 'leaveBalances').length : 0} 类</Typography.Text></Space> }}
       </DashboardDataCard>
-      <DashboardDataCard title="我的工资条" loading={loading} data={dashboard?.payslips} fallback="暂无可查看工资条" action={canOpenProfile ? <Button type="link" onClick={() => navigate('/profile?tab=payslips')}>查看工资条</Button> : undefined}>
+      <DashboardDataCard title="我的工资条" loading={loading} data={dashboard?.payslips} fallback="暂无可查看工资条" action={canOpenProfile ? <Button type="link" onClick={() => navigate(profilePaths.payslips)}>查看工资条</Button> : undefined}>
         {(payslips) => <Space direction="vertical" size={4}><Typography.Text strong>本年可查看：{Array.isArray(payslips) ? payslips.length : 0} 份</Typography.Text><Typography.Text type="secondary">明细与金额需在个人中心完成二次验证后查看。</Typography.Text></Space>}
       </DashboardDataCard>
       <Card className="glass-card dashboard-card" bordered={false} title="通知摘要" extra={<Button type="link" onClick={() => window.dispatchEvent(new Event('open-notifications'))}>查看全部</Button>}>
