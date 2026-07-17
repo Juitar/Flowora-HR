@@ -28,7 +28,7 @@ import {
 import type { ColumnsType } from 'antd/es/table'
 import type { Dayjs } from 'dayjs'
 import dayjs from 'dayjs'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { ApiError } from '../../../shared/http/client'
 import { useAuthStore } from '../../auth/store'
@@ -68,6 +68,12 @@ function statusCount(summary: ProcessStatisticsSummary | null, status: string) {
   return summary?.submittedInstanceStatusCounts.find((item) => item.status === status)?.count ?? 0
 }
 
+function dateRangeFromQuery(dateFrom?: string, dateTo?: string): DateRange {
+  const from = dateFrom && dayjs(dateFrom, 'YYYY-MM-DD', true).isValid() ? dayjs(dateFrom) : null
+  const to = dateTo && dayjs(dateTo, 'YYYY-MM-DD', true).isValid() ? dayjs(dateTo) : null
+  return from || to ? [from, to] : null
+}
+
 export default function ApprovalPage() {
   const navigate = useNavigate()
   const permissions = useAuthStore((state) => state.permissions)
@@ -93,11 +99,9 @@ export default function ApprovalPage() {
   const [draftType, setDraftType] = useState(processType)
   const [draftStatus, setDraftStatus] = useState(status)
   const [draftKeyword, setDraftKeyword] = useState(keyword ?? '')
-  const dateRange = useMemo<DateRange>(() => {
-    const from = dateFrom && dayjs(dateFrom, 'YYYY-MM-DD', true).isValid() ? dayjs(dateFrom) : null
-    const to = dateTo && dayjs(dateTo, 'YYYY-MM-DD', true).isValid() ? dayjs(dateTo) : null
-    return from || to ? [from, to] : null
-  }, [dateFrom, dateTo])
+  const [draftDateRange, setDraftDateRange] = useState<DateRange>(
+    () => dateRangeFromQuery(dateFrom, dateTo),
+  )
   const [rows, setRows] = useState<Row[]>([])
   const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(false)
@@ -124,7 +128,8 @@ export default function ApprovalPage() {
     setDraftType(processType)
     setDraftStatus(status)
     setDraftKeyword(keyword ?? '')
-  }, [keyword, processType, status, tab])
+    setDraftDateRange(dateRangeFromQuery(dateFrom, dateTo))
+  }, [dateFrom, dateTo, keyword, processType, status, tab])
 
   const typeName = useCallback((value: string) => definitions.find((item) => item.processType === value)?.displayName || value, [definitions])
 
@@ -146,6 +151,7 @@ export default function ApprovalPage() {
       setTotal(result.total)
     } catch (cause) {
       setRows([])
+      setTotal(0)
       setError(cause instanceof Error ? cause.message : '审批列表加载失败')
     } finally {
       setLoading(false)
@@ -233,6 +239,8 @@ export default function ApprovalPage() {
     processType: draftType,
     status: tab === 'pending' ? undefined : draftStatus,
     keyword: draftKeyword.trim() || undefined,
+    dateFrom: draftDateRange?.[0]?.format('YYYY-MM-DD'),
+    dateTo: draftDateRange?.[1]?.format('YYYY-MM-DD'),
     page: '1',
   })
 
@@ -240,6 +248,7 @@ export default function ApprovalPage() {
     setDraftType(undefined)
     setDraftStatus(undefined)
     setDraftKeyword('')
+    setDraftDateRange(null)
     updateQuery({ processType: undefined, status: undefined, keyword: undefined,
       dateFrom: undefined, dateTo: undefined, page: '1' })
   }
@@ -329,14 +338,13 @@ export default function ApprovalPage() {
       <div className="approval-filter-heading"><div><SearchOutlined /><span>筛选审批</span></div><small>日期范围按提交时间筛选全部结果</small></div>
       <div className="approval-filter-grid">
         <label><span>申请类型</span><Select allowClear placeholder="全部类型" value={draftType}
-          options={definitions.map((item) => ({ value: item.processType, label: `${item.displayName}${item.available ? '' : '（待接入）'}`, disabled: !item.available }))}
+          options={definitions.map((item) => ({ value: item.processType, label: item.displayName }))}
           onChange={setDraftType} /></label>
         <label><span>流程状态</span><Select allowClear disabled={tab === 'pending'} placeholder={tab === 'pending' ? '待处理' : '全部状态'} value={draftStatus}
           options={(tab === 'mine' ? ['RUNNING', 'APPROVED', 'REJECTED', 'CANCELLED'] : ['APPROVED', 'REJECTED', 'CANCELLED'])
             .map((value) => ({ value, label: statusLabel[value] }))} onChange={setDraftStatus} /></label>
-        <label><span>发起时间</span><DatePicker.RangePicker value={dateRange} onChange={(value) => updateQuery({
-          dateFrom: value?.[0]?.format('YYYY-MM-DD'), dateTo: value?.[1]?.format('YYYY-MM-DD'), page: '1',
-        })} /></label>
+        <label><span>发起时间</span><DatePicker.RangePicker value={draftDateRange}
+          onChange={(value) => setDraftDateRange(value as DateRange)} /></label>
         <label className="approval-keyword-filter"><span>关键词搜索</span><Input allowClear prefix={<SearchOutlined />} value={draftKeyword}
           placeholder="成员、审批单号、流程名称、业务数据" onChange={(event) => setDraftKeyword(event.target.value)} onPressEnter={applyFilters} /></label>
         <div className="approval-filter-actions"><Button onClick={resetFilters}>重置</Button><Button type="primary" icon={<SearchOutlined />} onClick={applyFilters}>查询</Button></div>
