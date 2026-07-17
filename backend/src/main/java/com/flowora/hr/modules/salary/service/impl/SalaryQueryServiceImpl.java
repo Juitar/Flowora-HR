@@ -12,6 +12,7 @@ import com.flowora.hr.modules.salary.vo.SalaryDetailView;
 import com.flowora.hr.modules.salary.vo.SalaryAccountView;
 import com.flowora.hr.modules.salary.vo.SalaryItemView;
 import com.flowora.hr.modules.salary.vo.SalaryAdjustmentView;
+import com.flowora.hr.modules.salary.vo.SalaryOverviewView;
 import com.flowora.hr.modules.salary.entity.Payslip;
 import com.flowora.hr.modules.salary.entity.SalaryAccount;
 import com.flowora.hr.modules.salary.entity.SalaryBatch;
@@ -32,7 +33,12 @@ import com.flowora.hr.modules.salary.service.SalaryQueryService;
 import org.springframework.stereotype.Service;
 
 import java.time.YearMonth;
+import java.math.BigDecimal;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import static com.flowora.hr.modules.salary.support.SalaryAccountScopeCodec.decode;
 
 @Service
@@ -153,6 +159,80 @@ public class SalaryQueryServiceImpl implements SalaryQueryService {
                         .orderByDesc(Payslip::getSalaryMonth))
                 .stream().map(item -> new PayslipListView(item.getId(), item.getSalaryMonth(), item.getNetSalary(),
                         item.getPublishStatus(), item.getFirstReadTime())).toList();
+    }
+
+    @Override
+    public SalaryOverviewView overview(String month, List<Long> employeeIds) {
+        YearMonth selected;
+        try {
+            selected = YearMonth.parse(month);
+        } catch (RuntimeException exception) {
+            throw invalid("薪资月份不合法");
+        }
+        if (employeeIds == null || employeeIds.isEmpty()) {
+            return emptyOverview(month);
+        }
+        Set<Long> allowedEmployees = new LinkedHashSet<>(employeeIds);
+        List<SalaryBatchMember> members = memberMapper.selectList(new LambdaQueryWrapper<SalaryBatchMember>()
+                .in(SalaryBatchMember::getEmployeeId, allowedEmployees));
+        Set<Long> batchIds = members.stream().map(SalaryBatchMember::getBatchId)
+                .collect(java.util.stream.Collectors.toCollection(LinkedHashSet::new));
+        if (batchIds.isEmpty()) return emptyOverview(month);
+
+        String trendStart = selected.minusMonths(5).toString();
+        List<SalaryBatch> allBatches = batchMapper.selectList(new LambdaQueryWrapper<SalaryBatch>()
+                .in(SalaryBatch::getId, batchIds)
+                .between(SalaryBatch::getSalaryMonth, trendStart, month)
+                .ne(SalaryBatch::getStatus, "CANCELED")
+                .orderByAsc(SalaryBatch::getSalaryMonth, SalaryBatch::getId));
+        Map<Long, SalaryBatch> batchesById = allBatches.stream()
+                .collect(java.util.stream.Collectors.toMap(SalaryBatch::getId, item -> item));
+        List<SalaryBatch> currentBatches = allBatches.stream()
+                .filter(item -> month.equals(item.getSalaryMonth())).toList();
+        Set<Long> visibleBatchIds = batchesById.keySet();
+        if (visibleBatchIds.isEmpty()) return emptyOverview(month);
+
+        List<Payslip> payslips = payslipMapper.selectList(new LambdaQueryWrapper<Payslip>()
+                .in(Payslip::getBatchId, visibleBatchIds)
+                .in(Payslip::getEmployeeId, allowedEmployees));
+        List<Payslip> currentPayslips = payslips.stream()
+                .filter(item -> month.equals(item.getSalaryMonth())).toList();
+        Map<String, Integer> statusCounts = new LinkedHashMap<>();
+        currentBatches.forEach(item -> statusCounts.merge(item.getStatus(), 1, Integer::sum));
+        List<SalaryOverviewView.StatusValue> statuses = statusCounts.entrySet().stream()
+                .map(entry -> new SalaryOverviewView.StatusValue(entry.getKey(), entry.getValue())).toList();
+
+        Map<String, BigDecimal> trend = new LinkedHashMap<>();
+        for (int offset = 5; offset >= 0; offset--) {
+            trend.put(selected.minusMonths(offset).toString(), BigDecimal.ZERO.setScale(2));
+        }
+        payslips.forEach(item -> trend.computeIfPresent(item.getSalaryMonth(),
+                (key, value) -> value.add(value(item.getNetSalary()))));
+        List<SalaryOverviewView.TrendValue> values = trend.entrySet().stream()
+                .map(entry -> new SalaryOverviewView.TrendValue(entry.getKey(), entry.getValue())).toList();
+        return new SalaryOverviewView(month, currentBatches.size(),
+                Math.toIntExact(currentPayslips.stream().map(Payslip::getEmployeeId).distinct().count()),
+                sum(currentPayslips, Payslip::getGrossSalary),
+                sum(currentPayslips, Payslip::getDeductionAmount),
+                sum(currentPayslips, Payslip::getTaxAmount),
+                sum(currentPayslips, Payslip::getNetSalary), statuses, values);
+    }
+
+    private SalaryOverviewView emptyOverview(String month) {
+        return new SalaryOverviewView(month, 0, 0, zero(), zero(), zero(), zero(), List.of(), List.of());
+    }
+
+    private BigDecimal sum(List<Payslip> values,
+                           java.util.function.Function<Payslip, BigDecimal> extractor) {
+        return values.stream().map(extractor).map(this::value).reduce(zero(), BigDecimal::add);
+    }
+
+    private BigDecimal value(BigDecimal value) {
+        return value == null ? zero() : value;
+    }
+
+    private BigDecimal zero() {
+        return BigDecimal.ZERO.setScale(2);
     }
 
     private SalaryBatchView view(SalaryBatch item) {

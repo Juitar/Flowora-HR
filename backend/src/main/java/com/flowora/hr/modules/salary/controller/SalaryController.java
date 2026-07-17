@@ -101,6 +101,15 @@ public class SalaryController {
         return Result.success(queryService.accounts(page, size, status, keyword));
     }
 
+    @GetMapping("/overview")
+    @PreAuthorize("hasAnyAuthority('salary:batch:create','salary:batch:calculate','salary:payslip:publish')")
+    public Result<?> overview(@RequestParam String month) {
+        String permission = grantedPermission(
+                "salary:batch:create", "salary:batch:calculate", "salary:payslip:publish");
+        List<Long> employeeIds = current().resolveEmployeeScope(permission, List.of());
+        return Result.success(queryService.overview(month, employeeIds));
+    }
+
     @PostMapping("/items")
     @PreAuthorize("hasAuthority('salary:item:manage')")
     public Result<?> createItem(@Valid @RequestBody SalaryItemCommand command) {
