@@ -6387,6 +6387,45 @@ body {
   grid-column: 1 / -1;
 }
 
+.profile-home-hero,
+.profile-subpage-header {
+  min-height: 170px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 30px 32px;
+}
+
+.profile-home-hero { position: relative; overflow: hidden; align-items: center; min-height: 228px; }
+.profile-home-hero-copy { position: relative; z-index: 2; display: grid; gap: 4px; max-width: min(58%, 620px); }
+.profile-home-hero-actions { margin-top: 14px; }
+.profile-home-hero-art { position: absolute; z-index: 1; right: -8px; bottom: -8px; width: min(42%, 460px); height: 100%; pointer-events: none; }
+.profile-home-hero-art svg { position: absolute; right: 0; bottom: 0; width: 100%; height: 92%; filter: drop-shadow(0 14px 22px rgba(70, 99, 161, 0.16)); }
+
+.profile-home-hero h1.ant-typography,
+.profile-subpage-header h2.ant-typography { margin: 6px 0; }
+.profile-entry-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.profile-entry-card { min-height: 126px; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 14px; border: 1px solid var(--border-light); border-radius: 14px; padding: 18px; background: var(--surface-light); color: var(--text-primary-light); cursor: pointer; text-align: left; transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease; }
+.profile-entry-card:hover, .profile-entry-card:focus-visible { transform: translateY(-2px); border-color: color-mix(in srgb, var(--accent-blue) 45%, var(--border-light)); box-shadow: var(--shadow-soft); outline: none; }
+.profile-entry-card > span:nth-child(2) { display: grid; gap: 5px; }
+.profile-entry-card small { color: var(--text-secondary-light); line-height: 1.55; }
+.profile-entry-icon { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 12px; background: color-mix(in srgb, var(--accent-blue) 12%, transparent); color: var(--accent-blue); font-size: 18px; }
+.profile-workspace-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr); gap: 18px; }
+.profile-workspace-wide { grid-column: 1 / -1; }
+.security-action-list { display: grid; gap: 4px; }
+.security-action-list > div { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 74px; padding: 12px 0; border-bottom: 1px solid var(--border-light); }
+.security-action-list > div:last-child { border-bottom: 0; }
+.security-action-list > div > .anticon { color: var(--accent-blue); font-size: 18px; }
+.security-action-list span { display: grid; gap: 4px; }
+.security-action-list small { color: var(--text-secondary-light); line-height: 1.5; }
+.attendance-calendar-dot { min-height: 18px; display: grid; place-items: center; }
+.attendance-calendar-dot small { width: 6px; height: 6px; overflow: hidden; border-radius: 50%; background: var(--text-secondary-light); color: transparent; }
+.attendance-calendar-dot.is-normal small { background: var(--accent-mint); }
+.attendance-calendar-dot.is-abnormal small { background: var(--ant-color-error, #ff7875); }
+.profile-payslip-list .ant-list-item { padding: 16px 10px; border-radius: 12px; transition: background .18s ease; }
+.profile-payslip-list .ant-list-item:hover { background: color-mix(in srgb, var(--accent-blue) 7%, transparent); }
+
 .profile-edit-form {
   margin-top: 20px;
 }
@@ -6426,6 +6465,17 @@ body {
   .profile-content-grid {
     grid-template-columns: minmax(0, 1fr);
   }
+
+  .profile-home-hero,
+  .profile-subpage-header { min-height: 0; padding: 24px; align-items: flex-start; flex-direction: column; }
+  .profile-home-hero { min-height: 220px; overflow: hidden; }
+  .profile-home-hero-copy { max-width: 74%; }
+  .profile-home-hero-art { width: 56%; opacity: .55; }
+  .security-action-list > div { grid-template-columns: 24px minmax(0, 1fr); }
+  .security-action-list > div > .ant-btn { grid-column: 2; justify-self: start; }
+  .profile-entry-grid,
+  .profile-workspace-grid { grid-template-columns: minmax(0, 1fr); }
+  .profile-workspace-wide { grid-column: auto; }
 
   .dashboard-real-grid {
     grid-template-columns: minmax(0, 1fr);
