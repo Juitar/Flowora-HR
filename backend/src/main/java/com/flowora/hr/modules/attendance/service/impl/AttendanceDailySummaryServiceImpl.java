@@ -103,10 +103,28 @@ public class AttendanceDailySummaryServiceImpl implements AttendanceDailySummary
                         .lt(LeaveRequest::getStartTime, dayEnd)
                         .gt(LeaveRequest::getEndTime, dayStart))
                 .stream()
-                .map(request -> durationAllocator.allocateLeave(request.getStartTime(), request.getEndTime(),
-                                request.getDurationHours(), workCalendarQueryService::isWorkday)
-                        .getOrDefault(workDate, BigDecimal.ZERO))
+                .map(request -> approvedLeaveHours(request, workDate))
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
+    }
+
+    private BigDecimal approvedLeaveHours(LeaveRequest request, LocalDate workDate) {
+        try {
+            return durationAllocator.allocateLeave(request.getStartTime(), request.getEndTime(),
+                    request.getDurationHours(), workCalendarQueryService::isWorkday)
+                    .getOrDefault(workDate, BigDecimal.ZERO);
+        } catch (com.flowora.hr.common.exception.BusinessException exception) {
+            if (!"请假时长超过起止区间内可分配的工作日时长".equals(exception.getMessage())) throw exception;
+            // 工作日历在审批后被调整时，不让历史请假数据阻断排班保存；按当前有效工作日容量收敛。
+            long workdays = request.getStartTime().toLocalDate().datesUntil(
+                            request.getEndTime().toLocalDate().plusDays(1))
+                    .filter(workCalendarQueryService::isWorkday).count();
+            if (workdays == 0 || !workCalendarQueryService.isWorkday(workDate)) return BigDecimal.ZERO;
+            BigDecimal capped = request.getDurationHours().min(new BigDecimal("8.00")
+                    .multiply(BigDecimal.valueOf(workdays)));
+            return durationAllocator.allocateLeave(request.getStartTime(), request.getEndTime(), capped,
+                            workCalendarQueryService::isWorkday)
+                    .getOrDefault(workDate, BigDecimal.ZERO);
+        }
     }
 
     private BigDecimal approvedOvertimeHours(Long employeeId, LocalDate workDate) {
