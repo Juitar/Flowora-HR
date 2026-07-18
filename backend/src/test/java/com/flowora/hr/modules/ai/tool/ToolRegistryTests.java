@@ -3,6 +3,8 @@ package com.flowora.hr.modules.ai.tool;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.flowora.hr.common.security.CurrentUser;
+import com.flowora.hr.common.exception.BusinessException;
+import com.flowora.hr.common.exception.ErrorCodes;
 import com.flowora.hr.modules.attendance.service.AttendanceQueryService;
 import org.junit.jupiter.api.Test;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
@@ -134,6 +136,22 @@ class ToolRegistryTests {
         CurrentUser user = new CurrentUser(1L, 7L, "employee", Set.of("report:personal:view"));
 
         assertEquals(2, registry.available(user, "/dashboard").size());
+    }
+
+    @Test
+    void convertsExpectedBusinessUnavailabilityIntoABlockedToolResult() {
+        BusinessTool unavailable = new BusinessTool() {
+            @Override public String code() { return "profile.unavailable"; }
+            @Override public ToolResult execute(CurrentUser user, JsonNode input) { throw new BusinessException(ErrorCodes.NOT_FOUND, "当前账号未绑定员工档案"); }
+        };
+        ToolRegistry registry = new ToolRegistry(List.of(unavailable));
+        ToolExecutionBudget budget = new ToolExecutionBudget(); budget.beginRound();
+
+        BusinessTool.ToolResult result = registry.execute(new CurrentUser(1L, null, "admin", Set.of("ai:assistant:use")),
+                "/dashboard", "profile.unavailable", null, budget);
+
+        assertEquals("BLOCKED", result.status());
+        assertEquals("TOOL_DATA_UNAVAILABLE", result.warning());
     }
 
     private String exhaustBudget(ToolExecutionBudget budget) {

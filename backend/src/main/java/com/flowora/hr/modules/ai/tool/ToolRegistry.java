@@ -1,6 +1,8 @@
 package com.flowora.hr.modules.ai.tool;
 
 import com.flowora.hr.common.security.CurrentUser;
+import com.flowora.hr.common.exception.BusinessException;
+import com.flowora.hr.common.exception.ErrorCodes;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -105,8 +107,14 @@ public class ToolRegistry {
             Thread.currentThread().interrupt();
             return new BusinessTool.ToolResult("FAILED", null, null, "TOOL_INTERRUPTED");
         } catch (ExecutionException exception) {
+            Throwable cause = exception.getCause();
+            if (cause instanceof BusinessException business) {
+                if (business.getCode() == ErrorCodes.FORBIDDEN) return new BusinessTool.ToolResult("BLOCKED", null, null, "TOOL_PERMISSION_DENIED");
+                if (business.getCode() == ErrorCodes.NOT_FOUND) return new BusinessTool.ToolResult("BLOCKED", null, null, "TOOL_DATA_UNAVAILABLE");
+                if (business.getCode() == ErrorCodes.INVALID_REQUEST) return new BusinessTool.ToolResult("BLOCKED", null, null, "TOOL_INPUT_INVALID");
+            }
             log.warn("AI tool execution failed, toolCode={}, errorType={}", code,
-                    exception.getCause() == null ? exception.getClass().getSimpleName() : exception.getCause().getClass().getSimpleName());
+                    cause == null ? exception.getClass().getSimpleName() : cause.getClass().getSimpleName());
             return new BusinessTool.ToolResult("FAILED", null, null, "TOOL_EXECUTION_FAILED");
         }
     }

@@ -486,8 +486,9 @@ public class AiAssistantServiceImpl implements AiAssistantService {
     private String toolUnavailableResponse(String toolCode, String status, String warning) {
         String reason = switch (Objects.toString(warning, "")) {
             case "TOOL_PERMISSION_DENIED" -> "当前账号没有这项数据的访问权限";
-            case "TOOL_ROUTE_UNSUPPORTED" -> "当前页面不支持调用这项数据";
             case "TOOL_UNKNOWN" -> "系统未登记这项数据工具";
+            case "TOOL_INPUT_REQUIRED", "TOOL_INPUT_INVALID" -> "还需要补充查询对象或条件";
+            case "TOOL_DATA_UNAVAILABLE" -> "当前账号尚未关联可读取的业务档案或对象";
             default -> "BLOCKED".equals(status) ? "数据访问被阻止" : "数据读取失败";
         };
         return "未能读取“" + toolCode + "”的真实数据：" + reason + (warning == null ? "。" : "（" + warning + "）。");
@@ -570,8 +571,12 @@ public class AiAssistantServiceImpl implements AiAssistantService {
     }
 
     private void publishTool(ActiveStream active, String name, String code, String status, String warning) throws Exception {
-        publish(active, name, nextEvent(active, status, null, null, null, null,
-                Map.of("toolCode", code, "status", status), warning == null ? null : List.of(warning)));
+        Map<String, Object> action = new java.util.LinkedHashMap<>();
+        action.put("toolCode", code);
+        action.put("status", status);
+        if (warning != null) action.put("warning", warning);
+        publish(active, name, nextEvent(active, status, null, null, null, null, action,
+                warning == null ? null : List.of(warning)));
     }
 
     private void publishAction(ActiveStream active, Map<String, Object> action) throws Exception {
@@ -589,6 +594,14 @@ public class AiAssistantServiceImpl implements AiAssistantService {
         ObjectNode input = objectMapper.createObjectNode();
         input.put("month", Objects.toString(context.uiState() == null ? null : context.uiState().get("month"), ""));
         JsonNode slots = decision.slots();
+        if (slots != null && slots.isObject()) {
+            for (String field : List.of("departmentId", "positionId", "sourceId", "targetId", "leftRoleId", "rightRoleId", "processId", "instanceId", "fileId")) {
+                if (slots.path(field).canConvertToLong() && slots.path(field).asLong() > 0) input.put(field, slots.path(field).asLong());
+            }
+            if (slots.path("hours").canConvertToInt()) input.put("hours", Math.max(24, Math.min(168, slots.path("hours").asInt())));
+            String key = slots.path("key").asText("").trim();
+            if (key.matches("[A-Za-z][A-Za-z0-9_.-]{1,63}")) input.put("key", key);
+        }
         if (slots != null && slots.path("employeeId").canConvertToLong() && slots.path("employeeId").asLong() > 0) {
             input.put("employeeId", slots.path("employeeId").asLong());
         } else if (context.entity() != null && "EMPLOYEE".equalsIgnoreCase(Objects.toString(context.entity().get("type"), ""))) {
@@ -736,7 +749,26 @@ public class AiAssistantServiceImpl implements AiAssistantService {
         active.message.setLastSequence(active.message.getLastSequence() + 1);
         int updated = messages.finalizeMessage(active.message.getId(), active.message.getContentSummary(), active.message.getStatus(),
                 active.message.getLastSequence(), active.message.getWarnings(), errorCode);
-        if (updated != 1) return;
+        if (updated != 1) {
+            // A concurrent cancellation or timeout already won the conditional update. Always
+            // close this subscriber with the persisted terminal state instead of stranding the UI.
+            AiMessage stored = messages.selectById(active.message.getId());
+            if (stored != null && !Set.of("PENDING", "STREAMING").contains(stored.getStatus())) {
+                SseEmitter emitter = active.emitter;
+                if (emitter != null) {
+                    sendEvent(emitter, "message.end", terminalEvent(stored));
+                    emitter.complete();
+                }
+                return;
+            }
+            active.message.setStatus("FAILED");
+            active.message.setErrorCode("AI_CONFLICT");
+            publish(active, "error", new AiStreamEvent(active.message.getId(), active.message.getParentMessageId(),
+                    active.message.getSessionId(), active.message.getRequestId(), active.message.getLastSequence(), "FAILED",
+                    null, null, "AI_CONFLICT", null, null, active.message.getWarnings()));
+            if (active.emitter != null) active.emitter.complete();
+            return;
+        }
         publish(active, eventName, new AiStreamEvent(active.message.getId(),
                 active.message.getParentMessageId(), active.message.getSessionId(), active.message.getRequestId(),
                 active.message.getLastSequence(), active.message.getStatus(), null, null, errorCode,
