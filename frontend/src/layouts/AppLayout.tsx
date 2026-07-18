@@ -1,4 +1,4 @@
-import { ArrowRightOutlined, BellOutlined, LogoutOutlined, MenuFoldOutlined, MenuUnfoldOutlined, MoonOutlined, SafetyCertificateOutlined, SearchOutlined, SunOutlined } from '@ant-design/icons'
+import { ArrowRightOutlined, BellOutlined, LogoutOutlined, MenuFoldOutlined, MenuUnfoldOutlined, MoonOutlined, SearchOutlined, SunOutlined } from '@ant-design/icons'
 import { Avatar, Badge, Button, ConfigProvider, Input, Layout, Menu, Tooltip, Typography, theme } from 'antd'
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useState, useEffect, useMemo, useRef } from 'react'
@@ -71,26 +71,6 @@ const darkTheme = {
     Card: { headerFontSize: 16 },
     Button: { primaryShadow: '0 8px 18px rgba(0, 0, 0, 0.35)' },
   },
-}
-
-// 权限匹配规则
-function getPermissionBadgeText(pathname: string): string | null {
-  if (pathname.startsWith('/organization')) {
-    return '管理视图 / 普通员工不可见'
-  }
-  if (pathname.startsWith('/hr/flows')) {
-    return '仅 HR 可见'
-  }
-  if (pathname.startsWith('/attendance')) {
-    return '授权管理视图 / 普通员工不可见'
-  }
-  if (pathname.startsWith('/reports')) {
-    return '洞察视图 / 普通员工不可见'
-  }
-  if (pathname.startsWith('/system')) {
-    return '仅系统管理员可见'
-  }
-  return null
 }
 
 export function AppLayout() {
@@ -176,7 +156,6 @@ export function AppLayout() {
   )
 
   const currentTitle = pages[location.pathname]?.title ?? (selectedKey ? pages[selectedKey]?.title : undefined) ?? 'Flowora HR'
-  const permissionBadge = getPermissionBadgeText(location.pathname)
   const floraTodoCount = floraTodos?.total ?? floraTodos?.items?.length ?? 0
   const firstFloraTodo = floraTodos?.items?.find((item) => isInternalRoute(item.route))
   const openFlora = () => { setFloraOpen(true); setFloraState('listening') }
@@ -244,12 +223,6 @@ export function AppLayout() {
                 />
               </div>
             ))}
-            {!collapsed && location.pathname.startsWith('/organization') && (
-              <div className="organization-sidebar-note">
-                <div><SafetyCertificateOutlined /><strong>管理视图</strong></div>
-                <span>普通员工不可见</span>
-              </div>
-            )}
             {!collapsed && (
               <div className="sidebar-footer-decor">
                 {themeMode === 'light' ? (
@@ -267,10 +240,7 @@ export function AppLayout() {
           <Layout className="app-main-layout">
             <Header className="topbar">
               <Button className="collapse-button" type="text" icon={collapsed ? <MenuUnfoldOutlined /> : <MenuFoldOutlined />} onClick={() => setCollapsed(!collapsed)} />
-              <Typography.Title level={3} className="topbar-title">
-                {currentTitle}
-                {permissionBadge && <span className="permission-badge">{permissionBadge}</span>}
-              </Typography.Title>
+              <Typography.Title level={3} className="topbar-title">{currentTitle}</Typography.Title>
               <Input className="global-search" prefix={<SearchOutlined />}
                 placeholder={location.pathname.startsWith('/approvals')
                   ? '搜索成员、审批单号、流程名称或业务数据'
