@@ -1,5 +1,6 @@
 import { Chart } from '@antv/g2'
 import { Empty } from 'antd'
+import EmptyNoData from '../../../assets/illustrations/empties/empty-no-data.svg?react'
 import { useEffect, useRef } from 'react'
 import type { SalaryOverview } from '../types/salary'
 
@@ -25,7 +26,7 @@ export function SalaryStatusChart({ data }: { data: SalaryOverview['statusDistri
     chart.render()
     return () => { chart.destroy() }
   }, [data])
-  return data.length ? <div ref={ref} className="salary-overview-chart" aria-label="薪资批次状态分布图" /> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="本月暂无薪资批次" />
+  return data.length ? <div ref={ref} className="salary-overview-chart" aria-label="薪资批次状态分布图" /> : <Empty image={<EmptyNoData aria-hidden="true" />} description="本月暂无薪资批次" />
 }
 
 export function SalaryNetTrendChart({ data }: { data: SalaryOverview['netSalaryTrend'] }) {
@@ -40,5 +41,5 @@ export function SalaryNetTrendChart({ data }: { data: SalaryOverview['netSalaryT
     chart.render()
     return () => { chart.destroy() }
   }, [data])
-  return data.length ? <div ref={ref} className="salary-overview-chart" aria-label="近六个月实发金额趋势图" /> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无历史薪资结果" />
+  return data.length ? <div ref={ref} className="salary-overview-chart" aria-label="近六个月实发金额趋势图" /> : <Empty image={<EmptyNoData aria-hidden="true" />} description="暂无历史薪资结果" />
 }

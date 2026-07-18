@@ -9,6 +9,7 @@ import {
   ReloadOutlined,
   SearchOutlined,
 } from '@ant-design/icons'
+import EmptyNoRecords from '../../../assets/illustrations/empties/empty-no-records.svg?react'
 import {
   Alert,
   Breadcrumb,
@@ -367,7 +368,7 @@ export default function ApprovalPage() {
       {error && <Alert type="error" showIcon message={error} action={<Button onClick={() => void loadList()}>重试</Button>} />}
       {loading ? <ApprovalListSkeleton /> : <Table<Row> className="approval-table" rowKey={(row) => isTask(row) ? row.taskId : row.instanceId}
         columns={columns} dataSource={rows} scroll={{ x: 1080 }}
-        locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无审批记录" /> }}
+        locale={{ emptyText: <Empty image={<EmptyNoRecords aria-hidden="true" />} description="暂无审批记录" /> }}
         pagination={{ current: page, pageSize: PAGE_SIZE, total, showSizeChanger: false, showTotal: (count) => `共 ${count} 条`, onChange: (next) => updateQuery({ page: String(next) }) }} />}
     </Card>
 

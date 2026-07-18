@@ -4,7 +4,7 @@ import type { ColumnsType } from 'antd/es/table'
 import { useCallback, useEffect, useState } from 'react'
 import { useAuthStore } from '../../auth/store'
 import { ApiError } from '../../../shared/http/client'
-import emptyNoConfig from '../../../assets/illustrations/empties/empty-no-config.svg?url'
+import EmptyNoConfig from '../../../assets/illustrations/empties/empty-no-config.svg?react'
 import { systemApi, type NotificationChannel, type NotificationTemplate, type NotificationTemplatePayload } from '../api'
 import { SystemPageHeader } from './SystemPageHeader'
 
@@ -39,7 +39,7 @@ export default function NotificationTemplatePage() {
   return <main className="system-page">
     <SystemPageHeader title="通知模板" description="维护已确认的站内信与邮件模板，保存后由后续业务通知使用。" />
     <Card className="workspace-card" extra={<Space><Button type="primary" icon={<PlusOutlined />} onClick={() => setEditing('new')}>新增模板</Button><Button icon={<ReloadOutlined />} onClick={() => void load()}>刷新</Button></Space>}>
-      {error ? <Alert type="error" showIcon message="加载失败" description={error} action={<Button size="small" onClick={() => void load()}>重试</Button>} /> : templates === null ? <Skeleton active /> : <Table rowKey="id" columns={columns} dataSource={templates} pagination={false} scroll={{ x: 980 }} locale={{ emptyText: <Empty image={<img src={emptyNoConfig} alt="" />} description="暂无通知模板" /> }} />}
+      {error ? <Alert type="error" showIcon message="加载失败" description={error} action={<Button size="small" onClick={() => void load()}>重试</Button>} /> : templates === null ? <Skeleton active /> : <Table rowKey="id" columns={columns} dataSource={templates} pagination={false} scroll={{ x: 980 }} locale={{ emptyText: <Empty image={<EmptyNoConfig aria-hidden="true" />} description="暂无通知模板" /> }} />}
     </Card>
     <TemplateDrawer value={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); void load() }} />
   </main>

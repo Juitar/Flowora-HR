@@ -19,7 +19,8 @@ import dayjs, { type Dayjs } from 'dayjs'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { ApiError } from '../../../shared/http/client'
-import emptyNoData from '../../../assets/illustrations/empties/empty-no-data.svg?url'
+import EmptyNoData from '../../../assets/illustrations/empties/empty-no-data.svg?react'
+import EmptyNoRecords from '../../../assets/illustrations/empties/empty-no-records.svg?react'
 import { useAuthStore } from '../../auth/store'
 import { profileApi } from '../api'
 import { aiApi } from '../../ai/api'
@@ -132,7 +133,7 @@ export default function ProfilePage() {
 
   if (loading) return <main className="profile-page"><Skeleton active paragraph={{ rows: 12 }} /></main>
   if (error) return <main className="profile-page"><Alert type="error" showIcon message="个人中心加载失败" description={error} action={<Button size="small" icon={<ReloadOutlined />} onClick={() => void reloadBase()}>重试</Button>} /></main>
-  if (!profile) return <main className="profile-page"><Empty image={<img src={emptyNoData} alt="" />} description="未关联员工档案，请联系 HR 完成员工档案关联。" /></main>
+  if (!profile) return <main className="profile-page"><Empty image={<EmptyNoData aria-hidden="true" />} description="未关联员工档案，请联系 HR 完成员工档案关联。" /></main>
 
   const canEdit = permissions.includes('profile:me:update')
   const title = view === 'home' ? '个人中心' : ({ info: '我的档案', attendance: '我的考勤', applications: '我的申请', payslips: '我的工资条', security: '账号安全' } as const)[view]
@@ -182,12 +183,12 @@ function AttendanceWorkspace({ data, loading, error, month, onMonthChange, onChe
   const columns: TableColumnsType<AttendanceRecord> = [{ title: '日期', dataIndex: 'workDate' }, { title: '类型', dataIndex: 'checkType' }, { title: '打卡时间', dataIndex: 'checkTime', render: (value) => value ? dayjs(value).format('MM-DD HH:mm') : '--' }, { title: '状态', dataIndex: 'status', render: (value) => <Tag>{value}</Tag> }, { title: '异常原因', dataIndex: 'abnormalReason', ellipsis: true }]
   if (loading) return <Skeleton active paragraph={{ rows: 9 }} />
   if (error) return <Alert type="error" showIcon message="考勤加载失败" description={error} />
-  if (!data) return <Empty image={<img src={emptyNoData} alt="" />} description="暂无考勤数据" />
-  return <section className="profile-workspace-grid"><MonthlyAttendanceSummaryCard summary={data.monthlySummary} /><Card className="workspace-card" title={`${month} 考勤日历`} extra={<Button type="link" onClick={onCheckin}>前往考勤中心</Button>}><Calendar fullscreen={false} value={dayjs(`${month}-01`)} onPanelChange={(value) => onMonthChange(value.format('YYYY-MM'))} cellRender={(date: Dayjs, info) => info.type === 'date' ? <AttendanceCell record={recordsByDate.get(date.format('YYYY-MM-DD'))} /> : info.originNode} /></Card><Card className="workspace-card" title="假期余额">{data.leaveBalances.length ? <Descriptions column={1} items={data.leaveBalances.map((item) => ({ key: item.leaveType, label: item.leaveType, children: `${item.remainingHours ?? '--'} 小时` }))} /> : <Empty image={<img src={emptyNoData} alt="" />} description="暂无假期余额" />}</Card><Card className="workspace-card profile-workspace-wide" title="打卡记录"><Table rowKey="id" columns={columns} dataSource={data.records} pagination={{ pageSize: 10 }} scroll={{ x: 760 }} /></Card></section>
+  if (!data) return <Empty image={<EmptyNoData aria-hidden="true" />} description="暂无考勤数据" />
+  return <section className="profile-workspace-grid"><MonthlyAttendanceSummaryCard summary={data.monthlySummary} /><Card className="workspace-card" title={`${month} 考勤日历`} extra={<Button type="link" onClick={onCheckin}>前往考勤中心</Button>}><Calendar fullscreen={false} value={dayjs(`${month}-01`)} onPanelChange={(value) => onMonthChange(value.format('YYYY-MM'))} cellRender={(date: Dayjs, info) => info.type === 'date' ? <AttendanceCell record={recordsByDate.get(date.format('YYYY-MM-DD'))} /> : info.originNode} /></Card><Card className="workspace-card" title="假期余额">{data.leaveBalances.length ? <Descriptions column={1} items={data.leaveBalances.map((item) => ({ key: item.leaveType, label: item.leaveType, children: `${item.remainingHours ?? '--'} 小时` }))} /> : <Empty image={<EmptyNoData aria-hidden="true" />} description="暂无假期余额" />}</Card><Card className="workspace-card profile-workspace-wide" title="打卡记录"><Table rowKey="id" columns={columns} dataSource={data.records} pagination={{ pageSize: 10 }} scroll={{ x: 760 }} /></Card></section>
 }
 
 function MonthlyAttendanceSummaryCard({ summary }: { summary: MonthlyAttendanceSummary | null }) {
-  if (!summary) return <Card className="workspace-card profile-workspace-wide profile-monthly-attendance-summary" title="本月考勤月报"><Empty image={<img src={emptyNoData} alt="" />} description="暂无本月月报" /></Card>
+  if (!summary) return <Card className="workspace-card profile-workspace-wide profile-monthly-attendance-summary" title="本月考勤月报"><Empty image={<EmptyNoData aria-hidden="true" />} description="暂无本月月报" /></Card>
   return <Card className="workspace-card profile-workspace-wide profile-monthly-attendance-summary" title="本月考勤月报"><Descriptions column={{ xs: 1, sm: 2, lg: 4 }} items={[
     { key: 'scheduled', label: '应出勤', children: `${summary.scheduledWorkDays ?? '--'} 天` },
     { key: 'actual', label: '实际出勤', children: `${summary.actualWorkDays ?? '--'} 天` },
@@ -231,13 +232,13 @@ function ApplicationsWorkspace({ permissions, canOpenResignationIntents, onNavig
   return <>
     <section className="profile-workspace-grid">
       <Card className="workspace-card profile-workspace-wide" title="新建申请" extra={canViewApprovals ? <Button type="link" onClick={() => onNavigate('/approvals?tab=mine')}>查看全部审批申请</Button> : null}>
-        {entries.length ? <List grid={{ gutter: 12, xs: 1, sm: 2, xl: 4 }} dataSource={entries} renderItem={(entry) => <List.Item><Button block className="profile-application-entry" icon={entry.icon} onClick={() => onNavigate(entry.route)}><span><strong>{entry.title}</strong><small>{entry.description}</small></span></Button></List.Item>} /> : <Empty image={<img src={emptyNoData} alt="" />} description="当前账号没有可发起的申请权限" />}
+        {entries.length ? <List grid={{ gutter: 12, xs: 1, sm: 2, xl: 4 }} dataSource={entries} renderItem={(entry) => <List.Item><Button block className="profile-application-entry" icon={entry.icon} onClick={() => onNavigate(entry.route)}><span><strong>{entry.title}</strong><small>{entry.description}</small></span></Button></List.Item>} /> : <Empty image={<EmptyNoData aria-hidden="true" />} description="当前账号没有可发起的申请权限" />}
       </Card>
       <Card className="workspace-card" title="审批申请摘要" extra={canViewApprovals ? <Button type="link" onClick={() => onNavigate('/approvals?tab=mine')}>审批中心</Button> : null}>
-        {!canViewApprovals ? <Alert type="info" showIcon message="暂无审批申请查看权限" /> : approvalError ? <Alert type="error" showIcon message="审批申请摘要加载失败" description={approvalError} /> : applications === null ? <Skeleton active paragraph={{ rows: 3 }} /> : !applications.length ? <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无本人审批申请" /> : <List size="small" dataSource={applications} renderItem={(item) => <List.Item><List.Item.Meta title={item.title} description={`${item.processType} · ${item.submittedAt}`} /><Tag>{item.status}</Tag></List.Item>} />}
+        {!canViewApprovals ? <Alert type="info" showIcon message="暂无审批申请查看权限" /> : approvalError ? <Alert type="error" showIcon message="审批申请摘要加载失败" description={approvalError} /> : applications === null ? <Skeleton active paragraph={{ rows: 3 }} /> : !applications.length ? <Empty image={<EmptyNoRecords aria-hidden="true" />} description="暂无本人审批申请" /> : <List size="small" dataSource={applications} renderItem={(item) => <List.Item><List.Item.Meta title={item.title} description={`${item.processType} · ${item.submittedAt}`} /><Tag>{item.status}</Tag></List.Item>} />}
       </Card>
       <Card className="workspace-card" title="离职意向摘要" extra={canOpenResignationIntents ? <Button type="link" onClick={() => onNavigate('/me/resignation-intents')}>查看全部</Button> : null}>
-        {!canOpenResignationIntents ? <Alert type="info" showIcon message="当前菜单未开放离职意向" /> : intentError ? <Alert type="error" showIcon message="离职意向加载失败" description={intentError} /> : intents === null ? <Skeleton active paragraph={{ rows: 3 }} /> : !intents.length ? <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无离职意向" /> : <List size="small" dataSource={intents} renderItem={(item) => <List.Item><List.Item.Meta title={item.intentNo} description={item.relatedProcessId ? `已关联流程：${item.relatedProcessId}` : '等待 HR 处理'} /><Tag>{item.statusDesc}</Tag></List.Item>} />}
+        {!canOpenResignationIntents ? <Alert type="info" showIcon message="当前菜单未开放离职意向" /> : intentError ? <Alert type="error" showIcon message="离职意向加载失败" description={intentError} /> : intents === null ? <Skeleton active paragraph={{ rows: 3 }} /> : !intents.length ? <Empty image={<EmptyNoRecords aria-hidden="true" />} description="暂无离职意向" /> : <List size="small" dataSource={intents} renderItem={(item) => <List.Item><List.Item.Meta title={item.intentNo} description={item.relatedProcessId ? `已关联流程：${item.relatedProcessId}` : '等待 HR 处理'} /><Tag>{item.statusDesc}</Tag></List.Item>} />}
       </Card>
     </section>
   </>
@@ -247,7 +248,7 @@ function AttendanceCell({ record }: { record?: AttendanceRecord }) { return <div
 
 function PayslipWorkspace({ payslips, loading, error, year, onYearChange, onSelect }: { payslips: Payslip[] | null; loading: boolean; error: string | null; year: number; onYearChange: (year: number) => void; onSelect: (item: Payslip) => void }) {
   const years = [dayjs().year(), dayjs().year() - 1, dayjs().year() - 2].map((value) => ({ value, label: `${value} 年` }))
-  return <Card className="workspace-card" title="工资条历史" extra={<Segmented value={year} options={years} onChange={(value) => onYearChange(Number(value))} />}>{loading ? <Skeleton active paragraph={{ rows: 8 }} /> : error ? <Alert type="error" showIcon message="工资条加载失败" description={error} /> : !payslips?.length ? <Empty image={<img src={emptyNoData} alt="" />} description="暂无可查看工资条" /> : <List className="profile-payslip-list" dataSource={payslips} renderItem={(item) => <List.Item actions={[<Button type="link" onClick={() => onSelect(item)}>查看明细</Button>]}><List.Item.Meta title={<Space><Typography.Text strong>{item.salaryMonth}</Typography.Text><Tag color={item.publishStatus === 'READ' ? 'success' : 'processing'}>{item.publishStatus}</Tag></Space>} description={item.firstReadTime ? `首次查看：${dayjs(item.firstReadTime).format('YYYY-MM-DD HH:mm')}` : '首次查看需要身份验证'} /></List.Item>} />}</Card>
+  return <Card className="workspace-card" title="工资条历史" extra={<Segmented value={year} options={years} onChange={(value) => onYearChange(Number(value))} />}>{loading ? <Skeleton active paragraph={{ rows: 8 }} /> : error ? <Alert type="error" showIcon message="工资条加载失败" description={error} /> : !payslips?.length ? <Empty image={<EmptyNoData aria-hidden="true" />} description="暂无可查看工资条" /> : <List className="profile-payslip-list" dataSource={payslips} renderItem={(item) => <List.Item actions={[<Button type="link" onClick={() => onSelect(item)}>查看明细</Button>]}><List.Item.Meta title={<Space><Typography.Text strong>{item.salaryMonth}</Typography.Text><Tag color={item.publishStatus === 'READ' ? 'success' : 'processing'}>{item.publishStatus}</Tag></Space>} description={item.firstReadTime ? `首次查看：${dayjs(item.firstReadTime).format('YYYY-MM-DD HH:mm')}` : '首次查看需要身份验证'} /></List.Item>} />}</Card>
 }
 
 function SecurityWorkspace({ canReadLogs, logs, preference, onPreferenceChange }: { canReadLogs: boolean; logs: LoginLog[] | null; preference: Preference; onPreferenceChange: (value: Preference) => void }) {
