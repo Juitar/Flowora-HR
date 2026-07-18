@@ -363,6 +363,21 @@ class AiAssistantServiceImplTests {
     }
 
     @Test
+    void returnsBlockedForAnUnauthorizedDeterministicallySelectedToolInsteadOfCallingTheLlm() {
+        AiSession active = session(1L, 10L);
+        streamMessages(active);
+        var slots = new com.fasterxml.jackson.databind.ObjectMapper().createObjectNode().put("toolCode", "attendance.anomalySummary");
+        when(intents.classify(anyString(), anyString(), any())).thenReturn(new AiIntentDecision(AiIntentType.GENERAL_QA, 1D, slots, false));
+        when(tools.execute(any(), any(), eq("attendance.anomalySummary"), any(), any()))
+                .thenReturn(new BusinessTool.ToolResult("BLOCKED", null, null, "TOOL_PERMISSION_DENIED"));
+
+        service.stream(1L, "request-denied-tool", "client-denied-tool", "查看本月考勤异常", "/dashboard");
+
+        verify(tools, timeout(TimeUnit.SECONDS.toMillis(1))).execute(any(), any(), eq("attendance.anomalySummary"), any(), any());
+        verify(gateway, after(TimeUnit.MILLISECONDS.toMillis(200)).never()).streamWithSystemEvents(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
     void keepsTheTodoAnswerWhenTheOptionalNotificationToolFails() {
         AiSession active = session(1L, 10L);
         streamMessages(active);

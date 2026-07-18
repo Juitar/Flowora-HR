@@ -112,6 +112,11 @@ public class ToolRegistry {
                 if (business.getCode() == ErrorCodes.FORBIDDEN) return new BusinessTool.ToolResult("BLOCKED", null, null, "TOOL_PERMISSION_DENIED");
                 if (business.getCode() == ErrorCodes.NOT_FOUND) return new BusinessTool.ToolResult("BLOCKED", null, null, "TOOL_DATA_UNAVAILABLE");
                 if (business.getCode() == ErrorCodes.INVALID_REQUEST) return new BusinessTool.ToolResult("BLOCKED", null, null, "TOOL_INPUT_INVALID");
+                String message = business.getMessage() == null ? "" : business.getMessage();
+                if (message.contains("无权") || message.contains("权限")) return new BusinessTool.ToolResult("BLOCKED", null, null, "TOOL_PERMISSION_DENIED");
+                if (message.contains("不存在") || message.contains("未绑定") || message.contains("不可用")) {
+                    return new BusinessTool.ToolResult("BLOCKED", null, null, "TOOL_DATA_UNAVAILABLE");
+                }
             }
             log.warn("AI tool execution failed, toolCode={}, errorType={}", code,
                     cause == null ? exception.getClass().getSimpleName() : cause.getClass().getSimpleName());

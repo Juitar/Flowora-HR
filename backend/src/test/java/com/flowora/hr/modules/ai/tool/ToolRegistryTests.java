@@ -154,6 +154,22 @@ class ToolRegistryTests {
         assertEquals("TOOL_DATA_UNAVAILABLE", result.warning());
     }
 
+    @Test
+    void convertsDomainSpecificNotFoundMessagesIntoABlockedToolResult() {
+        BusinessTool unavailable = new BusinessTool() {
+            @Override public String code() { return "transfer.missing"; }
+            @Override public ToolResult execute(CurrentUser user, JsonNode input) { throw new BusinessException(9_99_404, "异动流程不存在"); }
+        };
+        ToolRegistry registry = new ToolRegistry(List.of(unavailable));
+        ToolExecutionBudget budget = new ToolExecutionBudget(); budget.beginRound();
+
+        BusinessTool.ToolResult result = registry.execute(new CurrentUser(1L, 2L, "hr", Set.of("ai:assistant:use")),
+                "/hr/flows", "transfer.missing", null, budget);
+
+        assertEquals("BLOCKED", result.status());
+        assertEquals("TOOL_DATA_UNAVAILABLE", result.warning());
+    }
+
     private String exhaustBudget(ToolExecutionBudget budget) {
         budget.beginRound();
         budget.reserveCall();

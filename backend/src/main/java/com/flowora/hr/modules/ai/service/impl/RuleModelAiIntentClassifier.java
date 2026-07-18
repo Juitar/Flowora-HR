@@ -36,9 +36,9 @@ public class RuleModelAiIntentClassifier implements AiIntentClassifier {
                 || (value.contains("查") && !containsAny(value, "完整度", "资料完整", "变更", "异动记录", "详情")))) {
             return employeeSearchDecision(content);
         }
-        if (value.contains("员工") && (value.contains("完整度") || value.contains("资料完整"))) return decision(AiIntentType.EMPLOYEE_COMPLETENESS);
-        if (value.contains("员工") && (value.contains("变更") || value.contains("异动记录"))) return decision(AiIntentType.EMPLOYEE_CHANGE_SUMMARY);
-        if (value.contains("员工") && (value.contains("档案") || value.contains("详情"))) return decision(AiIntentType.EMPLOYEE_SUMMARY);
+        if (value.contains("员工") && (value.contains("完整度") || value.contains("资料完整"))) return employeeDecision(AiIntentType.EMPLOYEE_COMPLETENESS, content);
+        if (value.contains("员工") && (value.contains("变更") || value.contains("异动记录"))) return employeeDecision(AiIntentType.EMPLOYEE_CHANGE_SUMMARY, content);
+        if (value.contains("员工") && (value.contains("档案") || value.contains("详情"))) return employeeDecision(AiIntentType.EMPLOYEE_SUMMARY, content);
         if ((value.contains("申请") || value.contains("准备")) && (value.contains("请假") || value.contains("年假") || value.contains("病假") || value.contains("事假") || value.contains("婚假")
                 || value.contains("产假") || value.contains("丧假") || value.contains("调休"))) return decision(AiIntentType.LEAVE_DRAFT);
         if ((value.contains("申请") || value.contains("准备")) && value.contains("加班")) return decision(AiIntentType.OVERTIME_DRAFT);
@@ -100,6 +100,13 @@ public class RuleModelAiIntentClassifier implements AiIntentClassifier {
         var slots = objectMapper.createObjectNode();
         slots.put("toolCode", code);
         return new AiIntentDecision(AiIntentType.GENERAL_QA, 1D, slots, false);
+    }
+
+    private AiIntentDecision employeeDecision(AiIntentType type, String content) {
+        var slots = objectMapper.createObjectNode();
+        Long id = ids(content).stream().findFirst().orElse(null);
+        if (id != null) slots.put("employeeId", id);
+        return new AiIntentDecision(type, 1D, slots, false);
     }
 
     private AiIntentDecision toolWithId(String code, String content, String field) {

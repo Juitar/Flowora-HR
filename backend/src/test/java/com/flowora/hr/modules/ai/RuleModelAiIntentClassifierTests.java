@@ -112,6 +112,17 @@ class RuleModelAiIntentClassifierTests {
         assertEquals("attendance.leaveBalance", resolvedTool(classifier.classify("r1", "查看我的年假余额", PageContext.legacy("/dashboard"))));
     }
 
+    @Test
+    void preservesAnExplicitEmployeeIdForEmployeeDetailQueries() {
+        LlmGateway gateway = mock(LlmGateway.class);
+        RuleModelAiIntentClassifier classifier = new RuleModelAiIntentClassifier(gateway, new ObjectMapper());
+
+        var result = classifier.classify("r1", "查看员工档案详情 499000000000000101", PageContext.legacy("/organization/employees"));
+
+        assertEquals(AiIntentType.EMPLOYEE_SUMMARY, result.type());
+        assertEquals(499000000000000101L, result.slots().path("employeeId").asLong());
+    }
+
     private String resolvedTool(com.flowora.hr.modules.ai.service.AiIntentDecision decision) {
         String direct = decision.slots() == null ? "" : decision.slots().path("toolCode").asText("");
         if (!direct.isBlank()) return direct;

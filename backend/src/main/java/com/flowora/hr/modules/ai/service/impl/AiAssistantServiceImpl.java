@@ -334,7 +334,10 @@ public class AiAssistantServiceImpl implements AiAssistantService {
         String toolCode = toolFor(decision.type());
         if (toolCode == null && decision.slots() != null) {
             String proposed = decision.slots().path("toolCode").asText("");
-            if (tools.availableTo(users.currentUser(), proposed)) toolCode = proposed;
+            // The registry is the single authorization boundary. Preserve a deterministic
+            // classifier choice so an unauthorized tool becomes a structured BLOCKED result
+            // instead of silently falling back to an ungrounded model answer.
+            if (!proposed.isBlank()) toolCode = proposed;
         }
         if (toolCode == null) {
             if (decision.type() == AiIntentType.NAVIGATE) publishAction(active, Map.of("type", "NAVIGATE", "route", navigationRoute(active.context.route())));
