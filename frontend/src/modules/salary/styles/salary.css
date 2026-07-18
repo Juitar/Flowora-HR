@@ -7,13 +7,10 @@
 .flowora-dark .salary-hero h1 { color: var(--text-primary-dark); }
 .salary-hero p { max-width: 680px; margin: 0; color: var(--text-secondary-light); line-height: 1.75; }
 .flowora-dark .salary-hero p { color: var(--text-secondary-dark); }
-.salary-hero nav { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 24px; }
-.salary-hero nav .ant-btn { border: 1px solid rgba(116, 85, 196, .38); border-radius: var(--radius-pill); background: linear-gradient(135deg, #8b6fe6, #6f73dc); color: #fff; box-shadow: 0 7px 16px rgba(101, 77, 180, .18); }
-.salary-hero nav .ant-btn:hover { border-color: rgba(116, 85, 196, .56) !important; background: linear-gradient(135deg, #7d61d8, #6267cf) !important; color: #fff !important; }
-.salary-hero nav a { color: inherit; }
-.salary-hero nav .ant-btn-primary { border-color: rgba(255,255,255,.34); background: linear-gradient(135deg, #7656d3, #5f66d1); color: #fff; box-shadow: 0 9px 22px rgba(101, 77, 180, .28); font-weight: 700; }
-.salary-hero nav .ant-btn-primary:hover { border-color: rgba(255,255,255,.42); background: linear-gradient(135deg, #6d4bc7, #555dc5); color: #fff; }
-.flowora-dark .salary-hero nav .ant-btn-primary { border-color: rgba(255,255,255,.28); background: linear-gradient(135deg, #8469df, #6870db); color: #fff; }
+.salary-nav { margin-top: 24px; }
+.salary-nav .ant-segmented { max-width: 100%; overflow-x: auto; border: 1px solid var(--border-light); border-radius: var(--radius-pill); background: rgba(255,255,255,.52); }
+.flowora-dark .salary-nav .ant-segmented { border-color: var(--border-dark); background: rgba(8,20,33,.36); }
+.salary-nav .ant-segmented-item-selected { color: var(--accent-blue); box-shadow: 0 6px 18px rgba(104,123,255,.1); }
 .salary-hero-extra { position: absolute; z-index: 3; top: 24px; right: 28px; display: flex; justify-content: flex-end; }
 .salary-hero-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
 .sensitive-amount { font-variant-numeric: tabular-nums; letter-spacing: .02em; white-space: nowrap; }
@@ -45,6 +42,8 @@
 .salary-entry-card .ant-card-body { display: flex; height: 100%; flex-direction: column; padding: 24px; }
 .salary-entry-head { display: flex; align-items: center; justify-content: space-between; }
 .salary-entry-head > span { display: grid; width: 42px; height: 42px; place-items: center; border-radius: 14px; background: rgba(169,139,255,.15); color: var(--accent-violet); font-size: 19px; }
+.salary-entry-state.ant-tag { margin-inline-end: 0; padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--text-secondary-light); font-size: 13px; line-height: 22px; }
+.flowora-dark .salary-entry-state.ant-tag { color: var(--text-secondary-dark); }
 .salary-entry-card h2, .salary-flow-card h2, .salary-principle-card h2 { margin: 22px 0 8px; color: var(--text-primary-light); font-size: 20px; }
 .flowora-dark .salary-entry-card h2, .flowora-dark .salary-flow-card h2, .flowora-dark .salary-principle-card h2 { color: var(--text-primary-dark); }
 .salary-entry-card p, .salary-principle-card p { margin: 0; color: var(--text-secondary-light); line-height: 1.65; }
