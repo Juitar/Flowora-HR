@@ -6658,11 +6658,10 @@ body {
 .security-action-list > div > .anticon { color: var(--accent-blue); font-size: 18px; }
 .security-action-list span { display: grid; gap: 4px; }
 .security-action-list small { color: var(--text-secondary-light); line-height: 1.5; }
-.attendance-calendar-events { min-height: 20px; display: flex; flex-wrap: wrap; justify-content: center; gap: 3px; padding-top: 2px; }
-.attendance-calendar-events span { display: inline-flex; align-items: center; gap: 2px; padding: 1px 4px; border-radius: 6px; color: var(--text-secondary-light); background: color-mix(in srgb, var(--text-secondary-light) 9%, transparent); font-size: 11px; line-height: 16px; white-space: nowrap; }
-.attendance-calendar-events b { font-weight: 600; }
-.attendance-calendar-events .is-normal { color: #27836e; background: color-mix(in srgb, var(--accent-mint) 22%, transparent); }
-.attendance-calendar-events .is-abnormal { color: #c75c5c; background: rgba(255, 120, 117, .14); }
+.attendance-calendar-tooltip { display: grid; gap: 6px; min-width: 148px; }
+.attendance-calendar-tooltip > div { display: grid; grid-template-columns: max-content 1fr; gap: 4px 8px; align-items: center; }
+.attendance-calendar-tooltip strong { font-weight: 600; }
+.attendance-calendar-tooltip small { grid-column: 2; color: rgba(255, 255, 255, .72); }
 .profile-payslip-list .ant-list-item { padding: 16px 10px; border-radius: 12px; transition: background .18s ease; }
 .profile-payslip-list .ant-list-item:hover { background: color-mix(in srgb, var(--accent-blue) 7%, transparent); }
 
