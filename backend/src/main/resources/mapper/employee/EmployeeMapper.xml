@@ -19,4 +19,15 @@
   ORDER BY <choose><when test="sortField == 'employeeNo'">e.employee_no</when><when test="sortField == 'name'">p.name</when><otherwise>e.hire_date</otherwise></choose>
   <choose><when test="sortOrder == 'ASC'">ASC</when><otherwise>DESC</otherwise></choose>
  </select>
+ <select id="selectSalaryEmployeeCandidates" resultType="com.flowora.hr.modules.employee.vo.SalaryEmployeeCandidateVO">
+  SELECT e.id employee_id,e.employee_no,p.name,w.department_id,d.name department_name,e.status
+  FROM employee e JOIN employee_personal_info p ON p.employee_id=e.id AND p.is_deleted=0
+  JOIN employee_work_info w ON w.employee_id=e.id AND w.is_deleted=0
+  LEFT JOIN department d ON d.id=w.department_id AND d.is_deleted=0
+  WHERE e.is_deleted=0
+  <if test="keyword != null and keyword != ''">AND (p.name LIKE CONCAT('%',#{keyword},'%') OR e.employee_no LIKE CONCAT('%',#{keyword},'%'))</if>
+  <if test="departmentIds != null and !departmentIds.isEmpty()">AND w.department_id IN <foreach collection="departmentIds" item="id" open="(" close=")" separator=",">#{id}</foreach></if>
+  AND e.status IN (1,2,3)
+  ORDER BY p.name ASC, e.employee_no ASC
+ </select>
 </mapper>
