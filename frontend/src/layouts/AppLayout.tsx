@@ -1,5 +1,5 @@
 import { ArrowRightOutlined, BellOutlined, LogoutOutlined, MenuFoldOutlined, MenuUnfoldOutlined, MoonOutlined, SafetyCertificateOutlined, SearchOutlined, SunOutlined } from '@ant-design/icons'
-import { Avatar, Badge, Button, ConfigProvider, Empty, Input, Layout, Menu, Tooltip, Typography, theme } from 'antd'
+import { Avatar, Badge, Button, ConfigProvider, Input, Layout, Menu, Tooltip, Typography, theme } from 'antd'
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useState, useEffect, useMemo, useRef } from 'react'
 import { navigationGroups, pages } from '../app/pageRegistry'
