@@ -38,4 +38,16 @@ class EmployeeReadToolsTests {
         assertTrue(result.data().path("candidates").get(0).path("phone").isMissingNode());
         verify(employees).page(any());
     }
+
+    @Test
+    void passesAOneCharacterNameFragmentToTheScopedFuzzyQuery() throws Exception {
+        EmployeeQueryService employees = mock(EmployeeQueryService.class);
+        when(employees.page(any())).thenReturn(new EmployeePageVO(0, 1, 5, List.of(), null));
+        BusinessTool tool = new EmployeeReadTools.SearchTool(employees, json);
+
+        BusinessTool.ToolResult result = tool.execute(manager, json.readTree("{\"keyword\":\"方\"}"));
+
+        assertEquals("方", result.data().path("keyword").asText());
+        verify(employees).page(org.mockito.ArgumentMatchers.argThat(query -> "方".equals(query.keyword())));
+    }
 }

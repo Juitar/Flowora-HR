@@ -49,9 +49,9 @@ class RuleModelAiIntentClassifierTests {
         LlmGateway gateway = mock(LlmGateway.class);
         RuleModelAiIntentClassifier classifier = new RuleModelAiIntentClassifier(gateway, new ObjectMapper());
 
-        var result = classifier.classify("r1", "帮我找一下张三员工档案", PageContext.legacy("/dashboard"));
+        var result = classifier.classify("r1", "帮我找一下方岳的员工档案", PageContext.legacy("/dashboard"));
 
         assertEquals(AiIntentType.EMPLOYEE_SEARCH, result.type());
-        assertEquals("张三", result.slots().path("keyword").asText());
+        assertEquals("方岳", result.slots().path("keyword").asText());
     }
 }
