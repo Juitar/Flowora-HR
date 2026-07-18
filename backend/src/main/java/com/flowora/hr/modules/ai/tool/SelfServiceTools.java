@@ -54,7 +54,7 @@ public final class SelfServiceTools {
         private final ObjectMapper json;
         @Override public String code() { return "attendance.mySummary"; }
         @Override public String description() { return "本人月度考勤摘要"; }
-        @Override public String requiredAuthority() { return "profile:attendance:view"; }
+        @Override public String requiredAuthority() { return "att:record:view"; }
         @Override public Set<String> supportedRoutes() { return Set.of("/profile", "/attendance", "/me/attendance"); }
         @Override public ToolResult execute(CurrentUser user, JsonNode input) {
             String month = month(input);

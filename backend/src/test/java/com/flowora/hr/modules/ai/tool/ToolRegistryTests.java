@@ -1,7 +1,9 @@
 package com.flowora.hr.modules.ai.tool;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.flowora.hr.common.security.CurrentUser;
+import com.flowora.hr.modules.attendance.service.AttendanceQueryService;
 import org.junit.jupiter.api.Test;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -14,6 +16,8 @@ import java.util.Set;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 
 class ToolRegistryTests {
     private final BusinessTool profileTool = new BusinessTool() {
@@ -68,6 +72,21 @@ class ToolRegistryTests {
             SecurityContextHolder.clearContext();
             delegate.shutdown();
         }
+    }
+
+    @Test
+    void allowsOwnAttendanceSummaryWithAttendanceRecordPermission() {
+        AttendanceQueryService attendance = mock(AttendanceQueryService.class);
+        BusinessTool tool = new SelfServiceTools.AttendanceSummaryTool(attendance, new ObjectMapper());
+        ToolRegistry registry = new ToolRegistry(List.of(tool));
+        ToolExecutionBudget budget = new ToolExecutionBudget(); budget.beginRound();
+
+        BusinessTool.ToolResult result = registry.execute(
+                new CurrentUser(1L, 7L, "employee", Set.of("att:record:view")),
+                "/attendance", "attendance.mySummary", null, budget);
+
+        assertEquals("SUCCESS", result.status());
+        verify(attendance).myMonthlySummary(7L, java.time.YearMonth.now().toString());
     }
 
     private String exhaustBudget(ToolExecutionBudget budget) {
