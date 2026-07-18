@@ -1,7 +1,7 @@
 import axios from 'axios'
 import { ApiBusinessError, httpClient } from '../../shared/http/client'
 import type { Result } from '../../shared/types/api'
-import type { ExportTask, Id, JobTransferRequest, OnboardingRequest, PageResult, RegularizationCandidate, RegularizationRequest, ResignationIntent, ResignationRequest, TransferAction, TransferActionResult, TransferCreateResult, TransferDetail, TransferListItem, TransferQuery } from './types'
+import type { ExportTask, Id, JobTransferRequest, OnboardingImportTask, OnboardingRequest, PageResult, RegularizationCandidate, RegularizationRequest, ResignationIntent, ResignationRequest, TransferAction, TransferActionResult, TransferCreateResult, TransferDetail, TransferListItem, TransferQuery } from './types'
 export class TransferApiError extends Error { constructor(message: string, public readonly kind: 'forbidden' | 'conflict' | 'unavailable' | 'business') { super(message) } }
 async function unwrap<T>(request: Promise<{ data: Result<T> }>): Promise<T> { try { return (await request).data.data } catch (error) { if (axios.isCancel(error)) throw error; if (error instanceof ApiBusinessError) throw new TransferApiError(error.message, /冲突|版本/.test(error.message) ? 'conflict' : 'business'); if (axios.isAxiosError(error)) { const status = error.response?.status; const message = (error.response?.data as Partial<Result<unknown>> | undefined)?.message ?? `请求失败${status ? `（${status}）` : ''}`; throw new TransferApiError(message, status === 401 || status === 403 ? 'forbidden' : status === 409 ? 'conflict' : !error.response || [502, 503, 504].includes(status ?? 0) ? 'unavailable' : 'business') } throw error } }
 const requestId = () => crypto.randomUUID()
@@ -14,6 +14,8 @@ export const transferApi = {
   pendingProbation: (signal?: AbortSignal) => unwrap(httpClient.get<Result<TransferListItem[]>>('/v1/transfers/pending-probation', { signal })),
   regularizationCandidates: (signal?: AbortSignal) => unwrap(httpClient.get<Result<RegularizationCandidate[]>>('/v1/transfers/references/probation-employees', { signal })),
   onboarding: (payload: OnboardingRequest) => unwrap(httpClient.post<Result<TransferCreateResult>>('/v1/transfers/onboarding', { ...payload, requestId: requestId() })),
+  importOnboarding: (file: File) => { const body = new FormData(); body.append('file', file); return unwrap(httpClient.post<Result<OnboardingImportTask>>('/v1/transfers/onboarding/import', body)) },
+  onboardingImportTask: (taskId: string, signal?: AbortSignal) => unwrap(httpClient.get<Result<OnboardingImportTask>>(`/v1/transfers/onboarding/import/${taskId}`, { signal })),
   regularization: (payload: RegularizationRequest) => unwrap(httpClient.post<Result<TransferCreateResult>>('/v1/transfers/regularization', { ...payload, requestId: requestId() })),
   transfer: (payload: JobTransferRequest) => unwrap(httpClient.post<Result<TransferCreateResult>>('/v1/transfers/transfer', { ...payload, requestId: requestId() })),
   resignation: (payload: ResignationRequest) => unwrap(httpClient.post<Result<TransferCreateResult>>('/v1/transfers/resignation', { ...payload, requestId: requestId() })),
