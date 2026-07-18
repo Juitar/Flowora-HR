@@ -21,12 +21,19 @@ public class ResignationHierarchyGuard {
         if (!"INVOLUNTARY".equalsIgnoreCase(resignReason)) return;
         Long current = actor.employeeId();
         if (current == null) throw forbidden("无法确认发起人的员工归属，不能发起非自愿离职");
+        if (Objects.equals(current, targetEmployeeId)) throw forbidden("不能对本人发起非自愿离职");
+        var requester = employees.lifecycleSnapshot(current);
+        var target = employees.lifecycleSnapshot(targetEmployeeId);
+        if (Objects.equals(requester.directReportId(), target.directReportId())) {
+            throw forbidden("不能对同级员工发起非自愿离职");
+        }
         Set<Long> visited = new HashSet<>();
+        Long superior = requester.directReportId();
         while (current != null) {
             if (!visited.add(current)) throw forbidden("组织汇报关系存在循环，不能发起非自愿离职");
-            Long superior = employees.lifecycleSnapshot(current).directReportId();
             if (Objects.equals(superior, targetEmployeeId)) throw forbidden("不能对本人直属或上级发起非自愿离职");
             current = superior;
+            if (current != null) superior = employees.lifecycleSnapshot(current).directReportId();
         }
     }
 
