@@ -15,7 +15,7 @@ export type AttachmentMeta = {
 }
 
 export type FileScope = {
-  businessType: string
+  businessType?: string
   businessId?: string | number
   visibility?: AttachmentVisibility
 }
