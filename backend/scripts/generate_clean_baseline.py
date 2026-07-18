@@ -128,7 +128,7 @@ SET NAMES utf8mb4;
         + "\n\n".join(extract_insert(source, table) for table in CONTRACT_SEED_TABLES)
     )
     sections.append("-- Frozen notification template contract data.\n" + extract_insert(source, "notification_template"))
-    TARGET_BASELINE.write_text("\n\n".join(sections).rstrip() + "\n", encoding="utf-8", newline="\n")
+    TARGET_BASELINE.write_text("\n\n".join(sections).rstrip() + "\n", encoding="utf-8")
     print(TARGET_BASELINE)
 
 
