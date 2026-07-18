@@ -8,6 +8,7 @@ import { attendanceApi } from '../api/attendanceApi'
 import { useAttendanceQuery } from '../hooks/useAttendanceQuery'
 import type { AttendanceRecord } from '../types/attendance'
 import { employeeLabel, useEmployeeSummaries } from '../hooks/useEmployeeSummaries'
+import { attendanceAbnormalReasonLabel, attendanceCheckTypeLabel, attendanceRecordStatusLabel } from '../displayLabels'
 
 const statusColor: Record<string, string> = { NORMAL: 'success', VALID: 'success', ABNORMAL: 'error', INVALID: 'error' }
 
@@ -27,10 +28,10 @@ export default function AttendanceRecordsPage() {
             columns={[
               { title: '工作日期', dataIndex: 'workDate' },
               { title: '员工', dataIndex: 'employeeId', render: (value) => { const label = employeeLabel(summaries.byId.get(String(value)), value, summaries.state.status === 'loading'); return <div><strong>{label.primary}</strong><small className="attendance-cell-note">{label.secondary}</small></div> } },
-              { title: '打卡类型', dataIndex: 'checkType', render: (value) => <Tag>{value === 'ON_DUTY' ? '上班' : value === 'OFF_DUTY' ? '下班' : value}</Tag> },
+              { title: '打卡类型', dataIndex: 'checkType', render: (value) => <Tag>{attendanceCheckTypeLabel(value)}</Tag> },
               { title: '打卡时间', dataIndex: 'checkTime', render: (value: string) => dayjs(value).format('YYYY-MM-DD HH:mm:ss') },
-              { title: '结果', dataIndex: 'status', render: (value) => <Tag color={statusColor[value]}>{value}</Tag> },
-              { title: '异常原因', dataIndex: 'abnormalReason', render: (value) => value || '--' },
+              { title: '结果', dataIndex: 'status', render: (value) => <Tag color={statusColor[value]}>{attendanceRecordStatusLabel(value)}</Tag> },
+              { title: '异常原因', dataIndex: 'abnormalReason', render: (value) => attendanceAbnormalReasonLabel(value) },
             ]}
             pagination={{ current: page, pageSize: 20, total: query.state.data?.total ?? 0, showSizeChanger: false, onChange: setPage }}
             scroll={{ x: 880 }}

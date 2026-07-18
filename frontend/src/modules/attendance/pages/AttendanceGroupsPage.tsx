@@ -8,6 +8,7 @@ import { attendanceApi, AttendanceApiError } from '../api/attendanceApi'
 import { useAttendanceQuery } from '../hooks/useAttendanceQuery'
 import type { AttendanceGroup, AttendanceGroupPayload, AttendancePoint, GroupFormValues } from '../types/attendance'
 import { DepartmentCandidateSelect, EmployeeCandidateSelect } from '../components/AttendanceCandidateSelect'
+import { attendanceWorkTypeLabel } from '../displayLabels'
 
 export default function AttendanceGroupsPage() {
   const [page, setPage] = useState(1)
@@ -84,7 +85,7 @@ export default function AttendanceGroupsPage() {
 
   const columns = useMemo(() => [
     { title: '考勤组', dataIndex: 'groupName', key: 'groupName', render: (value: string, row: AttendanceGroup) => <div><strong>{value}</strong><small className="attendance-cell-note">ID {String(row.id)}</small></div> },
-    { title: '工时类型', dataIndex: 'workType', key: 'workType', render: (value: string) => <Tag>{value}</Tag> },
+    { title: '工时类型', dataIndex: 'workType', key: 'workType', render: (value: string) => <Tag>{attendanceWorkTypeLabel(value)}</Tag> },
     { title: '上下班', key: 'time', render: (_: unknown, row: AttendanceGroup) => row.workType === 'FIXED' ? `${row.workStartTime ?? '--'} — ${row.workEndTime ?? '--'}` : '按规则计算' },
     { title: 'GPS', dataIndex: 'needGps', key: 'needGps', render: (value: boolean, row: AttendanceGroup) => value ? `已启用（${row.points.filter((point) => point.status === 'ENABLED').length} 个启用点）` : '不启用' },
     { title: '适用范围', key: 'scope', render: (_: unknown, row: AttendanceGroup) => `${row.scopes.length} 项` },
