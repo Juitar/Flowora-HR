@@ -16,7 +16,7 @@ import java.util.Optional;
 @Service
 public class AttendanceSelfServiceFacadeImpl implements AttendanceSelfServiceFacade {
     /** Stable business code for a signed-in account without an employee binding. */
-    public static final int EMPLOYEE_NOT_BOUND = 2_07_006;
+    public static final int EMPLOYEE_NOT_BOUND = 2_07_009;
 
     private static final String EMPLOYEE_NOT_BOUND_MESSAGE = "当前账号未绑定员工档案";
 

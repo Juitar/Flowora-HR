@@ -53,6 +53,7 @@ class AttendanceSelfServiceFacadeTests {
         BusinessException error = assertThrows(BusinessException.class,
                 () -> facade(queries, currentUser).queryMyMonthlySummary(YearMonth.of(2026, 7)));
 
+        assertEquals(2_07_009, error.getCode());
         assertEquals(AttendanceSelfServiceFacadeImpl.EMPLOYEE_NOT_BOUND, error.getCode());
         assertEquals(HttpStatus.OK, error.getStatus());
     }
