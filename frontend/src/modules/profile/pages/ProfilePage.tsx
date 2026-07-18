@@ -179,15 +179,22 @@ function ProfileInfo({ profile, canEdit, onEdit }: { profile: ProfileData; canEd
 
 function AttendanceWorkspace({ data, loading, error, month, onMonthChange }: { data: AttendanceData | null; loading: boolean; error: string | null; month: string; onMonthChange: (month: string) => void }) {
   const recordsByDate = useMemo(() => new Map((data?.records ?? []).map((record) => [record.workDate, record])), [data])
-  const calendarValue = useMemo(() => {
+  const [selectedDate, setSelectedDate] = useState(() => {
     const panelMonth = dayjs(`${month}-01`)
     return panelMonth.date(Math.min(dayjs().date(), panelMonth.daysInMonth()))
+  })
+  useEffect(() => {
+    setSelectedDate((current) => {
+      const panelMonth = dayjs(`${month}-01`)
+      return panelMonth.date(Math.min(current.date(), panelMonth.daysInMonth()))
+    })
   }, [month])
+  const selectedRecords = useMemo(() => (data?.records ?? []).filter((record) => record.workDate === selectedDate.format('YYYY-MM-DD')), [data, selectedDate])
   const columns: TableColumnsType<AttendanceRecord> = [{ title: '日期', dataIndex: 'workDate' }, { title: '类型', dataIndex: 'checkType' }, { title: '打卡时间', dataIndex: 'checkTime', render: (value) => value ? dayjs(value).format('MM-DD HH:mm') : '--' }, { title: '状态', dataIndex: 'status', render: (value) => <Tag>{value}</Tag> }, { title: '异常原因', dataIndex: 'abnormalReason', ellipsis: true }]
   if (loading) return <Skeleton active paragraph={{ rows: 9 }} />
   if (error) return <Alert type="error" showIcon message="考勤加载失败" description={error} />
   if (!data) return <Empty image={<img src={emptyNoData} alt="" />} description="暂无考勤数据" />
-  return <section className="profile-workspace-grid"><MonthlyAttendanceSummaryCard summary={data.monthlySummary} /><Card className="workspace-card" title={`${month} 考勤日历`}><Calendar fullscreen={false} mode="month" value={calendarValue} onPanelChange={(value, mode) => { if (mode === 'month') onMonthChange(value.format('YYYY-MM')) }} cellRender={(date: Dayjs, info) => info.type === 'date' ? <AttendanceCell record={recordsByDate.get(date.format('YYYY-MM-DD'))} /> : info.originNode} /></Card><Card className="workspace-card" title="假期余额">{data.leaveBalances.length ? <Descriptions column={1} items={data.leaveBalances.map((item) => ({ key: item.leaveType, label: item.leaveType, children: `${item.remainingHours ?? '--'} 小时` }))} /> : <Empty image={<img src={emptyNoData} alt="" />} description="暂无假期余额" />}</Card><Card className="workspace-card profile-workspace-wide" title="打卡记录"><Table rowKey="id" columns={columns} dataSource={data.records} pagination={{ pageSize: 10 }} scroll={{ x: 760 }} /></Card></section>
+  return <section className="profile-workspace-grid"><MonthlyAttendanceSummaryCard summary={data.monthlySummary} /><Card className="workspace-card" title={`${month} 考勤日历`}><Calendar fullscreen={false} mode="month" value={selectedDate} onPanelChange={(value, mode) => { if (mode === 'month') onMonthChange(value.format('YYYY-MM')) }} onSelect={(value, info) => { if (info.source !== 'date') return; setSelectedDate(value); if (value.format('YYYY-MM') !== month) onMonthChange(value.format('YYYY-MM')) }} cellRender={(date: Dayjs, info) => info.type === 'date' ? <AttendanceCell record={recordsByDate.get(date.format('YYYY-MM-DD'))} /> : info.originNode} /></Card><Card className="workspace-card" title="假期余额">{data.leaveBalances.length ? <Descriptions column={1} items={data.leaveBalances.map((item) => ({ key: item.leaveType, label: item.leaveType, children: `${item.remainingHours ?? '--'} 小时` }))} /> : <Empty image={<img src={emptyNoData} alt="" />} description="暂无假期余额" />}</Card><Card className="workspace-card profile-workspace-wide" title={`${selectedDate.format('M月D日')} 打卡记录`}><Table rowKey="id" columns={columns} dataSource={selectedRecords} pagination={false} locale={{ emptyText: <Empty image={<img src={emptyNoData} alt="" />} description="当天暂无打卡记录" /> }} scroll={{ x: 760 }} /></Card></section>
 }
 
 function MonthlyAttendanceSummaryCard({ summary }: { summary: MonthlyAttendanceSummary | null }) {
