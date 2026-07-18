@@ -41,11 +41,10 @@ export default function EmployeesPage() {
   useEffect(() => {
     const value = searchParams.get('employeeId')
     if (!value) return
-    const employeeId = Number(value)
-    if (!Number.isSafeInteger(employeeId) || employeeId <= 0) { message.error('员工档案链接无效'); closeDetail(); return }
+    if (!/^\d{1,20}$/.test(value) || value === '0') { message.error('员工档案链接无效'); closeDetail(); return }
     let disposed = false
     setDetailLoading(true)
-    Promise.all([organizationApi.employee(String(employeeId)), organizationApi.editableFields(String(employeeId))])
+    Promise.all([organizationApi.employee(value), organizationApi.editableFields(value)])
       .then(([detail, fields]) => { if (!disposed) { setSelected(detail); setPolicy(fields) } })
       .catch((error) => { if (!disposed) message.error(error instanceof Error ? error.message : '无法读取员工档案') })
       .finally(() => { if (!disposed) setDetailLoading(false) })
