@@ -106,6 +106,7 @@ export default function ApprovalPage() {
   const dateTo = params.get('dateTo') || undefined
   const requestedStatisticsDays = Number(params.get('days'))
   const statisticsDays = [7, 30, 90].includes(requestedStatisticsDays) ? requestedStatisticsDays : 30
+  const requestedInstanceId = params.get('instanceId')
 
   const [draftType, setDraftType] = useState(processType)
   const [draftStatus, setDraftStatus] = useState(status)
@@ -215,6 +216,25 @@ export default function ApprovalPage() {
       setDetailLoading(false)
     }
   }, [])
+
+  const closeDetail = () => {
+    setDetail(null)
+    setAction(null)
+    if (!params.has('instanceId')) return
+    const next = new URLSearchParams(params)
+    next.delete('instanceId')
+    setParams(next, { replace: true })
+  }
+
+  useEffect(() => {
+    if (!requestedInstanceId) return
+    if (!/^\d{1,20}$/.test(requestedInstanceId) || requestedInstanceId === '0') {
+      message.error('审批详情链接无效')
+      closeDetail()
+      return
+    }
+    void openDetail(requestedInstanceId)
+  }, [openDetail, requestedInstanceId])
 
   const runAction = async (comment: string) => {
     if (!detail || !action) return
@@ -379,7 +399,7 @@ export default function ApprovalPage() {
     </details>
 
     <ApprovalDetailDrawer detail={detail} loading={detailLoading} actionLoading={actionLoading}
-      definitions={definitions} onClose={() => { setDetail(null); setAction(null) }} onAction={setAction} />
+      definitions={definitions} onClose={closeDetail} onAction={setAction} />
     <ApprovalActionModal action={action} detail={detail} loading={actionLoading}
       onCancel={() => setAction(null)} onConfirm={runAction} />
   </div>

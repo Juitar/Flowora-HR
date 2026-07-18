@@ -336,7 +336,7 @@ function aiErrorText(code?: string): string {
 }
 
 function isAllowedRoute(route: string): boolean {
-  return ['/dashboard', '/profile', '/approvals', '/attendance', '/me/attendance', '/salary', '/reports', '/organization', '/system']
+  return ['/dashboard', '/profile', '/approvals', '/attendance', '/me/attendance', '/salary', '/reports', '/organization', '/system', '/hr/flows']
     .some((prefix) => route === prefix || route.startsWith(`${prefix}/`))
 }
 

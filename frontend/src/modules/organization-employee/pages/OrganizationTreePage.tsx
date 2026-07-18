@@ -2,7 +2,8 @@ import { DeleteOutlined, EditOutlined, MergeCellsOutlined, PlusOutlined, ReloadO
 import { Alert, Button, Drawer, Form, Input, InputNumber, Modal, Popconfirm, Select, Space, Tree, message } from 'antd'
 import type { DataNode } from 'antd/es/tree'
 import type { Key } from 'react'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { useAuthStore } from '../../auth/store'
 import { organizationApi } from '../api'
 import { OrganizationShell } from '../OrganizationShell'
@@ -25,6 +26,7 @@ const replaceChildren = (items: OrganizationNode[], key: string, children: Organ
 
 export default function OrganizationTreePage() {
   const permissions = useAuthStore((state) => state.permissions)
+  const [searchParams, setSearchParams] = useSearchParams()
   const canManageDepartments = permissions.includes('org:dept:manage')
   const canMoveDepartments = permissions.includes('org:department:move')
   const canMergeDepartments = permissions.includes('org:dept:merge')
@@ -50,7 +52,49 @@ export default function OrganizationTreePage() {
   const pageStatus: RemoteStatus = [treeQuery.state.status, departmentsQuery.state.status].some((status) => status === 'idle' || status === 'loading') ? 'loading' : !ready ? (treeQuery.state.status !== 'success' ? treeQuery.state.status : departmentsQuery.state.status) : 'success'
   const pageMessage = treeQuery.state.status !== 'success' ? treeQuery.state.message : departmentsQuery.state.message
   const isDepartmentSelected = selected?.nodeType === 'DEPARTMENT'
+  const requestedDepartmentId = searchParams.get('departmentId')
   const departmentOptions = departments.map((item) => ({ value: item.id, label: `${item.path} (${item.code})` }))
+
+  const closeLinkedDepartment = () => {
+    setSelected(undefined)
+    if (!searchParams.has('departmentId')) return
+    const next = new URLSearchParams(searchParams)
+    next.delete('departmentId')
+    setSearchParams(next, { replace: true })
+  }
+
+  useEffect(() => {
+    if (!requestedDepartmentId) return
+    if (!/^\d{1,20}$/.test(requestedDepartmentId) || requestedDepartmentId === '0') {
+      message.error('部门详情链接无效')
+      closeLinkedDepartment()
+      return
+    }
+    let disposed = false
+    organizationApi.department(requestedDepartmentId)
+      .then((department) => {
+        if (disposed) return
+        setSelected({
+          nodeId: department.id,
+          nodeType: 'DEPARTMENT',
+          businessId: department.id,
+          parentNodeId: department.parentId,
+          name: department.name,
+          departmentCode: department.code,
+          managerEmployeeId: department.managerId,
+          managerName: department.managerName,
+          departmentManager: false,
+          sortOrder: department.sortOrder,
+          hasChildren: false,
+          childDepartmentCount: 0,
+          directEmployeeCount: department.employeeCount,
+          totalEmployeeCount: department.employeeCount,
+          children: [],
+        })
+      })
+      .catch((error) => { if (!disposed) message.error(error instanceof Error ? error.message : '无法读取部门详情') })
+    return () => { disposed = true }
+  }, [requestedDepartmentId])
 
   const reload = async () => {
     const previousNodes = sourceNodes

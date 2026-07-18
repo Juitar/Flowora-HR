@@ -25,7 +25,7 @@ public final class TransferReadTools {
         @Override public String requiredAuthority() { return "emp-flow:transfer:view"; }
         @Override public String description() { return "读取权限范围内即将到期的转正提醒"; }
         @Override public int maxResults() { return 20; }
-        @Override public ToolResult execute(CurrentUser user, JsonNode input) { return result(json, transfers.pendingProbation().stream().limit(maxResults()).toList(), "transfer:pending-regularization", "/transfer", "查看入转调离"); }
+        @Override public ToolResult execute(CurrentUser user, JsonNode input) { return result(json, transfers.pendingProbation().stream().limit(maxResults()).toList(), "transfer:pending-regularization", "/hr/flows", "查看入转调离"); }
     }
     @Component @RequiredArgsConstructor
     public static class InstanceSummaryTool implements BusinessTool {
@@ -33,7 +33,7 @@ public final class TransferReadTools {
         @Override public String code() { return "transfer.instanceSummary"; }
         @Override public String requiredAuthority() { return "emp-flow:transfer:view"; }
         @Override public String description() { return "读取权限范围内入转调离流程摘要"; }
-        @Override public ToolResult execute(CurrentUser user, JsonNode input) { Long id = id(input); return id == null ? new ToolResult("BLOCKED", null, null, "TOOL_INPUT_REQUIRED") : result(json, transfers.detail(id), "transfer:instance:" + id, "/transfer?processId=" + id, "查看异动流程"); }
+        @Override public ToolResult execute(CurrentUser user, JsonNode input) { Long id = id(input); return id == null ? new ToolResult("BLOCKED", null, null, "TOOL_INPUT_REQUIRED") : result(json, transfers.detail(id), "transfer:instance:" + id, "/hr/flows/" + id, "查看异动流程"); }
     }
     @Component @RequiredArgsConstructor
     public static class StagnationSummaryTool implements BusinessTool {
@@ -46,7 +46,7 @@ public final class TransferReadTools {
             int hours = input == null ? 48 : Math.max(24, Math.min(168, input.path("hours").asInt(48)));
             var page = transfers.page(new TransferListQuery(null, null, 1, maxResults(), "updateTime", "ASC"));
             var items = page.getRecords().stream().filter(item -> item.updateTime() != null && item.updateTime().isBefore(LocalDateTime.now().minusHours(hours))).toList();
-            return result(json, Map.of("hours", hours, "items", items), "transfer:stagnation:" + hours, "/transfer", "查看异动流程");
+            return result(json, Map.of("hours", hours, "items", items), "transfer:stagnation:" + hours, "/hr/flows", "查看异动流程");
         }
     }
 }
