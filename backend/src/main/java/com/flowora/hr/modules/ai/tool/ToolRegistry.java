@@ -1,6 +1,11 @@
 package com.flowora.hr.modules.ai.tool;
 
 import com.flowora.hr.common.security.CurrentUser;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.core.task.AsyncTaskExecutor;
 import org.springframework.stereotype.Component;
 
 import java.util.Collection;
@@ -9,17 +14,30 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.stream.Collectors;
 
 @Component
 public class ToolRegistry {
+    private static final Logger log = LoggerFactory.getLogger(ToolRegistry.class);
     private final Map<String, BusinessTool> tools;
+    private final Executor executor;
 
-    public ToolRegistry(List<BusinessTool> tools) {
+    @Autowired
+    public ToolRegistry(List<BusinessTool> tools, @Qualifier("taskExecutor") AsyncTaskExecutor executor) {
+        this(tools, (Executor) executor);
+    }
+
+    ToolRegistry(List<BusinessTool> tools) {
+        this(tools, Runnable::run);
+    }
+
+    private ToolRegistry(List<BusinessTool> tools, Executor executor) {
         this.tools = tools.stream().collect(Collectors.toUnmodifiableMap(BusinessTool::code, tool -> tool,
                 (first, ignored) -> { throw new IllegalStateException("重复 AI 工具: " + first.code()); }));
+        this.executor = executor;
     }
 
     public Collection<String> codes() { return tools.keySet(); }
@@ -41,7 +59,7 @@ public class ToolRegistry {
         }
         try {
             var timeout = budget.reserveCall();
-            CompletableFuture<BusinessTool.ToolResult> call = CompletableFuture.supplyAsync(() -> tool.execute(user, input));
+            CompletableFuture<BusinessTool.ToolResult> call = CompletableFuture.supplyAsync(() -> tool.execute(user, input), executor);
             try {
                 return call.get(timeout.toNanos(), TimeUnit.NANOSECONDS);
             } catch (TimeoutException exception) {
@@ -54,6 +72,8 @@ public class ToolRegistry {
             Thread.currentThread().interrupt();
             return new BusinessTool.ToolResult("FAILED", null, null, "TOOL_INTERRUPTED");
         } catch (ExecutionException exception) {
+            log.warn("AI tool execution failed, toolCode={}, errorType={}", code,
+                    exception.getCause() == null ? exception.getClass().getSimpleName() : exception.getCause().getClass().getSimpleName());
             return new BusinessTool.ToolResult("FAILED", null, null, "TOOL_EXECUTION_FAILED");
         }
     }
