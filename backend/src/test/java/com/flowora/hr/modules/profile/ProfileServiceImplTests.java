@@ -7,6 +7,8 @@ import com.flowora.hr.modules.profile.entity.SysUserPreference;
 import com.flowora.hr.modules.profile.mapper.SysUserPreferenceMapper;
 import com.flowora.hr.modules.profile.service.ProfileDataFacade;
 import com.flowora.hr.modules.profile.service.impl.ProfileServiceImpl;
+import com.flowora.hr.modules.attendance.facade.MyMonthlyAttendanceSummary;
+import com.flowora.hr.modules.attendance.facade.MyMonthlyAttendanceSummaryFacade;
 import com.flowora.hr.modules.salary.service.SalaryPayslipService;
 import com.flowora.hr.modules.salary.service.SalaryQueryService;
 import com.flowora.hr.modules.salary.vo.SalaryPayslipView;
@@ -37,6 +39,7 @@ class ProfileServiceImplTests {
     private final AuditService audit = mock(AuditService.class);
     private final LoginLogQueryService loginLogs = mock(LoginLogQueryService.class);
     private final AttendanceQueryService attendanceQueries = mock(AttendanceQueryService.class);
+    private final MyMonthlyAttendanceSummaryFacade monthlySummaries = mock(MyMonthlyAttendanceSummaryFacade.class);
     private final SalaryQueryService salaryQueries = mock(SalaryQueryService.class);
     private final SalaryPayslipService salaryPayslips = mock(SalaryPayslipService.class);
     private ProfileServiceImpl service;
@@ -44,7 +47,7 @@ class ProfileServiceImplTests {
     @BeforeEach
     void setUp() {
         when(users.currentUser()).thenReturn(new CurrentUser(10L, 100L, "employee-10", Set.of("profile:me:view")));
-        service = new ProfileServiceImpl(users, data, preferences, audit, loginLogs, attendanceQueries, salaryQueries, salaryPayslips);
+        service = new ProfileServiceImpl(users, data, preferences, audit, loginLogs, attendanceQueries, monthlySummaries, salaryQueries, salaryPayslips);
     }
 
     @Test
@@ -88,11 +91,40 @@ class ProfileServiceImplTests {
                         BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.valueOf(80))));
         when(attendanceQueries.myLeaves(100L, "2026-07", null, 1, 20))
                 .thenReturn(new PageResult<>(0, 1, 20, List.of()));
+        MyMonthlyAttendanceSummary summary = new MyMonthlyAttendanceSummary(new BigDecimal("21"),
+                new BigDecimal("20"), 1, 5, 0, 0, new BigDecimal("1"), new BigDecimal("2"),
+                BigDecimal.ZERO, BigDecimal.ZERO, "CONFIRMED");
+        when(monthlySummaries.queryMyMonthlySummary(java.time.YearMonth.of(2026, 7))).thenReturn(summary);
 
         Map<String, Object> result = service.attendance("2026-07");
 
         assertEquals(List.of(record), result.get("records"));
         assertEquals(1, ((List<?>) result.get("leaveBalances")).size());
+        assertEquals(summary, result.get("monthlySummary"));
+        verify(monthlySummaries).queryMyMonthlySummary(java.time.YearMonth.of(2026, 7));
+    }
+
+    @Test
+    void returnsAnEmptyMonthlySummaryForAnUnboundAccountWithoutQueryingAttendanceData() {
+        when(users.currentUser()).thenReturn(new CurrentUser(10L, null, "unbound", Set.of()));
+        when(monthlySummaries.queryMyMonthlySummary(java.time.YearMonth.of(2026, 7))).thenReturn(null);
+
+        Map<String, Object> result = service.attendance("2026-07");
+
+        assertEquals(List.of(), result.get("records"));
+        assertEquals(List.of(), result.get("leaveBalances"));
+        assertNull(result.get("monthlySummary"));
+        verifyNoInteractions(attendanceQueries);
+    }
+
+    @Test
+    void propagatesMonthlyFacadeFailuresInsteadOfReturningAnotherEmployeesData() {
+        when(monthlySummaries.queryMyMonthlySummary(java.time.YearMonth.of(2026, 7)))
+                .thenThrow(new IllegalStateException("attendance unavailable"));
+
+        assertThrows(IllegalStateException.class, () -> service.attendance("2026-07"));
+        verify(monthlySummaries).queryMyMonthlySummary(java.time.YearMonth.of(2026, 7));
+        verifyNoInteractions(attendanceQueries);
     }
 
     @Test

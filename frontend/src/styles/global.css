@@ -6656,6 +6656,9 @@ body {
 .flowora-dark .profile-entry-icon { background: color-mix(in srgb, var(--accent-mint) 16%, transparent); color: var(--accent-mint); }
 .profile-workspace-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr); gap: 18px; }
 .profile-workspace-wide { grid-column: 1 / -1; }
+.profile-monthly-attendance-summary .ant-descriptions { padding-block: 4px; }
+.profile-monthly-attendance-summary .ant-descriptions-item-label { color: var(--text-secondary-light); }
+.flowora-dark .profile-monthly-attendance-summary .ant-descriptions-item-label { color: var(--text-secondary-dark); }
 .security-action-list { display: grid; gap: 4px; }
 .security-action-list > div { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 74px; padding: 12px 0; border-bottom: 1px solid var(--border-light); }
 .security-action-list > div:last-child { border-bottom: 0; }

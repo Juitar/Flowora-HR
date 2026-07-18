@@ -28,7 +28,7 @@ import type { ProcessInstance } from '../../approval/types'
 import { transferApi } from '../../transfer/api'
 import type { ResignationIntent } from '../../transfer/types'
 import { createRequestGate } from '../requestGate'
-import type { AttendanceData, AttendanceRecord, EditableProfile, LoginLog, Payslip, PayslipDetail, Preference, ProfileData } from '../types'
+import type { AttendanceData, AttendanceRecord, EditableProfile, LoginLog, MonthlyAttendanceSummary, Payslip, PayslipDetail, Preference, ProfileData } from '../types'
 import HeroArtwork from '../../../assets/illustrations/heroes/hero_main3.svg?react'
 
 type ProfileView = 'home' | 'info' | 'attendance' | 'payslips' | 'security' | 'applications'
@@ -183,7 +183,22 @@ function AttendanceWorkspace({ data, loading, error, month, onMonthChange, onChe
   if (loading) return <Skeleton active paragraph={{ rows: 9 }} />
   if (error) return <Alert type="error" showIcon message="考勤加载失败" description={error} />
   if (!data) return <Empty image={<img src={emptyNoData} alt="" />} description="暂无考勤数据" />
-  return <section className="profile-workspace-grid"><Card className="workspace-card" title={`${month} 考勤日历`} extra={<Button type="link" onClick={onCheckin}>前往考勤中心</Button>}><Calendar fullscreen={false} value={dayjs(`${month}-01`)} onPanelChange={(value) => onMonthChange(value.format('YYYY-MM'))} cellRender={(date: Dayjs, info) => info.type === 'date' ? <AttendanceCell record={recordsByDate.get(date.format('YYYY-MM-DD'))} /> : info.originNode} /></Card><Card className="workspace-card" title="假期余额">{data.leaveBalances.length ? <Descriptions column={1} items={data.leaveBalances.map((item) => ({ key: item.leaveType, label: item.leaveType, children: `${item.remainingHours ?? '--'} 小时` }))} /> : <Empty image={<img src={emptyNoData} alt="" />} description="暂无假期余额" />}</Card><Card className="workspace-card profile-workspace-wide" title="打卡记录"><Table rowKey="id" columns={columns} dataSource={data.records} pagination={{ pageSize: 10 }} scroll={{ x: 760 }} /></Card></section>
+  return <section className="profile-workspace-grid"><MonthlyAttendanceSummaryCard summary={data.monthlySummary} /><Card className="workspace-card" title={`${month} 考勤日历`} extra={<Button type="link" onClick={onCheckin}>前往考勤中心</Button>}><Calendar fullscreen={false} value={dayjs(`${month}-01`)} onPanelChange={(value) => onMonthChange(value.format('YYYY-MM'))} cellRender={(date: Dayjs, info) => info.type === 'date' ? <AttendanceCell record={recordsByDate.get(date.format('YYYY-MM-DD'))} /> : info.originNode} /></Card><Card className="workspace-card" title="假期余额">{data.leaveBalances.length ? <Descriptions column={1} items={data.leaveBalances.map((item) => ({ key: item.leaveType, label: item.leaveType, children: `${item.remainingHours ?? '--'} 小时` }))} /> : <Empty image={<img src={emptyNoData} alt="" />} description="暂无假期余额" />}</Card><Card className="workspace-card profile-workspace-wide" title="打卡记录"><Table rowKey="id" columns={columns} dataSource={data.records} pagination={{ pageSize: 10 }} scroll={{ x: 760 }} /></Card></section>
+}
+
+function MonthlyAttendanceSummaryCard({ summary }: { summary: MonthlyAttendanceSummary | null }) {
+  if (!summary) return <Card className="workspace-card profile-workspace-wide profile-monthly-attendance-summary" title="本月考勤月报"><Empty image={<img src={emptyNoData} alt="" />} description="暂无本月月报" /></Card>
+  return <Card className="workspace-card profile-workspace-wide profile-monthly-attendance-summary" title="本月考勤月报"><Descriptions column={{ xs: 1, sm: 2, lg: 4 }} items={[
+    { key: 'scheduled', label: '应出勤', children: `${summary.scheduledWorkDays ?? '--'} 天` },
+    { key: 'actual', label: '实际出勤', children: `${summary.actualWorkDays ?? '--'} 天` },
+    { key: 'late', label: '迟到', children: `${summary.lateCount ?? 0} 次 / ${summary.lateMinutes ?? 0} 分钟` },
+    { key: 'early', label: '早退', children: `${summary.earlyLeaveCount ?? 0} 次 / ${summary.earlyLeaveMinutes ?? 0} 分钟` },
+    { key: 'leave', label: '请假', children: `${summary.leaveDays ?? '--'} 天` },
+    { key: 'overtime', label: '加班', children: `${summary.overtimeHours ?? '--'} 小时` },
+    { key: 'absence', label: '缺勤', children: `${summary.absenceDays ?? '--'} 天` },
+    { key: 'compTime', label: '调休', children: `${summary.compTimeHours ?? '--'} 小时` },
+    { key: 'status', label: '月报状态', children: <Tag color="processing">{summary.status ?? '--'}</Tag> },
+  ]} /></Card>
 }
 
 function ApplicationsWorkspace({ permissions, canOpenResignationIntents, onNavigate }: { permissions: string[]; canOpenResignationIntents: boolean; onNavigate: (path: string) => void }) {

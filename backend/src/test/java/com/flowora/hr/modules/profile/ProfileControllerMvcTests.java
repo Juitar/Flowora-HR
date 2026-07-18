@@ -16,6 +16,7 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.util.Map;
+import java.util.LinkedHashMap;
 
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.eq;
@@ -79,5 +80,23 @@ class ProfileControllerMvcTests {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"email\":\"employee@example.com\"}"))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @WithMockUser(username = "employee-10")
+    void returnsANullableMonthlySummaryFromTheProfileAttendanceEndpoint() throws Exception {
+        Map<String, Object> attendance = new LinkedHashMap<>();
+        attendance.put("month", "2026-07");
+        attendance.put("records", java.util.List.of());
+        attendance.put("leaveBalances", java.util.List.of());
+        attendance.put("leaveRequests", java.util.List.of());
+        attendance.put("monthlySummary", null);
+        when(profiles.attendance("2026-07")).thenReturn(attendance);
+
+        mvc.perform(get("/api/profile/me/attendance").param("month", "2026-07").param("employeeId", "200"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.monthlySummary").doesNotExist());
+
+        verify(profiles).attendance("2026-07");
     }
 }
