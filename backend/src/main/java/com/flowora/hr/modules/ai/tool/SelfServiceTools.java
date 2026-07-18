@@ -92,7 +92,7 @@ public final class SelfServiceTools {
     public static class PayslipListTool implements BusinessTool {
         private final SalaryQueryService salary;
         private final ObjectMapper json;
-        @Override public String code() { return "salary.myPayslips"; }
+        @Override public String code() { return "salary.myPayslipStatus"; }
         @Override public String description() { return "本人工资条状态"; }
         @Override public String requiredAuthority() { return "salary:payslip:view"; }
         @Override public ToolResult execute(CurrentUser user, JsonNode input) {
@@ -111,7 +111,7 @@ public final class SelfServiceTools {
     public static class NotificationTool implements BusinessTool {
         private final NotificationQueryService notifications;
         private final ObjectMapper json;
-        @Override public String code() { return "notification.myUnread"; }
+        @Override public String code() { return "notification.unreadSummary"; }
         @Override public String description() { return "本人未读通知"; }
         @Override public String requiredAuthority() { return "notify:message:view"; }
         @Override public ToolResult execute(CurrentUser user, JsonNode input) {

@@ -23,31 +23,50 @@ class ToolRegistryTests {
     private final BusinessTool profileTool = new BusinessTool() {
         @Override public String code() { return "profile.summary"; }
         @Override public String requiredAuthority() { return "profile:self:view"; }
-        @Override public Set<String> supportedRoutes() { return Set.of("/profile"); }
-        @Override public ToolResult execute(CurrentUser user, JsonNode input) { return null; }
+        @Override public Set<String> suggestedRoutes() { return Set.of("/profile"); }
+        @Override public ToolResult execute(CurrentUser user, JsonNode input) { return new ToolResult("SUCCESS", null, null, null); }
     };
 
     @Test
-    void exposesToolsOnlyForAuthorizedRouteBoundaries() {
+    void exposesAuthorizedToolsIndependentlyOfTheCurrentRoute() {
         ToolRegistry registry = new ToolRegistry(List.of(profileTool));
         CurrentUser authorized = new CurrentUser(1L, 2L, "employee", Set.of("profile:self:view"));
 
         assertEquals(1, registry.available(authorized, "/profile/security").size());
-        assertTrue(registry.available(authorized, "/profile-anything").isEmpty());
+        assertEquals(1, registry.available(authorized, "/profile-anything").size());
         assertTrue(registry.available(new CurrentUser(1L, 2L, "employee", Set.of()), "/profile").isEmpty());
     }
 
     @Test
-    void enforcesRoundsCallsAndUnavailableToolBlocking() {
+    void enforcesRoundsCallsAndPermissionBlockingWithoutRouteBlocking() {
         ToolRegistry registry = new ToolRegistry(List.of(profileTool));
         CurrentUser authorized = new CurrentUser(1L, 2L, "employee", Set.of("profile:self:view"));
         ToolExecutionBudget budget = new ToolExecutionBudget();
         budget.beginRound();
 
-        BusinessTool.ToolResult blocked = registry.execute(authorized, "/system", "profile.summary", null, budget);
-        assertEquals("BLOCKED", blocked.status());
-        assertEquals("TOOL_ROUTE_UNSUPPORTED", blocked.warning());
-        assertEquals("TOOL_BUDGET_EXCEEDED", exhaustBudget(budget));
+        BusinessTool.ToolResult allowed = registry.execute(authorized, "/system", "profile.summary", null, budget);
+        assertEquals("SUCCESS", allowed.status());
+        assertEquals("TOOL_BUDGET_EXCEEDED", exhaustBudget(new ToolExecutionBudget()));
+    }
+
+    @Test
+    void hidesLegacyCodesWhenTheCanonicalToolIsRegisteredButStillExecutesThemCompatibly() {
+        BusinessTool legacy = new BusinessTool() {
+            @Override public String code() { return "profile.mySummary"; }
+            @Override public String requiredAuthority() { return "profile:me:view"; }
+            @Override public ToolResult execute(CurrentUser user, JsonNode input) { return new ToolResult("SUCCESS", null, null, null); }
+        };
+        BusinessTool canonical = new BusinessTool() {
+            @Override public String code() { return "profile.overview"; }
+            @Override public String requiredAuthority() { return "profile:me:view"; }
+            @Override public ToolResult execute(CurrentUser user, JsonNode input) { return new ToolResult("SUCCESS", null, "canonical", null); }
+        };
+        ToolRegistry registry = new ToolRegistry(List.of(legacy, canonical));
+        CurrentUser user = new CurrentUser(1L, 2L, "employee", Set.of("profile:me:view"));
+        ToolExecutionBudget budget = new ToolExecutionBudget(); budget.beginRound();
+
+        assertEquals(List.of("profile.overview"), registry.available(user, "/dashboard").stream().map(ToolRegistry.ToolDefinition::code).toList());
+        assertEquals("canonical", registry.execute(user, "/dashboard", "profile.mySummary", null, budget).evidence());
     }
 
     @Test
@@ -118,6 +137,7 @@ class ToolRegistryTests {
     }
 
     private String exhaustBudget(ToolExecutionBudget budget) {
+        budget.beginRound();
         budget.reserveCall();
         budget.reserveCall();
         budget.reserveCall();

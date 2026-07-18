@@ -43,4 +43,15 @@ class RuleModelAiIntentClassifierTests {
 
         assertEquals(AiIntentType.GENERAL_QA, classifier.classify("r1", "解释我的情况", PageContext.legacy("/dashboard")).type());
     }
+
+    @Test
+    void recognizesEmployeeSearchWithoutUsingTheCurrentPageAsAuthorization() {
+        LlmGateway gateway = mock(LlmGateway.class);
+        RuleModelAiIntentClassifier classifier = new RuleModelAiIntentClassifier(gateway, new ObjectMapper());
+
+        var result = classifier.classify("r1", "帮我找一下张三员工档案", PageContext.legacy("/dashboard"));
+
+        assertEquals(AiIntentType.EMPLOYEE_SEARCH, result.type());
+        assertEquals("张三", result.slots().path("keyword").asText());
+    }
 }

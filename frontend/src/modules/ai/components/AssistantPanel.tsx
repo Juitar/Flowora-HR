@@ -13,7 +13,9 @@ import { buildAiPageContext } from '../pageContextRegistry'
 import { terminalState } from '../streamMachine'
 import { useAiAssistantStore, type AiStreamState } from '../store'
 
-type RenderMessage = { id: string; role: 'USER' | 'ASSISTANT'; content: string; thinking?: string; status: string; sequence?: number; evidence?: string; warnings?: string; tool?: { toolCode?: string; status?: string }; action?: { type?: string; route?: string; actionType?: string; status?: string; draftId?: string; version?: number }; errorCode?: string; feedback?: string }
+type ToolState = { toolCode?: string; status?: string }
+type AssistantAction = { type?: string; route?: string; label?: string; actionType?: string; status?: string; draftId?: string; version?: number }
+type RenderMessage = { id: string; role: 'USER' | 'ASSISTANT'; content: string; thinking?: string; status: string; sequence?: number; evidence?: string; warnings?: string; tools?: ToolState[]; actions?: AssistantAction[]; errorCode?: string; feedback?: string }
 
 export function AssistantPanel({ open, onClose, onStateChange }: { open: boolean; onClose: () => void; onStateChange: (state: FloraState) => void }) {
   const location = useLocation()
@@ -187,12 +189,12 @@ export function AssistantPanel({ open, onClose, onStateChange }: { open: boolean
         setStream({ assistantMessageId: event.messageId, lastSequence: event.sequence, lastEventId: `${event.requestId ?? 'stream'}:${event.sequence}`, streamState: 'streaming' })
         if (name === 'message.start') { setMessages((current) => current.some((item) => item.id === event.messageId) ? current : [...current, { id: event.messageId, role: 'ASSISTANT', content: '', status: 'STREAMING', sequence: event.sequence }]); return }
         if (name === 'content.delta') setMessages((current) => current.map((item) => item.id === event.messageId ? event.deltaType === 'THINKING' ? { ...item, thinking: (item.thinking ?? '') + (event.delta ?? ''), sequence: event.sequence } : { ...item, content: item.content + (event.delta ?? ''), sequence: event.sequence } : item))
-        if (name === 'tool.start' || name === 'tool.end') setMessages((current) => current.map((item) => item.id === event.messageId ? { ...item, tool: asTool(event.action), sequence: event.sequence } : item))
+        if (name === 'tool.start' || name === 'tool.end') setMessages((current) => current.map((item) => item.id === event.messageId ? { ...item, tools: appendTool(item.tools, asTool(event.action)), sequence: event.sequence } : item))
         if (name === 'evidence') setMessages((current) => current.map((item) => item.id === event.messageId ? { ...item, evidence: JSON.stringify(event.evidence), sequence: event.sequence } : item))
         if (name === 'action') {
-          const action = asAction(event.action)
-          setMessages((current) => current.map((item) => item.id === event.messageId ? { ...item, action, sequence: event.sequence } : item))
-          if (action?.type === 'DRAFT') {
+          const actions = asActions(event.action)
+          setMessages((current) => current.map((item) => item.id === event.messageId ? { ...item, actions: appendActions(item.actions, actions), sequence: event.sequence } : item))
+          if (actions.some((action) => action.type === 'DRAFT')) {
             void aiApi.drafts().then(setDrafts).catch(() => undefined)
             setDraftsOpen(true)
           }
@@ -292,7 +294,7 @@ export function AssistantPanel({ open, onClose, onStateChange }: { open: boolean
       {messages.map((item) => <div key={item.id} className={`flora-msg-bubble ${item.role === 'USER' ? 'user' : 'bot'}`}>
         {item.role === 'ASSISTANT' && item.thinking && <Collapse ghost size="small" items={[{ key: 'thinking', label: item.content ? '思考过程' : '正在思考', children: <div>{item.thinking}</div> }]} />}
         {item.role === 'ASSISTANT' && item.content ? <div className="flora-markdown"><ReactMarkdown remarkPlugins={[remarkGfm]} components={{ a: ({ href, children }) => <a href={href} target="_blank" rel="noopener noreferrer">{children}</a> }}>{item.content}</ReactMarkdown></div> : messageContent(item)}
-        {item.role === 'ASSISTANT' && item.status !== 'STREAMING' && <div className="flora-message-meta">{item.tool?.toolCode && <Tag color={toolTagColor(item.tool.status)}>{toolLabel(item.tool)}</Tag>}{item.evidence && <Tag color="processing">含脱敏事实来源</Tag>}{item.status === 'PARTIAL_SUCCESS' && <Tag color="warning">部分完成</Tag>}{item.action?.type === 'DRAFT' ? <><Button type="link" size="small" onClick={() => void adoptDraftFromAction(item.action?.draftId)}>采用并填写</Button><Button type="link" size="small" onClick={() => setDraftsOpen(true)}>查看草稿</Button></> : item.action?.type === 'NAVIGATE' && item.action?.route && isAllowedRoute(item.action.route) ? <Button type="link" size="small" onClick={() => navigate(item.action!.route!)}>前往页面</Button> : null}<Tooltip title="有帮助"><Button type={item.feedback === 'HELPFUL' ? 'primary' : 'text'} size="small" icon={<LikeOutlined />} aria-label="有帮助" onClick={() => void submitFeedback(item.id, 'HELPFUL')} /></Tooltip><Tooltip title="没有帮助"><Button type={item.feedback === 'NOT_HELPFUL' ? 'primary' : 'text'} size="small" icon={<DislikeOutlined />} aria-label="没有帮助" onClick={() => void submitFeedback(item.id, 'NOT_HELPFUL')} /></Tooltip><Button type="text" size="small" danger aria-label="报告回答" onClick={() => setReportingMessageId(item.id)}>报告</Button></div>}
+        {item.role === 'ASSISTANT' && item.status !== 'STREAMING' && <div className="flora-message-meta">{item.tools?.map((tool) => <Tag key={`${tool.toolCode}:${tool.status}`} color={toolTagColor(tool.status)}>{toolLabel(tool)}</Tag>)}{item.evidence && <Tag color="processing">含事实来源</Tag>}{item.status === 'PARTIAL_SUCCESS' && <Tag color="warning">部分完成</Tag>}{item.actions?.map((action, index) => action.type === 'DRAFT' ? <Button key={`draft:${action.draftId ?? index}`} type="link" size="small" onClick={() => void adoptDraftFromAction(action.draftId)}>采用并填写</Button> : action.type === 'NAVIGATE' && action.route && isAllowedRoute(action.route) ? <Button key={`navigate:${action.route}`} type="link" size="small" onClick={() => navigate(action.route!)}>{action.label ?? '前往页面'}</Button> : null)}{item.actions?.some((action) => action.type === 'DRAFT') && <Button type="link" size="small" onClick={() => setDraftsOpen(true)}>查看草稿</Button>}<Tooltip title="有帮助"><Button type={item.feedback === 'HELPFUL' ? 'primary' : 'text'} size="small" icon={<LikeOutlined />} aria-label="有帮助" onClick={() => void submitFeedback(item.id, 'HELPFUL')} /></Tooltip><Tooltip title="没有帮助"><Button type={item.feedback === 'NOT_HELPFUL' ? 'primary' : 'text'} size="small" icon={<DislikeOutlined />} aria-label="没有帮助" onClick={() => void submitFeedback(item.id, 'NOT_HELPFUL')} /></Tooltip><Button type="text" size="small" danger aria-label="报告回答" onClick={() => setReportingMessageId(item.id)}>报告</Button></div>}
       </div>)}
     </div>
     <div className="flora-panel-footer"><div className="flora-quick-actions" aria-label="快捷草稿操作">{quickActions.map((action) => <Button key={action.key} size="small" type="text" icon={action.icon} disabled={isSending} onClick={() => void send(action.question)}>{action.label}</Button>)}</div><Space.Compact block><Input value={input} onChange={(event) => setInput(event.target.value)} onPressEnter={() => void send()} disabled={isSending} placeholder="输入你的问题" /><Button type="primary" disabled={!input.trim() || isSending} onClick={() => void send()}>发送</Button>{assistantId && <Button danger icon={<StopOutlined />} aria-label="停止生成" onClick={() => void cancel()} />}</Space.Compact></div>
@@ -338,14 +340,19 @@ function isAllowedRoute(route: string): boolean {
     .some((prefix) => route === prefix || route.startsWith(`${prefix}/`))
 }
 
-function asAction(value: unknown): RenderMessage['action'] {
-  if (!value || typeof value !== 'object') return undefined
-  const action = value as RenderMessage['action']
-  if (!action?.type || !['DRAFT', 'NAVIGATE', 'INTENT'].includes(action.type)) { console.warn('Ignored unknown AI action'); return undefined }
-  return action
+function asActions(value: unknown): AssistantAction[] {
+  const candidates = Array.isArray(value) ? value : [value]
+  return candidates.filter((candidate): candidate is AssistantAction => {
+    if (!candidate || typeof candidate !== 'object') return false
+    const action = candidate as AssistantAction
+    if (!action.type || !['DRAFT', 'NAVIGATE', 'INTENT'].includes(action.type)) { console.warn('Ignored unknown AI action'); return false }
+    return true
+  })
 }
-function asTool(value: unknown): RenderMessage['tool'] { return value && typeof value === 'object' ? value as RenderMessage['tool'] : undefined }
-function toolLabel(tool: NonNullable<RenderMessage['tool']>): string { if (tool.status === 'SUCCESS') return '已读取真实数据'; if (tool.status === 'BLOCKED') return '当前无数据访问权限'; if (tool.status === 'TIMEOUT') return '数据读取超时'; if (tool.status === 'BUDGET_EXCEEDED') return '工具预算已耗尽'; if (tool.status === 'FAILED') return '数据读取失败'; return '正在读取数据' }
+function appendActions(current: AssistantAction[] | undefined, next: AssistantAction[]): AssistantAction[] { return [...(current ?? []), ...next.filter((action) => !(current ?? []).some((item) => item.type === action.type && item.route === action.route && item.draftId === action.draftId))] }
+function asTool(value: unknown): ToolState | undefined { return value && typeof value === 'object' ? value as ToolState : undefined }
+function appendTool(current: ToolState[] | undefined, next: ToolState | undefined): ToolState[] { if (!next?.toolCode) return current ?? []; return [...(current ?? []).filter((tool) => tool.toolCode !== next.toolCode), next] }
+function toolLabel(tool: ToolState): string { if (tool.status === 'SUCCESS') return '已读取真实数据'; if (tool.status === 'BLOCKED') return '当前无数据访问权限'; if (tool.status === 'TIMEOUT') return '数据读取超时'; if (tool.status === 'BUDGET_EXCEEDED') return '工具预算已耗尽'; if (tool.status === 'FAILED') return '数据读取失败'; return '正在读取数据' }
 function toolTagColor(status?: string): 'success' | 'error' | 'warning' | 'processing' { if (status === 'SUCCESS') return 'success'; if (['BLOCKED', 'FAILED', 'TIMEOUT', 'BUDGET_EXCEEDED'].includes(status ?? '')) return 'warning'; return 'processing' }
 function streamStateLabel(state: AiStreamState): string { return ({ idle: '就绪', connecting: '连接中', streaming: '生成中', reconnecting: '恢复中', partial: '部分完成', cancelled: '已取消', failed: '失败' } as Record<AiStreamState, string>)[state] }
 function draftTitle(action: string): string { return ({ PROFILE_EDIT: '个人资料修改草稿', LEAVE_DRAFT: '请假申请草稿', OVERTIME_DRAFT: '加班申请草稿', REPAIR_DRAFT: '补卡申请草稿' } as Record<string, string>)[action] ?? '操作草稿' }

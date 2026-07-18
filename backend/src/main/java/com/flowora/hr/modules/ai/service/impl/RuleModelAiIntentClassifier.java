@@ -28,6 +28,12 @@ public class RuleModelAiIntentClassifier implements AiIntentClassifier {
 
     private AiIntentDecision rule(String content) {
         String value = content.toLowerCase(Locale.ROOT);
+        if ((value.contains("员工") || value.contains("同事")) && (value.contains("查") || value.contains("找") || value.contains("搜索"))) {
+            return employeeSearchDecision(content);
+        }
+        if (value.contains("员工") && (value.contains("完整度") || value.contains("资料完整"))) return decision(AiIntentType.EMPLOYEE_COMPLETENESS);
+        if (value.contains("员工") && (value.contains("变更") || value.contains("异动记录"))) return decision(AiIntentType.EMPLOYEE_CHANGE_SUMMARY);
+        if (value.contains("员工") && (value.contains("档案") || value.contains("详情"))) return decision(AiIntentType.EMPLOYEE_SUMMARY);
         if (value.contains("请假") || value.contains("年假") || value.contains("病假") || value.contains("事假") || value.contains("婚假")
                 || value.contains("产假") || value.contains("丧假") || value.contains("调休")) return decision(AiIntentType.LEAVE_DRAFT);
         if (value.contains("加班")) return decision(AiIntentType.OVERTIME_DRAFT);
@@ -48,6 +54,14 @@ public class RuleModelAiIntentClassifier implements AiIntentClassifier {
         return new AiIntentDecision(type, 1D, objectMapper.createObjectNode(), false);
     }
 
+    private AiIntentDecision employeeSearchDecision(String content) {
+        String keyword = content.replaceAll("(?i)请|帮我|帮忙|查一下|查询|搜索|找一下|看看|员工|同事|档案|信息|资料|的|一下|找|查", "")
+                .replaceAll("[，。！？、,.!?\\s]", "").trim();
+        var slots = objectMapper.createObjectNode();
+        if (!keyword.isBlank()) slots.put("keyword", keyword);
+        return new AiIntentDecision(AiIntentType.EMPLOYEE_SEARCH, 1D, slots, false);
+    }
+
     private java.util.Optional<AiIntentDecision> modelDecision(String raw) {
         try {
             JsonNode node = objectMapper.readTree(raw);
@@ -61,6 +75,6 @@ public class RuleModelAiIntentClassifier implements AiIntentClassifier {
     }
 
     private String intentPrompt() {
-        return "Return JSON only: {\"intent\": one of NAVIGATE,TODO_SUMMARY,PROFILE_SUMMARY,ATTENDANCE_SUMMARY,LEAVE_BALANCE,APPROVAL_TODOS,MY_APPLICATIONS,PAYSLIP_LIST,PROFILE_EDIT_DRAFT,LEAVE_DRAFT,OVERTIME_DRAFT,REPAIR_DRAFT,GENERAL_QA, \"confidence\": number 0..1, \"slots\": object}. Never return routes, tools, permissions, or commands.";
+        return "Return JSON only: {\"intent\": one of NAVIGATE,TODO_SUMMARY,PROFILE_SUMMARY,ATTENDANCE_SUMMARY,LEAVE_BALANCE,APPROVAL_TODOS,MY_APPLICATIONS,PAYSLIP_LIST,EMPLOYEE_SEARCH,EMPLOYEE_SUMMARY,EMPLOYEE_COMPLETENESS,EMPLOYEE_CHANGE_SUMMARY,PROFILE_EDIT_DRAFT,LEAVE_DRAFT,OVERTIME_DRAFT,REPAIR_DRAFT,GENERAL_QA, \"confidence\": number 0..1, \"slots\": object}. For a factual query not covered by an intent, slots.toolCode may only be one of profile.overview,profile.upcomingItems,process.myTodos,process.historySummary,attendance.anomalySummary,attendance.leaveBalance,notification.unreadSummary; no routes, permissions, commands or arbitrary tool names. Employee detail intents require slots.employeeId; employee search may use slots.keyword.";
     }
 }
