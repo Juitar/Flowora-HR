@@ -34,9 +34,11 @@ export function SalaryNetTrendChart({ data }: { data: SalaryOverview['netSalaryT
     if (!ref.current || !data.length) return
     ref.current.innerHTML = ''
     const chart = new Chart({ container: ref.current, autoFit: true, height: 250 })
+    chart.axis('x', { title: '月份' })
+    chart.axis('y', { title: '实发金额（元）' })
     chart.line().data(data).encode('x', 'month').encode('y', 'value').style('stroke', '#7568df').style('lineWidth', 3)
       .tooltip({ items: [{ channel: 'y', name: '实发合计' }] }).animate(reducedMotion() ? false : { enter: { type: 'fadeIn' } })
-    chart.point().data(data).encode('x', 'month').encode('y', 'value').style('fill', '#7568df').style('r', 4).animate(false)
+    chart.point().data(data).encode('x', 'month').encode('y', 'value').style('fill', '#7568df').style('r', 4).tooltip(false).animate(false)
     chart.render()
     return () => { chart.destroy() }
   }, [data])
