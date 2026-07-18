@@ -10,6 +10,8 @@ import com.flowora.hr.modules.transfer.service.TransferApprovalApplicationServic
 import com.flowora.hr.modules.transfer.vo.ApprovalContextVO;
 import org.springframework.stereotype.Component;
 
+import java.util.List;
+
 @Component
 public class TransferDepartmentManagerApprovalActorResolver implements ApprovalActorResolver {
     private final TransferApprovalApplicationService transfers;
@@ -31,17 +33,17 @@ public class TransferDepartmentManagerApprovalActorResolver implements ApprovalA
     }
 
     @Override
-    public ResolvedApprovalActor resolve(ProcessInstance instance, ApprovalNodeDefinition node) {
-        if (!"EMP_FLOW".equals(instance.getBusinessModule()) || instance.getBusinessId() == null) return null;
+    public List<ResolvedApprovalActor> resolveCandidates(ProcessInstance instance, ApprovalNodeDefinition node) {
+        if (!"EMP_FLOW".equals(instance.getBusinessModule()) || instance.getBusinessId() == null) return List.of();
         ApprovalContextVO context = transfers.getApprovalContext(instance.getBusinessId());
         Long departmentId = node.approverSource() == ApproverSource.CURRENT_DEPARTMENT_MANAGER
                 ? context.oldDepartmentId() : context.targetDepartmentId();
-        if (departmentId == null) return null;
+        if (departmentId == null) return List.of();
         Long managerEmployeeId = organizations.departmentManager(departmentId).managerEmployeeId();
-        if (managerEmployeeId == null) return null;
+        if (managerEmployeeId == null) return List.of();
         return identities.findActiveByEmployeeId(managerEmployeeId)
-                .map(identity -> new ResolvedApprovalActor(
-                        identity.userId(), identity.employeeId(), identity.displayName()))
-                .orElse(null);
+                .map(identity -> List.of(new ResolvedApprovalActor(
+                        identity.userId(), identity.employeeId(), identity.displayName())))
+                .orElseGet(List::of);
     }
 }

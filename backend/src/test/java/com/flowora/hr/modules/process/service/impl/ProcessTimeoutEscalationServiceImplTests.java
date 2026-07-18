@@ -7,6 +7,7 @@ import com.flowora.hr.modules.process.event.ProcessTaskEscalatedEvent;
 import com.flowora.hr.modules.process.mapper.ProcessHistoryMapper;
 import com.flowora.hr.modules.process.mapper.ProcessInstanceMapper;
 import com.flowora.hr.modules.process.mapper.ProcessTaskMapper;
+import com.flowora.hr.modules.process.mapper.ProcessTaskCandidateMapper;
 import com.flowora.hr.modules.process.model.ProcessAction;
 import com.flowora.hr.modules.process.model.ProcessStatus;
 import com.flowora.hr.modules.process.model.TaskStatus;
@@ -28,6 +29,7 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class ProcessTimeoutEscalationServiceImplTests {
     @Mock private ProcessTaskMapper taskMapper;
+    @Mock private ProcessTaskCandidateMapper candidateMapper;
     @Mock private ProcessInstanceMapper instanceMapper;
     @Mock private ProcessHistoryMapper historyMapper;
     @Mock private ProcessEventPublisher eventPublisher;
@@ -120,7 +122,7 @@ class ProcessTimeoutEscalationServiceImplTests {
 
     private ProcessTimeoutEscalationServiceImpl service() {
         return new ProcessTimeoutEscalationServiceImpl(
-                taskMapper, instanceMapper, historyMapper, eventPublisher);
+                taskMapper, candidateMapper, instanceMapper, historyMapper, eventPublisher);
     }
 
     private ProcessTask task(String status, LocalDateTime dueTime) {
