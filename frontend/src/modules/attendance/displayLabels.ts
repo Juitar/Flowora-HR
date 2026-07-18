@@ -1,5 +1,5 @@
 const checkTypeLabels: Record<string, string> = { ON_DUTY: '上班打卡', OFF_DUTY: '下班打卡' }
-const recordStatusLabels: Record<string, string> = { NORMAL: '正常', ABNORMAL: '异常', REPAIRED: '已补卡', VALID: '有效', INVALID: '无效' }
+const recordStatusLabels: Record<string, string> = { NORMAL: '正常', ABNORMAL: '异常', REPAIRED: '已补卡', CONFIRMED: '已确认' }
 const abnormalReasonLabels: Record<string, string> = { LATE: '迟到', EARLY_LEAVE: '早退' }
 const workTypeLabels: Record<string, string> = { FIXED: '固定班次', FLEXIBLE: '弹性工时', FIELD: '外勤' }
 const shiftStatusLabels: Record<string, string> = { SCHEDULED: '已排班', CANCELED: '已取消' }

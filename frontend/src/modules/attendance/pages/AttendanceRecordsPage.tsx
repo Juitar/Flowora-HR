@@ -10,7 +10,7 @@ import type { AttendanceRecord } from '../types/attendance'
 import { employeeLabel, useEmployeeSummaries } from '../hooks/useEmployeeSummaries'
 import { attendanceAbnormalReasonLabel, attendanceCheckTypeLabel, attendanceRecordStatusLabel } from '../displayLabels'
 
-const statusColor: Record<string, string> = { NORMAL: 'success', VALID: 'success', ABNORMAL: 'error', INVALID: 'error' }
+const statusColor: Record<string, string> = { NORMAL: 'success', ABNORMAL: 'error', REPAIRED: 'processing', CONFIRMED: 'success' }
 
 export default function AttendanceRecordsPage() {
   const [month, setMonth] = useState(dayjs().startOf('month'))
