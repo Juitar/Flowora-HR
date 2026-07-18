@@ -362,6 +362,15 @@ public class AiAssistantServiceImpl implements AiAssistantService {
             return Orchestration.direct(toolUnavailableResponse(toolCode, result.status(), result.warning()), "PARTIAL_SUCCESS");
         }
         publishToolActions(active, toolCode, result);
+        if ("self.todos".equals(toolCode) && tools.availableTo(users.currentUser(), "notification.unreadSummary")) {
+            publishTool(active, "tool.start", "notification.unreadSummary", "RUNNING", null);
+            BusinessTool.ToolResult notification = tools.execute(users.currentUser(), active.context.route(),
+                    "notification.unreadSummary", toolInput(active.context, decision, question), budget);
+            publishTool(active, "tool.end", "notification.unreadSummary", notification.status(), notification.warning());
+            if (notification.evidence() != null) publish(active, "evidence", nextEvent(active, "STREAMING", null, null,
+                    null, Map.of("source", notification.evidence()), null, null));
+            publishToolActions(active, "notification.unreadSummary", notification);
+        }
         return Orchestration.direct(toolResponse(toolCode, result.data()), "SUCCESS");
     }
 
