@@ -25,6 +25,16 @@ const statusColor: Record<string, string> = {
   CANCELLED: 'default', TERMINATED: 'default',
 }
 
+type ApprovalTrendDatum = { date: string; value: number; series: string }
+
+export function approvalTrendTooltipTitle(datum: ApprovalTrendDatum) {
+  return `日期：${datum.date}`
+}
+
+export function approvalTrendTooltipItem(datum: ApprovalTrendDatum) {
+  return { name: datum.series, value: `${datum.value} 次` }
+}
+
 function ApprovalTrendChart({ trend }: { trend: ProcessStatisticsTrend }) {
   const containerRef = useRef<HTMLDivElement>(null)
 
@@ -44,6 +54,7 @@ function ApprovalTrendChart({ trend }: { trend: ProcessStatisticsTrend }) {
       .encode('color', 'series')
       .scale('color', { range: ['#687BFF', '#65D6BE'] })
       .style('lineWidth', 2.5)
+      .tooltip({ title: approvalTrendTooltipTitle, items: [approvalTrendTooltipItem] })
       .animate('enter', { type: 'fadeIn' })
     chart
       .point()
@@ -53,6 +64,7 @@ function ApprovalTrendChart({ trend }: { trend: ProcessStatisticsTrend }) {
       .encode('color', 'series')
       .scale('color', { range: ['#687BFF', '#65D6BE'] })
       .style('r', 2.5)
+      .tooltip(false)
     chart.render()
     return () => chart.destroy()
   }, [trend])

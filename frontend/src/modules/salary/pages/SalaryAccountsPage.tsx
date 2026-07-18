@@ -40,7 +40,7 @@ export default function SalaryAccountsPage() {
   }
   const columns = useMemo(() => [
     { title: '账套名称', dataIndex: 'accountName', fixed: 'left' as const, render: (value: string, row: SalaryAccount) => <div><strong>{value}</strong><small className="salary-cell-note">{row.description || '无描述'}</small></div> },
-    { title: '适用类型', dataIndex: 'scopeType', render: (value: string) => <Tag>{value}</Tag> },
+    { title: '适用类型', dataIndex: 'scopeType', render: (value: string) => <Tag>{{ DEPT: '指定部门', EMPLOYEE: '指定员工', POSITION: '指定岗位', JOB_LEVEL: '指定职级' }[value] ?? '其他范围'}</Tag> },
     { title: '适用范围', dataIndex: 'scopeValues', render: (value: string[]) => value.length ? `${value.length} 项` : <Tag color="warning">范围待修复</Tag> },
     { title: '生效日期', dataIndex: 'effectiveDate' },
     { title: '状态', dataIndex: 'status', render: (value: string) => <Tag color={value === 'ENABLED' ? 'success' : 'default'}>{value === 'ENABLED' ? '启用' : '停用'}</Tag> },

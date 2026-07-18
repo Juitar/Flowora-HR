@@ -30,9 +30,11 @@ export function AttendanceAnomalyChart({ data }: { data: AttendanceOverview['ano
     if (!ref.current || !data.length) return
     ref.current.innerHTML = ''
     const chart = new Chart({ container: ref.current, autoFit: true, height: 250 })
+    chart.axis('x', { title: '日期' })
+    chart.axis('y', { title: '异常日报数' })
     chart.line().data(data).encode('x', 'date').encode('y', 'value').style('stroke', '#6979f8').style('lineWidth', 3)
       .tooltip({ items: [{ channel: 'y', name: '异常日报' }] }).animate(reducedMotion() ? false : { enter: { type: 'fadeIn' } })
-    chart.point().data(data).encode('x', 'date').encode('y', 'value').style('fill', '#6979f8').style('r', 4).animate(false)
+    chart.point().data(data).encode('x', 'date').encode('y', 'value').style('fill', '#6979f8').style('r', 4).tooltip(false).animate(false)
     chart.render()
     return () => { chart.destroy() }
   }, [data])

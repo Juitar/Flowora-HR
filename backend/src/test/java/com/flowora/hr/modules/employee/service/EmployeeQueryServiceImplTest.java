@@ -15,6 +15,9 @@ import com.flowora.hr.modules.employee.mapper.EmployeeWorkHistoryMapper;
 import com.flowora.hr.modules.employee.mapper.EmployeeWorkInfoMapper;
 import com.flowora.hr.modules.employee.integration.EmployeeAccessGateway;
 import com.flowora.hr.modules.employee.integration.EmployeeAccessContext;
+import com.flowora.hr.common.exception.BusinessException;
+import com.flowora.hr.common.security.CurrentUser;
+import com.flowora.hr.common.security.CurrentUserProvider;
 import com.flowora.hr.modules.employee.service.impl.EmployeeQueryServiceImpl;
 import com.flowora.hr.modules.organization.service.OrganizationEmployeeRelationQueryService;
 import org.junit.jupiter.api.BeforeEach;
@@ -31,6 +34,8 @@ import java.util.Set;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 @ExtendWith(MockitoExtension.class)
 class EmployeeQueryServiceImplTest {
@@ -43,13 +48,14 @@ class EmployeeQueryServiceImplTest {
     @Mock private EmployeeAccessGateway accessGateway;
     @Mock private EmployeeCryptoService crypto;
     @Mock private OrganizationEmployeeRelationQueryService relationQueryService;
+    @Mock private CurrentUserProvider currentUsers;
 
     private EmployeeQueryServiceImpl service;
 
     @BeforeEach
     void setUp() {
         service = new EmployeeQueryServiceImpl(employeeMapper, personalMapper, workMapper, salaryMapper,
-                changeMapper, workHistoryMapper, accessGateway, crypto, relationQueryService);
+                changeMapper, workHistoryMapper, accessGateway, crypto, relationQueryService, currentUsers);
     }
 
     @Test
@@ -193,5 +199,45 @@ class EmployeeQueryServiceImplTest {
         assertEquals(null, result.personalInfo().currentAddress());
         assertEquals(null, result.personalInfo().emergencyContact());
         assertEquals(null, result.personalInfo().emergencyPhone());
+    }
+
+    @Test
+    void readsOwnProfileWithoutDirectoryPermissionAndExcludesSensitiveData() {
+        Employee employee = new Employee();
+        employee.setId(1001L); employee.setEmployeeNo("E001"); employee.setVersion(3);
+        EmployeePersonalInfo personal = new EmployeePersonalInfo();
+        personal.setEmployeeId(1001L); personal.setEmail("employee@example.test"); personal.setIdCard("encrypted-id-card");
+        EmployeeWorkInfo work = new EmployeeWorkInfo();
+        work.setEmployeeId(1001L); work.setDepartmentId(10L);
+        when(currentUsers.currentUser()).thenReturn(new CurrentUser(9001L, 1001L, "E001", Set.of("profile:me:view")));
+        when(employeeMapper.selectById(1001L)).thenReturn(employee);
+        when(personalMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(personal);
+        when(workMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(work);
+
+        var result = service.detailSelf(1001L);
+
+        assertEquals("employee@example.test", result.personalInfo().email());
+        assertEquals(null, result.personalInfo().idCard());
+        assertEquals(null, result.salaryInfo());
+        verifyNoInteractions(accessGateway, salaryMapper, crypto);
+    }
+
+    @Test
+    void rejectsSelfProfileRequestForAnotherEmployeeBeforeDataAccess() {
+        when(currentUsers.currentUser()).thenReturn(new CurrentUser(9001L, 1001L, "E001", Set.of("profile:me:view")));
+
+        BusinessException exception = assertThrows(BusinessException.class, () -> service.detailSelf(2002L));
+
+        assertEquals(204021, exception.getCode());
+        verifyNoInteractions(employeeMapper, personalMapper, workMapper, accessGateway);
+    }
+
+    @Test
+    void directoryDetailStillRequiresDirectoryPermission() {
+        when(accessGateway.resolve("emp:detail:view", 1001L)).thenReturn(
+                new EmployeeAccessContext(false, false, null, Set.of(), Set.of(), Set.of(), false, false, 9001L));
+
+        assertThrows(BusinessException.class, () -> service.detail(1001L));
+        verifyNoInteractions(employeeMapper, personalMapper, workMapper);
     }
 }

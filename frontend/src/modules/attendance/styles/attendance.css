@@ -64,13 +64,10 @@
 .flowora-dark .attendance-hero h1 { color: var(--text-primary-dark); }
 .attendance-hero p { max-width: 680px; margin: 0; color: var(--text-secondary-light); line-height: 1.75; }
 .flowora-dark .attendance-hero p { color: var(--text-secondary-dark); }
-.attendance-nav { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 24px; }
-.attendance-nav .ant-btn { border: 1px solid rgba(72, 102, 210, .38); border-radius: var(--radius-pill); background: linear-gradient(135deg, #687bff, #806ee7); color: #fff; box-shadow: 0 7px 16px rgba(76, 91, 190, .18); }
-.attendance-nav .ant-btn:hover { border-color: rgba(72, 102, 210, .56) !important; background: linear-gradient(135deg, #5d70f2, #735fd9) !important; color: #fff !important; }
-.attendance-nav .ant-btn a { color: inherit; }
-.attendance-nav .ant-btn-primary { border-color: rgba(255,255,255,.34); background: linear-gradient(135deg, #5068ee, #7055d2); color: #fff; box-shadow: 0 9px 22px rgba(76, 91, 190, .28); font-weight: 700; }
-.attendance-nav .ant-btn-primary:hover { border-color: rgba(255,255,255,.42); background: linear-gradient(135deg, #465fe4, #654ac4); color: #fff; }
-.flowora-dark .attendance-nav .ant-btn-primary { border-color: rgba(255,255,255,.28); background: linear-gradient(135deg, #6077f4, #765ddd); color: #fff; }
+.attendance-nav { margin-top: 24px; }
+.attendance-nav .ant-segmented { max-width: 100%; overflow-x: auto; border: 1px solid var(--border-light); border-radius: var(--radius-pill); background: rgba(255,255,255,.52); }
+.flowora-dark .attendance-nav .ant-segmented { border-color: var(--border-dark); background: rgba(8,20,33,.36); }
+.attendance-nav .ant-segmented-item-selected { color: var(--accent-blue); box-shadow: 0 6px 18px rgba(104,123,255,.1); }
 .attendance-hero-extra { position: absolute; z-index: 3; top: 24px; right: 28px; display: flex; justify-content: flex-end; }
 .attendance-hero-art { position: absolute; z-index: 1; right: 22px; bottom: 18px; width: min(38%, 520px); opacity: .8; pointer-events: none; }
 .attendance-hero-art > svg { display: block; width: 100%; height: auto; transform: translateY(39%); }
