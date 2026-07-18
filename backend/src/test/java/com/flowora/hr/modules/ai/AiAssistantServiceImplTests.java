@@ -363,6 +363,24 @@ class AiAssistantServiceImplTests {
     }
 
     @Test
+    void keepsTheTodoAnswerWhenTheOptionalNotificationToolFails() {
+        AiSession active = session(1L, 10L);
+        streamMessages(active);
+        when(intents.classify(anyString(), anyString(), any())).thenReturn(new AiIntentDecision(AiIntentType.TODO_SUMMARY, 1D, null, false));
+        when(tools.availableTo(any(), eq("notification.unreadSummary"))).thenReturn(true);
+        when(tools.execute(any(), any(), eq("self.todos"), any(), any()))
+                .thenReturn(new BusinessTool.ToolResult("SUCCESS", new com.fasterxml.jackson.databind.ObjectMapper().createObjectNode().put("total", 0).putArray("items"), "todos", null));
+        when(tools.execute(any(), any(), eq("notification.unreadSummary"), any(), any()))
+                .thenReturn(new BusinessTool.ToolResult("FAILED", null, null, "TOOL_EXECUTION_FAILED"));
+
+        service.stream(1L, "request-multi", "client-multi", "总结我的今日待办", "/dashboard");
+
+        verify(tools, timeout(TimeUnit.SECONDS.toMillis(1))).execute(any(), any(), eq("self.todos"), any(), any());
+        verify(tools, timeout(TimeUnit.SECONDS.toMillis(1))).execute(any(), any(), eq("notification.unreadSummary"), any(), any());
+        verify(messages, timeout(TimeUnit.SECONDS.toMillis(1))).finalizeMessage(eq(12L), anyString(), eq("SUCCESS"), anyInt(), any(), any());
+    }
+
+    @Test
     void returnsAPageSpecificSuggestionUsingOnlyTheMinimalContext() {
         Map<String, Object> response = service.pageSuggestions(new com.flowora.hr.modules.ai.service.PageContext(
                 "/dashboard", "dashboard", null, null, null, Map.of(), 7));
