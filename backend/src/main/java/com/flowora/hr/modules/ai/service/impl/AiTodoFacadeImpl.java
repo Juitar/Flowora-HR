@@ -54,7 +54,8 @@ public class AiTodoFacadeImpl implements AiTodoFacade {
         List<String> warnings = new ArrayList<>();
         Map<String, Object> result = new LinkedHashMap<>();
         List<Map<String, Object>> approvals = user.hasAuthority("process:task:list") ? approvals(user, warnings) : List.of();
-        Map<String, Object> attendance = user.hasAuthority("profile:attendance:view") || user.hasAuthority("att:leave:apply") ? attendance(user, warnings) : Map.of("leaveRequests", List.of(), "leaveBalances", List.of());
+        Map<String, Object> attendance = user.hasAuthority("profile:attendance:view") || user.hasAuthority("att:leave:apply")
+                || user.hasAuthority("report:personal:view") ? attendance(user, warnings) : Map.of("leaveRequests", List.of(), "leaveBalances", List.of());
         List<Map<String, Object>> payslips = user.hasAuthority("salary:payslip:view") ? payslips(user, warnings) : List.of();
         List<Map<String, Object>> items = new ArrayList<>();
         approvals.forEach(value -> items.add(todo("APPROVAL", String.valueOf(value.get("taskId")), String.valueOf(value.get("title")), "/approvals", value.get("dueTime"), "process")));

@@ -55,6 +55,7 @@ public final class SelfServiceTools {
         @Override public String code() { return "attendance.mySummary"; }
         @Override public String description() { return "本人月度考勤摘要"; }
         @Override public String requiredAuthority() { return "att:record:view"; }
+        @Override public Set<String> requiredAuthorities() { return Set.of("att:record:view", "report:personal:view"); }
         @Override public Set<String> supportedRoutes() { return Set.of("/profile", "/attendance", "/me/attendance"); }
         @Override public ToolResult execute(CurrentUser user, JsonNode input) {
             String month = month(input);
@@ -69,7 +70,8 @@ public final class SelfServiceTools {
         private final ObjectMapper json;
         @Override public String code() { return "attendance.myBalances"; }
         @Override public String description() { return "本人假期余额"; }
-        @Override public String requiredAuthority() { return "profile:attendance:view"; }
+        @Override public String requiredAuthority() { return "att:leave:apply"; }
+        @Override public Set<String> requiredAuthorities() { return Set.of("att:leave:apply", "report:personal:view"); }
         @Override public Set<String> supportedRoutes() { return Set.of("/profile", "/attendance", "/me/attendance"); }
         @Override public ToolResult execute(CurrentUser user, JsonNode input) {
             String month = month(input);

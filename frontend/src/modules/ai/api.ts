@@ -86,7 +86,7 @@ export async function reconnectAiMessage(input: { messageId: string; afterSequen
   await consumeAiStream(response, input.onEvent)
 }
 
-async function consumeAiStream(response: Response, onEvent: (name: string, event: AiStreamEvent) => void): Promise<void> {
+export async function consumeAiStream(response: Response, onEvent: (name: string, event: AiStreamEvent) => void): Promise<void> {
   if (!response.ok || !response.body) {
     const failure = await response.json().catch(() => undefined) as Result<unknown> | undefined
     throw new Error(failure?.message || `AI 请求失败（${response.status}）`)
@@ -94,18 +94,30 @@ async function consumeAiStream(response: Response, onEvent: (name: string, event
   const reader = response.body.getReader()
   const decoder = new TextDecoder()
   let buffer = ''
+  const consumeBlock = (block: string) => {
+    const name = block.match(/^event:\s*(.+)$/m)?.[1]
+    const data = block.match(/^data:\s*(.+)$/m)?.[1]
+    if (name && data) onEvent(name.trim(), parseAiJson<AiStreamEvent>(data.trim()))
+  }
+  const drain = (final: boolean) => {
+    buffer = buffer.replace(/\r\n/g, '\n')
+    let boundary = buffer.indexOf('\n\n')
+    while (boundary >= 0) {
+      consumeBlock(buffer.slice(0, boundary))
+      buffer = buffer.slice(boundary + 2)
+      boundary = buffer.indexOf('\n\n')
+    }
+    if (final && buffer.trim()) {
+      consumeBlock(buffer)
+      buffer = ''
+    }
+  }
   while (true) {
     const { done, value } = await reader.read()
     if (done) break
     buffer += decoder.decode(value, { stream: true })
-    let boundary = buffer.indexOf('\n\n')
-    while (boundary >= 0) {
-      const block = buffer.slice(0, boundary)
-      buffer = buffer.slice(boundary + 2)
-      const name = block.match(/^event:\s*(.+)$/m)?.[1]
-      const data = block.match(/^data:\s*(.+)$/m)?.[1]
-      if (name && data) onEvent(name, parseAiJson<AiStreamEvent>(data))
-      boundary = buffer.indexOf('\n\n')
-    }
+    drain(false)
   }
+  buffer += decoder.decode()
+  drain(true)
 }

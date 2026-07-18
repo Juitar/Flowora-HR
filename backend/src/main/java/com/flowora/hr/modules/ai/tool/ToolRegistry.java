@@ -44,7 +44,7 @@ public class ToolRegistry {
 
     public List<ToolDefinition> available(CurrentUser user, String route) {
         return tools.values().stream()
-                .filter(tool -> user.hasAuthority(tool.requiredAuthority()))
+                .filter(tool -> tool.authorized(user))
                 .filter(tool -> tool.supportedRoutes().isEmpty() || tool.supportedRoutes().stream()
                         .anyMatch(prefix -> routeMatches(Objects.toString(route, ""), prefix)))
                 .map(ToolDefinition::new)
@@ -54,7 +54,7 @@ public class ToolRegistry {
     public BusinessTool.ToolResult execute(CurrentUser user, String route, String code,
                                            com.fasterxml.jackson.databind.JsonNode input, ToolExecutionBudget budget) {
         BusinessTool tool = tools.get(code);
-        if (tool == null || !user.hasAuthority(tool.requiredAuthority()) || !supportsRoute(tool, route)) {
+        if (tool == null || !tool.authorized(user) || !supportsRoute(tool, route)) {
             return new BusinessTool.ToolResult("BLOCKED", null, null, "TOOL_NOT_AVAILABLE");
         }
         try {

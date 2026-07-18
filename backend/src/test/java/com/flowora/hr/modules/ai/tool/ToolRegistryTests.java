@@ -89,6 +89,32 @@ class ToolRegistryTests {
         verify(attendance).myMonthlySummary(7L, java.time.YearMonth.now().toString());
     }
 
+    @Test
+    void allowsOwnLeaveBalancesWithLeaveApplicationPermission() {
+        AttendanceQueryService attendance = mock(AttendanceQueryService.class);
+        BusinessTool tool = new SelfServiceTools.LeaveBalancesTool(attendance, new ObjectMapper());
+        ToolRegistry registry = new ToolRegistry(List.of(tool));
+        ToolExecutionBudget budget = new ToolExecutionBudget(); budget.beginRound();
+
+        BusinessTool.ToolResult result = registry.execute(
+                new CurrentUser(1L, 7L, "employee", Set.of("att:leave:apply")),
+                "/attendance", "attendance.myBalances", null, budget);
+
+        assertEquals("SUCCESS", result.status());
+        verify(attendance).myBalances(7L, java.time.Year.now().getValue());
+    }
+
+    @Test
+    void allowsAttendanceToolsWithPersonalReportPermission() {
+        AttendanceQueryService attendance = mock(AttendanceQueryService.class);
+        ToolRegistry registry = new ToolRegistry(List.of(
+                new SelfServiceTools.AttendanceSummaryTool(attendance, new ObjectMapper()),
+                new SelfServiceTools.LeaveBalancesTool(attendance, new ObjectMapper())));
+        CurrentUser user = new CurrentUser(1L, 7L, "employee", Set.of("report:personal:view"));
+
+        assertEquals(2, registry.available(user, "/attendance").size());
+    }
+
     private String exhaustBudget(ToolExecutionBudget budget) {
         budget.reserveCall();
         budget.reserveCall();

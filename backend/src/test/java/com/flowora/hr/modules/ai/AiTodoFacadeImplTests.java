@@ -52,4 +52,22 @@ class AiTodoFacadeImplTests {
         assertThat(result.get("evidence")).isEqualTo(List.of(
                 "process.myPending", "attendance.myLeaves/myBalances", "salary.myPayslips", "notification.myUnread"));
     }
+
+    @Test
+    void includesAttendanceTodosForPersonalReportPermission() {
+        CurrentUserProvider users = mock(CurrentUserProvider.class);
+        AttendanceQueryService attendance = mock(AttendanceQueryService.class);
+        when(users.currentUser()).thenReturn(new CurrentUser(10L, 20L, "E20", Set.of("report:personal:view")));
+        when(attendance.myLeaves(20L, java.time.YearMonth.now().toString(), null, 1, 20))
+                .thenReturn(new PageResult<>(0, 1, 20, List.of()));
+        when(attendance.myBalances(20L, java.time.Year.now().getValue())).thenReturn(List.of());
+        AiTodoFacadeImpl facade = new AiTodoFacadeImpl(users, mock(UserIdentityQueryService.class),
+                mock(PermissionApplicationService.class), mock(ProcessQueryService.class), attendance,
+                mock(SalaryQueryService.class), mock(NotificationQueryService.class));
+
+        var result = facade.currentUserTodos();
+
+        assertThat(result.get("warnings")).isEqualTo(List.of());
+        org.mockito.Mockito.verify(attendance).myBalances(20L, java.time.Year.now().getValue());
+    }
 }

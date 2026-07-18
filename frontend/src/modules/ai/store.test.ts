@@ -17,4 +17,13 @@ describe('AI assistant store', () => {
     useAiAssistantStore.getState().reset()
     expect(useAiAssistantStore.getState()).toMatchObject({ activeSessionId: null, assistantMessageId: null, drafts: [], pageContext: null, streamState: 'idle' })
   })
+
+  it('releases the active message whenever the stream reaches a terminal state', () => {
+    const abort = {} as AbortController
+    useAiAssistantStore.getState().setStream({ assistantMessageId: 'm1', streamState: 'streaming', streamAbort: abort })
+
+    useAiAssistantStore.getState().setStream({ streamState: 'failed' })
+
+    expect(useAiAssistantStore.getState()).toMatchObject({ assistantMessageId: null, streamAbort: null, streamState: 'failed' })
+  })
 })

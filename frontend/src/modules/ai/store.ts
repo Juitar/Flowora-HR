@@ -44,7 +44,13 @@ export const useAiAssistantStore = create<AiAssistantState>((set, get) => ({
     set({ panelOpen: false, streamAbort: null, streamState: state.assistantMessageId ? 'reconnecting' : state.streamState })
   },
   setActiveSessionId: (activeSessionId) => set({ activeSessionId }),
-  setStream: (value) => set(value),
+  setStream: (value) => set((state) => {
+    const nextState = value.streamState ?? state.streamState
+    if (['idle', 'partial', 'cancelled', 'failed'].includes(nextState)) {
+      return { ...value, assistantMessageId: null, streamAbort: null }
+    }
+    return value
+  }),
   setDrafts: (drafts) => set({ drafts }),
   setPageContext: (pageContext) => {
     const state = get()

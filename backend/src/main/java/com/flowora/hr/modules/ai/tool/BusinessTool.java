@@ -12,6 +12,8 @@ public interface BusinessTool {
     default String inputSchema() { return "{\"type\":\"object\",\"additionalProperties\":false}"; }
     default String outputSchema() { return "{\"type\":\"object\"}"; }
     default String requiredAuthority() { return "ai:assistant:use"; }
+    default Set<String> requiredAuthorities() { return Set.of(requiredAuthority()); }
+    default boolean authorized(CurrentUser user) { return requiredAuthorities().stream().anyMatch(user::hasAuthority); }
     default Set<String> supportedRoutes() { return Set.of(); }
     default String riskLevel() { return "READ_ONLY"; }
     default String dataScopePolicy() { return "CURRENT_USER"; }
