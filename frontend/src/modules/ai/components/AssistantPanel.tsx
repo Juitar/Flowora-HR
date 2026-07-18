@@ -13,7 +13,7 @@ import { buildAiPageContext } from '../pageContextRegistry'
 import { terminalState } from '../streamMachine'
 import { useAiAssistantStore, type AiStreamState } from '../store'
 
-type ToolState = { toolCode?: string; status?: string }
+type ToolState = { toolCode?: string; status?: string; warning?: string }
 type AssistantAction = { type?: string; route?: string; label?: string; actionType?: string; status?: string; draftId?: string; version?: number }
 type RenderMessage = { id: string; role: 'USER' | 'ASSISTANT'; content: string; thinking?: string; status: string; sequence?: number; evidence?: string; warnings?: string; tools?: ToolState[]; actions?: AssistantAction[]; errorCode?: string; feedback?: string }
 
@@ -221,8 +221,23 @@ export function AssistantPanel({ open, onClose, onStateChange }: { open: boolean
         if (streamGeneration.current !== generation) return
         if (streamAbort.signal.aborted) {
           const recoverableId = useAiAssistantStore.getState().assistantMessageId ?? streamMessageId
-          if (recoverableId) setStream({ assistantMessageId: recoverableId, streamState: 'reconnecting', streamAbort: null })
-          else { setError('AI 流连接在消息初始化前中断，请刷新会话历史确认结果。'); setStream({ assistantMessageId: null, streamState: 'failed' }); onStateChange('concerned') }
+          if (recoverableId) {
+            try {
+              const stored = await aiApi.message(recoverableId)
+              setMessages((current) => current.map((item) => item.id === stored.id ? toRenderMessage(stored) : item))
+              if (stored.status !== 'PENDING' && stored.status !== 'STREAMING') {
+                setStream({ assistantMessageId: null, streamState: terminalState(stored.status) })
+              } else {
+                setError('AI 流连接超时，已停止本地等待。请稍后在会话历史查看结果或重新提问。')
+                setStream({ assistantMessageId: null, streamState: 'failed' })
+                onStateChange('concerned')
+              }
+            } catch {
+              setError('AI 流连接中断，未能确认消息终态。请稍后在会话历史查看结果。')
+              setStream({ assistantMessageId: null, streamState: 'failed' })
+              onStateChange('concerned')
+            }
+          } else { setError('AI 流连接在消息初始化前中断，请刷新会话历史确认结果。'); setStream({ assistantMessageId: null, streamState: 'failed' }); onStateChange('concerned') }
           return
         }
         try { if (!terminal && await recover()) return } catch { /* handled below */ }
@@ -352,7 +367,16 @@ function asActions(value: unknown): AssistantAction[] {
 function appendActions(current: AssistantAction[] | undefined, next: AssistantAction[]): AssistantAction[] { return [...(current ?? []), ...next.filter((action) => !(current ?? []).some((item) => item.type === action.type && item.route === action.route && item.draftId === action.draftId))] }
 function asTool(value: unknown): ToolState | undefined { return value && typeof value === 'object' ? value as ToolState : undefined }
 function appendTool(current: ToolState[] | undefined, next: ToolState | undefined): ToolState[] { if (!next?.toolCode) return current ?? []; return [...(current ?? []).filter((tool) => tool.toolCode !== next.toolCode), next] }
-function toolLabel(tool: ToolState): string { if (tool.status === 'SUCCESS') return '已读取真实数据'; if (tool.status === 'BLOCKED') return '当前无数据访问权限'; if (tool.status === 'TIMEOUT') return '数据读取超时'; if (tool.status === 'BUDGET_EXCEEDED') return '工具预算已耗尽'; if (tool.status === 'FAILED') return '数据读取失败'; return '正在读取数据' }
+function toolLabel(tool: ToolState): string {
+  if (tool.status === 'SUCCESS') return '已读取真实数据'
+  if (tool.status === 'BLOCKED' && ['TOOL_INPUT_REQUIRED', 'TOOL_INPUT_INVALID'].includes(tool.warning ?? '')) return '需要补充查询条件'
+  if (tool.status === 'BLOCKED' && tool.warning === 'TOOL_DATA_UNAVAILABLE') return '当前没有可读取的数据'
+  if (tool.status === 'BLOCKED') return '当前无数据访问权限'
+  if (tool.status === 'TIMEOUT') return '数据读取超时'
+  if (tool.status === 'BUDGET_EXCEEDED') return '工具预算已耗尽'
+  if (tool.status === 'FAILED') return '数据读取失败'
+  return '正在读取数据'
+}
 function toolTagColor(status?: string): 'success' | 'error' | 'warning' | 'processing' { if (status === 'SUCCESS') return 'success'; if (['BLOCKED', 'FAILED', 'TIMEOUT', 'BUDGET_EXCEEDED'].includes(status ?? '')) return 'warning'; return 'processing' }
 function streamStateLabel(state: AiStreamState): string { return ({ idle: '就绪', connecting: '连接中', streaming: '生成中', reconnecting: '恢复中', partial: '部分完成', cancelled: '已取消', failed: '失败' } as Record<AiStreamState, string>)[state] }
 function draftTitle(action: string): string { return ({ PROFILE_EDIT: '个人资料修改草稿', LEAVE_DRAFT: '请假申请草稿', OVERTIME_DRAFT: '加班申请草稿', REPAIR_DRAFT: '补卡申请草稿' } as Record<string, string>)[action] ?? '操作草稿' }
