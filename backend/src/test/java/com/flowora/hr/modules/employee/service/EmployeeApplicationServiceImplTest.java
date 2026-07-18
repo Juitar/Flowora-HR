@@ -290,6 +290,7 @@ class EmployeeApplicationServiceImplTest {
         work.setEmployeeId(1001L);
         work.setDepartmentId(10L);
         work.setPositionId(20L);
+        work.setVersion(0);
         when(employeeMapper.selectById(1001L)).thenReturn(employee);
         when(workMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(work);
         when(relationService.applyChange(any())).thenReturn(new EmployeeRelationChangeResult(1, "org-1", Set.of(10L)));
