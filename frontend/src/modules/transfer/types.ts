@@ -11,7 +11,6 @@ export interface TransferCreateResult { processId: Id; processNo: string; status
 export interface TransferActionResult { processId: Id; status: number; statusDesc: string; effectStatus?: string | null; version: number; replayed: boolean }
 export interface ResignationIntent { intentId: Id; intentNo: string; employeeId: Id; status: number; statusDesc: string; relatedProcessId?: Id | null; version: number; replayed: boolean }
 export interface ExportTask { taskId: string; status: string; total: number; attachmentId?: Id | null; fileName?: string | null; message?: string | null }
-export interface OnboardingImportTask { taskId: string; status: string; total: number; successCount: number; failureCount: number; attachmentId?: Id | null; message?: string | null }
 export interface TransferQuery { type?: string; status?: number; page: number; size: number; sortField: string; sortOrder: 'ASC' | 'DESC' }
 export interface OnboardingRequest { name: string; gender: number; phone: string; email: string; idCard: string; expectedHireDate: string; departmentId: Id; positionId: Id; hireType: number; probationMonths: number; probationRatio: number | string; contractType: number; contractExpireDate?: string; salaryAccountId: Id; baseSalary: number | string; jobLevel?: string; workLocation?: string; attachmentIds?: Id[] }
 export interface RegularizationRequest { employeeId: Id; performanceEvaluation: string; resultType: number; extendedProbationEnd?: string; newBaseSalary?: number | string }
