@@ -17,10 +17,12 @@ class AiAssistantControllerPermissionTests {
 
     @Test
     void guardsAssistantDraftAndTodoCapabilitiesBeforeCallingServices() {
-        assertDenied(() -> controller("ai:assistant:use").sessions());
+        assertDenied(() -> controller("ai:assistant:use").sessions(1, 20, null));
         assertDenied(() -> controller("ai:assistant:draft:create").draft(
+                "request-1",
                 new AiApiModels.DraftRequest(1L, 2L, "TRANSFER", "TRANSFER", "LOW", "{}")));
         assertDenied(() -> controller("ai:assistant:todo:view").todos());
+        assertDenied(() -> controller("ai:assistant:log:view").callLogs(1, 20, null, null, null, null, null));
         verifyNoInteractions(ai, tools);
     }
 
@@ -28,7 +30,9 @@ class AiAssistantControllerPermissionTests {
         PermissionGuard permissions = mock(PermissionGuard.class);
         doThrow(new BusinessException(ErrorCodes.FORBIDDEN, "denied"))
                 .when(permissions).require(deniedPermission);
-        return new AiAssistantController(ai, tools, permissions, mock(CurrentUserProvider.class));
+        return new AiAssistantController(ai, tools, permissions, mock(CurrentUserProvider.class),
+                mock(com.flowora.hr.modules.ai.service.AiRuntimeSettings.class),
+                mock(com.flowora.hr.modules.ai.service.AiCallLogService.class));
     }
 
     private void assertDenied(Runnable invocation) {

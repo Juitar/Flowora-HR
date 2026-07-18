@@ -20,12 +20,15 @@ final class DeepSeekLlmGateway implements LlmGateway {
     private final String apiKey;
     private final String model;
     private final ObjectMapper objectMapper;
-    private final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15)).build();
+    private final HttpClient client;
+    private final Duration timeout;
 
-    DeepSeekLlmGateway(String baseUrl, String apiKey, String model) {
+    DeepSeekLlmGateway(String baseUrl, String apiKey, String model, Duration timeout) {
         this.endpoint = baseUrl.replaceAll("/+$", "") + "/chat/completions";
         this.apiKey = apiKey;
         this.model = model;
+        this.timeout = timeout;
+        this.client = HttpClient.newBuilder().connectTimeout(timeout).build();
         this.objectMapper = new ObjectMapper();
     }
 
@@ -87,6 +90,7 @@ final class DeepSeekLlmGateway implements LlmGateway {
                 .header("Authorization", "Bearer " + apiKey)
                 .header("Content-Type", "application/json")
                 .header("Accept", "text/event-stream")
+                .timeout(timeout)
                 .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(request)))
                 .build();
     }

@@ -8,19 +8,33 @@ public final class ToolExecutionBudget {
     public static final Duration PER_CALL_TIMEOUT = Duration.ofSeconds(3);
     public static final Duration TOTAL_TIMEOUT = Duration.ofSeconds(6);
 
-    private final long deadlineNanos = System.nanoTime() + TOTAL_TIMEOUT.toNanos();
+    private final int maxRounds;
+    private final int maxCalls;
+    private final Duration perCallTimeout;
+    private final long deadlineNanos;
     private int rounds;
     private int calls;
 
+    public ToolExecutionBudget() {
+        this(MAX_ROUNDS, MAX_CALLS, PER_CALL_TIMEOUT, TOTAL_TIMEOUT);
+    }
+
+    public ToolExecutionBudget(int maxRounds, int maxCalls, Duration perCallTimeout, Duration totalTimeout) {
+        this.maxRounds = maxRounds;
+        this.maxCalls = maxCalls;
+        this.perCallTimeout = perCallTimeout;
+        this.deadlineNanos = System.nanoTime() + totalTimeout.toNanos();
+    }
+
     public synchronized void beginRound() {
-        if (++rounds > MAX_ROUNDS || remainingNanos() <= 0) throw new BudgetExceededException();
+        if (++rounds > maxRounds || remainingNanos() <= 0) throw new BudgetExceededException();
     }
 
     public synchronized Duration reserveCall() {
-        if (rounds == 0 || ++calls > MAX_CALLS) throw new BudgetExceededException();
+        if (rounds == 0 || ++calls > maxCalls) throw new BudgetExceededException();
         long remaining = remainingNanos();
         if (remaining <= 0) throw new BudgetExceededException();
-        return Duration.ofNanos(Math.min(PER_CALL_TIMEOUT.toNanos(), remaining));
+        return Duration.ofNanos(Math.min(perCallTimeout.toNanos(), remaining));
     }
 
     private long remainingNanos() {

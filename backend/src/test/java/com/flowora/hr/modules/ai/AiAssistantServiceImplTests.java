@@ -58,23 +58,35 @@ class AiAssistantServiceImplTests {
     private final AiRuntimeStore runtime = mock(AiRuntimeStore.class);
     private final AiIntentClassifier intents = mock(AiIntentClassifier.class);
     private final ToolRegistry tools = mock(ToolRegistry.class);
+    private final com.flowora.hr.modules.ai.service.AiRuntimeSettings settings = mock(com.flowora.hr.modules.ai.service.AiRuntimeSettings.class);
+    private final com.flowora.hr.modules.ai.service.AiCallLogService callLogs = mock(com.flowora.hr.modules.ai.service.AiCallLogService.class);
+    private final com.flowora.hr.modules.ai.service.AiMetrics metrics = mock(com.flowora.hr.modules.ai.service.AiMetrics.class);
     private AiAssistantServiceImpl service;
 
     @BeforeEach
     void setUp() {
-        reset(users, sessions, messages, drafts, feedbacks, gateway, audit, todoFacade, runtime, intents, tools);
+        reset(users, sessions, messages, drafts, feedbacks, gateway, audit, todoFacade, runtime, intents, tools, settings, callLogs, metrics);
         if (TableInfoHelper.getTableInfo(AiSession.class) == null) {
             TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""), AiSession.class);
         }
         if (TableInfoHelper.getTableInfo(AiActionDraft.class) == null) {
             TableInfoHelper.initTableInfo(new MapperBuilderAssistant(new MybatisConfiguration(), ""), AiActionDraft.class);
         }
-        when(users.currentUser()).thenReturn(new CurrentUser(10L, 100L, "employee-10", Set.of()));
+        when(users.currentUser()).thenReturn(new CurrentUser(10L, 100L, "employee-10",
+                Set.of("profile:me:update", "att:leave:apply", "att:overtime:apply", "att:repair:apply")));
         when(runtime.acquireSessionCreation(anyLong(), anyString(), anyString())).thenReturn(true);
         when(runtime.acquireSessionRun(anyLong(), anyString())).thenReturn(true);
         when(runtime.eventsAfter(anyLong(), anyInt())).thenReturn(java.util.List.of());
+        when(runtime.consumePrefill(anyString())).thenReturn(8L);
+        when(settings.enabled()).thenReturn(true);
+        when(settings.recoveryWindow()).thenReturn(java.time.Duration.ofSeconds(30));
+        when(settings.maxToolRounds()).thenReturn(2);
+        when(settings.maxToolCalls()).thenReturn(3);
+        when(settings.toolCallTimeout()).thenReturn(java.time.Duration.ofSeconds(3));
+        when(settings.totalToolTimeout()).thenReturn(java.time.Duration.ofSeconds(6));
+        when(messages.finalizeMessage(anyLong(), any(), anyString(), anyInt(), any(), any())).thenReturn(1);
         when(intents.classify(anyString(), anyString(), any())).thenReturn(new AiIntentDecision(AiIntentType.GENERAL_QA, 1D, null, false));
-        service = new AiAssistantServiceImpl(users, sessions, messages, drafts, feedbacks, gateway, audit, todoFacade, runtime, intents, tools, new com.fasterxml.jackson.databind.ObjectMapper());
+        service = new AiAssistantServiceImpl(users, sessions, messages, drafts, feedbacks, gateway, audit, todoFacade, runtime, intents, tools, new com.fasterxml.jackson.databind.ObjectMapper(), settings, callLogs, metrics);
     }
 
     @Test
@@ -167,8 +179,7 @@ class AiAssistantServiceImplTests {
         service.cancel(12L);
         service.cancel(12L);
 
-        verify(messages, times(1)).updateById((AiMessage) argThat((AiMessage message) ->
-                "CANCELLED".equals(message.getStatus()) && Integer.valueOf(2).equals(message.getLastSequence())));
+        verify(messages, times(1)).finalizeMessage(eq(12L), anyString(), eq("CANCELLED"), eq(2), any(), any());
     }
 
     @Test
@@ -281,9 +292,8 @@ class AiAssistantServiceImplTests {
                 "LEAVE_DRAFT".equals(draft.getActionType()) && draft.getBusinessPayload().contains("SICK")
                         && draft.getBusinessPayload().contains("2026-07-17") && draft.getBusinessPayload().contains("durationDays")));
         verify(gateway, after(TimeUnit.MILLISECONDS.toMillis(200)).never()).streamWithSystemEvents(any(), any(), any(), any(), any(), any());
-        verify(messages, timeout(TimeUnit.SECONDS.toMillis(1))).updateById(org.mockito.ArgumentMatchers.<AiMessage>argThat(message ->
-                "SUCCESS".equals(message.getStatus()) && message.getContentSummary() != null
-                        && message.getContentSummary().contains("已创建病假申请草稿")));
+        verify(messages, timeout(TimeUnit.SECONDS.toMillis(1))).finalizeMessage(eq(12L),
+                argThat(content -> content.contains("已创建病假申请草稿")), eq("SUCCESS"), anyInt(), any(), any());
         assertNotNull(assistant.get());
     }
 
@@ -298,7 +308,7 @@ class AiAssistantServiceImplTests {
         };
         AiAssistantServiceImpl securedService = new AiAssistantServiceImpl(
                 securityContextUsers, sessions, messages, drafts, feedbacks, gateway,
-                audit, todoFacade, runtime, intents, tools, new com.fasterxml.jackson.databind.ObjectMapper());
+                audit, todoFacade, runtime, intents, tools, new com.fasterxml.jackson.databind.ObjectMapper(), settings, callLogs, metrics);
         when(intents.classify(anyString(), anyString(), any())).thenReturn(new AiIntentDecision(AiIntentType.LEAVE_DRAFT, 1D, null, false));
         doAnswer(invocation -> { invocation.getArgument(0, AiActionDraft.class).setId(22L); return 1; }).when(drafts).insert(any(AiActionDraft.class));
         AuthPrincipal principal = new AuthPrincipal(10L, 100L, "employee-10", "测试用户", 1, java.util.List.of(), Set.of("att:leave:apply"));
@@ -307,9 +317,8 @@ class AiAssistantServiceImplTests {
         try {
             securedService.stream(1L, "request-security", "client-security", "帮我准备请假申请", "/dashboard");
             verify(drafts, timeout(TimeUnit.SECONDS.toMillis(1))).insert(any(AiActionDraft.class));
-            verify(messages, timeout(TimeUnit.SECONDS.toMillis(1))).updateById(org.mockito.ArgumentMatchers.<AiMessage>argThat(message ->
-                    "SUCCESS".equals(message.getStatus()) && message.getContentSummary() != null
-                            && message.getContentSummary().contains("已创建请假申请草稿")));
+            verify(messages, timeout(TimeUnit.SECONDS.toMillis(1))).finalizeMessage(eq(12L),
+                    argThat(content -> content.contains("已创建请假申请草稿")), eq("SUCCESS"), anyInt(), any(), any());
         } finally {
             SecurityContextHolder.clearContext();
         }
@@ -334,9 +343,8 @@ class AiAssistantServiceImplTests {
         assertTrue(pending.getBusinessPayload().contains("家庭事务"));
         assertTrue(pending.getBusinessPayload().contains(LocalDateTime.now().toLocalDate().toString()));
         verify(gateway, after(TimeUnit.MILLISECONDS.toMillis(200)).never()).streamWithSystemEvents(any(), any(), any(), any(), any(), any());
-        verify(messages, timeout(TimeUnit.SECONDS.toMillis(1))).updateById(org.mockito.ArgumentMatchers.<AiMessage>argThat(message ->
-                "SUCCESS".equals(message.getStatus()) && message.getContentSummary() != null
-                        && message.getContentSummary().contains("已更新年假申请草稿")));
+        verify(messages, timeout(TimeUnit.SECONDS.toMillis(1))).finalizeMessage(eq(12L),
+                argThat(content -> content.contains("已更新年假申请草稿")), eq("SUCCESS"), anyInt(), any(), any());
     }
 
     @Test
@@ -350,9 +358,8 @@ class AiAssistantServiceImplTests {
         service.stream(1L, "request-todos", "client-todos", "总结我的今日待办", "/dashboard");
 
         verify(gateway, after(TimeUnit.MILLISECONDS.toMillis(200)).never()).streamWithSystemEvents(any(), any(), any(), any(), any(), any());
-        verify(messages, timeout(TimeUnit.SECONDS.toMillis(1))).updateById(org.mockito.ArgumentMatchers.<AiMessage>argThat(message ->
-                "PARTIAL_SUCCESS".equals(message.getStatus()) && message.getContentSummary() != null
-                        && message.getContentSummary().contains("没有这项数据的访问权限")));
+        verify(messages, timeout(TimeUnit.SECONDS.toMillis(1))).finalizeMessage(eq(12L),
+                argThat(content -> content.contains("没有这项数据的访问权限")), eq("PARTIAL_SUCCESS"), anyInt(), any(), any());
     }
 
     @Test
@@ -387,8 +394,7 @@ class AiAssistantServiceImplTests {
 
         verify(gateway, timeout(TimeUnit.SECONDS.toMillis(1))).streamWithSystemEvents(any(),
                 eq(FloraSystemPrompt.CONTENT), eq("请总结待办"), any(), any(), any());
-        verify(messages, timeout(TimeUnit.SECONDS.toMillis(1))).updateById((AiMessage) argThat((AiMessage message) ->
-                "SUCCESS".equals(message.getStatus()) && "已处理".equals(message.getContentSummary())));
+        verify(messages, timeout(TimeUnit.SECONDS.toMillis(1))).finalizeMessage(eq(12L), eq("已处理"), eq("SUCCESS"), anyInt(), any(), any());
     }
 
     @Test
@@ -412,16 +418,11 @@ class AiAssistantServiceImplTests {
         service.stream(1L, "request-1", "client-async", "请总结待办", "/dashboard");
 
         verify(gateway, timeout(TimeUnit.SECONDS.toMillis(1))).streamWithSystemEvents(any(), any(), any(), any(), any(), any());
-        verify(messages, never()).updateById((AiMessage) argThat((AiMessage message) ->
-                message.getStatus() != null && Set.of("SUCCESS", "PARTIAL_SUCCESS", "FAILED", "CANCELLED").contains(message.getStatus())
-                        && message.getContentSummary() != null));
+        verify(messages, never()).finalizeMessage(anyLong(), any(), anyString(), anyInt(), any(), any());
         onDelta.get().accept(new LlmGateway.Delta("异步内容", LlmGateway.Delta.Type.ANSWER));
-        verify(messages, never()).updateById((AiMessage) argThat((AiMessage message) ->
-                message.getStatus() != null && Set.of("SUCCESS", "PARTIAL_SUCCESS", "FAILED", "CANCELLED").contains(message.getStatus())
-                        && message.getContentSummary() != null));
+        verify(messages, never()).finalizeMessage(anyLong(), any(), anyString(), anyInt(), any(), any());
         onComplete.get().run();
-        verify(messages).updateById((AiMessage) argThat((AiMessage message) ->
-                "SUCCESS".equals(message.getStatus()) && "异步内容".equals(message.getContentSummary())));
+        verify(messages).finalizeMessage(eq(12L), eq("异步内容"), eq("SUCCESS"), anyInt(), any(), any());
     }
 
     @Test
@@ -444,8 +445,7 @@ class AiAssistantServiceImplTests {
 
         verify(gateway, timeout(TimeUnit.SECONDS.toMillis(1))).streamWithSystemEvents(any(), any(), any(), any(), any(), any());
         onError.get().accept(new IllegalStateException("模型超时"));
-        verify(messages).updateById((AiMessage) argThat((AiMessage message) ->
-                "FAILED".equals(message.getStatus()) && "AI_GATEWAY_ERROR".equals(message.getErrorCode())));
+        verify(messages).finalizeMessage(eq(12L), anyString(), eq("FAILED"), anyInt(), any(), eq("AI_GATEWAY_ERROR"));
     }
 
     private AiSession session(Long id, Long userId) {

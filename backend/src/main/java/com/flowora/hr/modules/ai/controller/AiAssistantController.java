@@ -1,9 +1,13 @@
 package com.flowora.hr.modules.ai.controller;
 
 import com.flowora.hr.common.result.Result;
+import com.flowora.hr.common.result.PageResult;
 import com.flowora.hr.common.security.PermissionGuard;
 import com.flowora.hr.common.security.CurrentUserProvider;
+import com.flowora.hr.modules.ai.entity.AiCallLog;
+import com.flowora.hr.modules.ai.service.AiCallLogService;
 import com.flowora.hr.modules.ai.service.AiAssistantService;
+import com.flowora.hr.modules.ai.service.AiRuntimeSettings;
 import com.flowora.hr.modules.ai.service.PageContext;
 import com.flowora.hr.modules.ai.tool.ToolRegistry;
 import lombok.RequiredArgsConstructor;
@@ -19,6 +23,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.time.LocalDateTime;
 
 import static com.flowora.hr.modules.ai.controller.AiApiModels.*;
 
@@ -28,21 +33,31 @@ import static com.flowora.hr.modules.ai.controller.AiApiModels.*;
 public class AiAssistantController {
     private static final List<String> SAFE_ROUTES = List.of("/dashboard", "/profile", "/approvals", "/me/attendance", "/attendance",
             "/salary", "/reports", "/organization", "/system");
-    private static final Set<String> SENSITIVE_CONTEXT_KEYS = Set.of("password", "token", "secret", "credential", "authorization",
-            "idcard", "identity", "bank", "salary", "phone", "email");
     private final AiAssistantService ai;
     private final ToolRegistry tools;
     private final PermissionGuard permissions;
     private final CurrentUserProvider users;
+    private final AiRuntimeSettings settings;
+    private final AiCallLogService callLogs;
 
     @GetMapping("/capabilities")
-    public Result<Map<String, Object>> capabilities(@RequestParam(required = false) String route) {
+    public Result<Map<String, Object>> capabilities(@RequestParam(required = false) String route,
+                                                     @RequestParam(required = false) String module,
+                                                     @RequestParam(required = false) String entityType,
+                                                     @RequestParam(required = false) String entityId) {
         permissions.require("ai:assistant:use");
         String safeRoute = safeRoute(route);
         Map<String, Object> suggestions = ai.pageSuggestions(PageContext.legacy(safeRoute));
+        List<?> authorizedSuggestions = ((Collection<?>) suggestions.getOrDefault("suggestions", List.of())).stream()
+                .filter(item -> item instanceof Map<?, ?> map && authorized(Objects.toString(map.get("requiredPermission"), "")))
+                .toList();
+        List<String> actions = new ArrayList<>(List.of("ASK", "NAVIGATE", "FEEDBACK"));
+        if (users.currentUser().hasAuthority("ai:assistant:draft:create")) actions.add("DRAFT");
         return Result.success(Map.of("route", safeRoute, "tools", tools.available(users.currentUser(), safeRoute),
-                "availableActions", List.of("ASK", "NAVIGATE", "FEEDBACK"),
-                "suggestedQuestions", suggestions.get("suggestions"), "navigationSuggestions", List.of(),
+                "module", Objects.toString(module, moduleOf(safeRoute)), "entityType", Objects.toString(entityType, ""),
+                "entityId", safeEntityId(entityId), "availableActions", actions,
+                "suggestedQuestions", authorizedSuggestions, "navigationSuggestions", authorizedSuggestions.stream()
+                        .filter(item -> item instanceof Map<?, ?> map && "NAVIGATE".equals(map.get("type"))).toList(),
                 "contextVersion", suggestions.get("contextVersion")));
     }
 
@@ -54,21 +69,26 @@ public class AiAssistantController {
     }
 
     @GetMapping("/sessions")
-    public Result<List<SessionView>> sessions() {
+    public Result<PageResult<SessionView>> sessions(@RequestParam(defaultValue = "1") long page,
+                                                     @RequestParam(defaultValue = "20") long size,
+                                                     @RequestParam(required = false) String status) {
         permissions.require("ai:assistant:use");
-        return Result.success(ai.sessions().stream().map(AiApiModels::session).toList());
+        return Result.success(mapPage(ai.sessions(validPage(page), validSize(size), status), AiApiModels::session));
     }
 
     @PatchMapping("/sessions/{id}")
-    public Result<SessionView> updateSession(@PathVariable Long id, @RequestBody UpdateSessionRequest body) {
+    public Result<SessionView> updateSession(@PathVariable Long id, @RequestHeader("X-Request-Id") String requestId,
+                                             @RequestBody UpdateSessionRequest body) {
         permissions.require("ai:assistant:use");
         return Result.success(session(ai.updateSession(id, body.title(), body.status(), body.version())));
     }
 
     @GetMapping("/sessions/{id}/messages")
-    public Result<List<MessageView>> messages(@PathVariable Long id) {
+    public Result<PageResult<MessageView>> messages(@PathVariable Long id,
+                                                     @RequestParam(defaultValue = "1") long page,
+                                                     @RequestParam(defaultValue = "20") long size) {
         permissions.require("ai:assistant:use");
-        return Result.success(ai.messages(id).stream().map(AiApiModels::message).toList());
+        return Result.success(mapPage(ai.messages(id, validPage(page), validSize(size)), AiApiModels::message));
     }
 
     @GetMapping("/messages/{id}")
@@ -101,21 +121,22 @@ public class AiAssistantController {
 
     @PostMapping("/messages/{id}/cancel")
     @ResponseStatus(HttpStatus.ACCEPTED)
-    public Result<Void> cancel(@PathVariable Long id) {
+    public Result<Void> cancel(@PathVariable Long id, @RequestHeader("X-Request-Id") String requestId) {
         permissions.require("ai:assistant:use");
         ai.cancel(id);
         return Result.success(null);
     }
 
     @PostMapping("/messages/{id}/feedback")
-    public Result<Void> feedback(@PathVariable Long id, @RequestBody FeedbackRequest body) {
+    public Result<Void> feedback(@PathVariable Long id, @RequestHeader("X-Request-Id") String requestId,
+                                 @RequestBody FeedbackRequest body) {
         permissions.require("ai:assistant:use");
-        ai.feedback(id, body.type(), body.reason(), body.comment());
+        ai.feedback(id, body.resolvedType(), body.resolvedReason(), body.comment());
         return Result.success(null);
     }
 
     @PostMapping("/action-drafts")
-    public Result<DraftView> draft(@RequestBody DraftRequest body) {
+    public Result<DraftView> draft(@RequestHeader("X-Request-Id") String requestId, @RequestBody DraftRequest body) {
         permissions.require("ai:assistant:draft:create");
         return Result.success(AiApiModels.draft(ai.createDraft(body.sessionId(), body.messageId(),
                 body.actionType(), body.targetModule(), body.riskLevel(), body.businessPayload())));
@@ -128,26 +149,31 @@ public class AiAssistantController {
     }
 
     @GetMapping("/action-drafts")
-    public Result<List<DraftView>> drafts() {
+    public Result<PageResult<DraftView>> drafts(@RequestParam(defaultValue = "1") long page,
+                                                @RequestParam(defaultValue = "20") long size,
+                                                @RequestParam(required = false) String status) {
         permissions.require("ai:assistant:use");
-        return Result.success(ai.drafts().stream().map(AiApiModels::draft).toList());
+        return Result.success(mapPage(ai.drafts(validPage(page), validSize(size), status), AiApiModels::draft));
     }
 
     @PostMapping("/action-drafts/{id}/adopt")
-    public Result<Map<String, Object>> adopt(@PathVariable Long id, @RequestBody VersionRequest body) {
-        permissions.require("ai:assistant:use");
+    public Result<Map<String, Object>> adopt(@PathVariable Long id, @RequestHeader("X-Request-Id") String requestId,
+                                             @RequestBody VersionRequest body) {
+        permissions.require("ai:assistant:draft:create");
         return Result.success(ai.adoptDraft(id, body.version()));
     }
 
     @PostMapping("/action-drafts/{id}/cancel")
-    public Result<Void> cancelDraft(@PathVariable Long id, @RequestBody VersionRequest body) {
+    public Result<Void> cancelDraft(@PathVariable Long id, @RequestHeader("X-Request-Id") String requestId,
+                                    @RequestBody VersionRequest body) {
         permissions.require("ai:assistant:use");
         ai.cancelDraft(id, body.version());
         return Result.success(null);
     }
 
     @PostMapping("/action-drafts/prefill/consume")
-    public Result<Map<String, Object>> consumePrefill(@RequestBody PrefillConsumeRequest body) {
+    public Result<Map<String, Object>> consumePrefill(@RequestHeader("X-Request-Id") String requestId,
+                                                       @RequestBody PrefillConsumeRequest body) {
         permissions.require("ai:assistant:use");
         return Result.success(ai.consumePrefill(body.prefillToken()));
     }
@@ -164,29 +190,44 @@ public class AiAssistantController {
         return Result.success(ai.pageSuggestions(safeContext(body.resolvedContext())));
     }
 
+    @GetMapping("/admin/call-logs")
+    public Result<PageResult<AiCallLog>> callLogs(@RequestParam(defaultValue = "1") long page,
+                                                  @RequestParam(defaultValue = "20") long size,
+                                                  @RequestParam(required = false) LocalDateTime startTime,
+                                                  @RequestParam(required = false) LocalDateTime endTime,
+                                                  @RequestParam(required = false) Long userId,
+                                                  @RequestParam(required = false) String module,
+                                                  @RequestParam(required = false) String status) {
+        permissions.require("ai:assistant:log:view");
+        return Result.success(callLogs.page(validPage(page), validSize(size), startTime, endTime, userId, safeModule(module), status));
+    }
+
     private PageContext safeContext(PageContext context) {
-        if (context.toString().length() > 16_384) {
+        if (context.toString().length() > settings.contextMaxChars()) {
             throw new com.flowora.hr.common.exception.BusinessException(com.flowora.hr.common.exception.ErrorCodes.INVALID_REQUEST, "页面上下文过大");
         }
-        return new PageContext(safeRoute(context.route()), truncate(context.module(), 80), truncate(context.pageName(), 160),
-                sanitizeMap(context.entity()), sanitizeMap(context.selection()), sanitizeMap(context.uiState()),
+        String route = safeRoute(context.route());
+        return new PageContext(route, truncate(context.module(), 80), truncate(context.pageName(), 160),
+                sanitizeMap(context.entity(), allowedKeys(route, "entity")),
+                sanitizeMap(context.selection(), allowedKeys(route, "selection")),
+                sanitizeMap(context.uiState(), allowedKeys(route, "uiState")),
                 Math.max(0, Objects.requireNonNullElse(context.contextVersion(), 0)));
     }
 
     private String safeRoute(String route) {
         String value = Objects.toString(route, "");
-        return SAFE_ROUTES.stream().filter(prefix -> routeMatches(value, prefix)).findFirst().orElse("/dashboard");
+        return SAFE_ROUTES.stream().anyMatch(prefix -> routeMatches(value, prefix)) ? value : "/dashboard";
     }
 
     private boolean routeMatches(String route, String prefix) {
         return route.equals(prefix) || route.startsWith(prefix + "/");
     }
 
-    private Map<String, Object> sanitizeMap(Map<String, Object> source) {
-        if (source == null || source.isEmpty()) return Map.of();
+    private Map<String, Object> sanitizeMap(Map<String, Object> source, Set<String> allowed) {
+        if (source == null || source.isEmpty() || allowed.isEmpty()) return Map.of();
         Map<String, Object> result = new LinkedHashMap<>();
         source.entrySet().stream().limit(50).forEach(entry -> {
-            if (!isSensitiveKey(entry.getKey())) result.put(entry.getKey(), sanitizeValue(entry.getValue()));
+            if (allowed.contains(entry.getKey()) && !isSensitiveKey(entry.getKey())) result.put(entry.getKey(), sanitizeValue(entry.getValue()));
         });
         return result;
     }
@@ -210,7 +251,7 @@ public class AiAssistantController {
 
     private boolean isSensitiveKey(String key) {
         String normalized = Objects.toString(key, "").replaceAll("[^A-Za-z0-9]", "").toLowerCase();
-        return SENSITIVE_CONTEXT_KEYS.stream().anyMatch(normalized::contains);
+        return settings.sensitiveKeys().stream().anyMatch(normalized::contains);
     }
 
     private String truncate(String value, int maxLength) {
@@ -222,5 +263,26 @@ public class AiAssistantController {
         if (lastEventId == null || !lastEventId.contains(":")) return 0;
         try { return Integer.parseInt(lastEventId.substring(lastEventId.lastIndexOf(':') + 1)); }
         catch (NumberFormatException ignored) { return 0; }
+    }
+
+    private Set<String> allowedKeys(String route, String section) {
+        if (route.startsWith("/profile/attendance")) return "uiState".equals(section) ? Set.of("month", "selectedDate", "secondaryView") : Set.of();
+        if (route.startsWith("/profile")) return "uiState".equals(section) ? Set.of("secondaryView") : Set.of();
+        if (route.startsWith("/approvals")) return "uiState".equals(section) ? Set.of("tab", "status", "type", "keyword") : Set.of();
+        if (route.matches("/me/attendance/(leaves|overtimes|repairs)/new")) {
+            if ("entity".equals(section)) return Set.of("draftRef");
+            if ("uiState".equals(section)) return Set.of("formType");
+        }
+        return Set.of();
+    }
+
+    private boolean authorized(String permission) { return permission.isBlank() || users.currentUser().hasAuthority(permission); }
+    private String safeEntityId(String entityId) { return entityId != null && entityId.matches("[A-Za-z0-9:_-]{1,80}") ? entityId : ""; }
+    private String moduleOf(String route) { String value = route.replaceFirst("^/", ""); int slash = value.indexOf('/'); return slash < 0 ? value : value.substring(0, slash); }
+    private String safeModule(String module) { return module != null && module.matches("[a-z][a-z0-9-]{0,30}") ? module : null; }
+    private long validPage(long page) { return Math.max(1, page); }
+    private long validSize(long size) { return Math.max(1, Math.min(100, size)); }
+    private <S, T> PageResult<T> mapPage(PageResult<S> source, java.util.function.Function<S, T> mapper) {
+        return new PageResult<>(source.getTotal(), source.getPage(), source.getPageSize(), source.getRecords().stream().map(mapper).toList());
     }
 }

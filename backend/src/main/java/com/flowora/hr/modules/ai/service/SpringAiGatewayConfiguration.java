@@ -16,9 +16,10 @@ class SpringAiGatewayConfiguration {
     LlmGateway springAiLlmGateway(ChatClient.Builder builder,
                                   @Value("${spring.ai.openai-sdk.base-url}") String baseUrl,
                                   @Value("${spring.ai.openai-sdk.api-key}") String apiKey,
-                                  @Value("${spring.ai.openai-sdk.chat.options.model}") String model) {
+                                  @Value("${spring.ai.openai-sdk.chat.options.model}") String model,
+                                  AiRuntimeSettings settings) {
         if (baseUrl.contains("api.deepseek.com")) {
-            return new DeepSeekLlmGateway(baseUrl, apiKey, model);
+            return new DeepSeekLlmGateway(baseUrl, apiKey, model, settings.modelTimeout());
         }
         ChatClient client = builder.build();
         return new LlmGateway() {
@@ -32,7 +33,7 @@ class SpringAiGatewayConfiguration {
             public void streamWithSystemEvents(String requestId, String systemPrompt, String userPrompt,
                                                java.util.function.Consumer<Delta> onDelta,
                                                java.util.function.Consumer<Throwable> onError, Runnable onComplete) {
-                client.prompt().system(systemPrompt).user(userPrompt).stream().content()
+                client.prompt().system(systemPrompt).user(userPrompt).stream().content().timeout(settings.modelTimeout())
                         .subscribe(content -> onDelta.accept(new Delta(content, Delta.Type.ANSWER)), onError, onComplete);
             }
 

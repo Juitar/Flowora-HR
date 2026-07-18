@@ -17,6 +17,7 @@ import { NotificationDrawer } from '../modules/notification/components/Notificat
 import { useNotifications } from '../modules/notification/hooks/useNotifications'
 import { AssistantPanel } from '../modules/ai/components/AssistantPanel'
 import { aiApi, type AiPageSuggestion, type AiTodos } from '../modules/ai/api'
+import { resetAiAssistantState, useAiAssistantStore } from '../modules/ai/store'
 import { AppErrorBoundary } from '../shared/components/AppErrorBoundary'
 import { FloworaEmptyState, renderFloworaEmpty } from '../shared/components/FloworaEmptyState'
 
@@ -77,7 +78,9 @@ export function AppLayout() {
   const [collapsed, setCollapsed] = useState(false)
   const { themeMode, toggleTheme } = useThemeStore()
   const { menus, user, roles, permissions, logout } = useAuthStore()
-  const [floraOpen, setFloraOpen] = useState(false)
+  const floraOpen = useAiAssistantStore((state) => state.panelOpen)
+  const openFloraPanel = useAiAssistantStore((state) => state.openPanel)
+  const closeFloraPanel = useAiAssistantStore((state) => state.closePanel)
   const [notificationOpen, setNotificationOpen] = useState(false)
   const notifications = useNotifications(true)
   const [floraState, setFloraState] = useState<FloraState>('idle')
@@ -102,7 +105,7 @@ export function AppLayout() {
 
   useEffect(() => {
     const handleTriggerFlora = () => {
-      setFloraOpen(true)
+      openFloraPanel()
       setFloraState('listening')
     }
 
@@ -110,7 +113,9 @@ export function AppLayout() {
     return () => {
       window.removeEventListener('trigger-flora', handleTriggerFlora)
     }
-  }, [])
+  }, [openFloraPanel])
+
+  useEffect(() => () => resetAiAssistantState(), [])
 
   useEffect(() => {
     if (!user) return
@@ -158,7 +163,7 @@ export function AppLayout() {
   const currentTitle = pages[location.pathname]?.title ?? (selectedKey ? pages[selectedKey]?.title : undefined) ?? 'Flowora HR'
   const floraTodoCount = floraTodos?.total ?? floraTodos?.items?.length ?? 0
   const firstFloraTodo = floraTodos?.items?.find((item) => isInternalRoute(item.route))
-  const openFlora = () => { setFloraOpen(true); setFloraState('listening') }
+  const openFlora = () => { openFloraPanel(); setFloraState('listening') }
   const onFloraPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
     const rect = event.currentTarget.getBoundingClientRect()
     floraDrag.current = { startX: event.clientX, startY: event.clientY, left: rect.left, top: rect.top, moved: false }
@@ -268,6 +273,7 @@ export function AppLayout() {
                     icon={<LogoutOutlined />}
                     aria-label="退出登录"
                     onClick={async () => {
+                      resetAiAssistantState()
                       await logout()
                       navigate('/login', { replace: true })
                     }}
@@ -307,7 +313,7 @@ export function AppLayout() {
           </div> : <div className="flora-hover-bubble">需要我帮你处理工作吗？</div>}
         </div>}
 
-        <AssistantPanel open={floraOpen} onClose={() => { setFloraOpen(false); setFloraState('idle') }} onStateChange={setFloraState} />
+        <AssistantPanel open={floraOpen} onClose={() => { closeFloraPanel(); setFloraState('idle') }} onStateChange={setFloraState} />
       </div>
     </ConfigProvider>
   )

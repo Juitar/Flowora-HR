@@ -4,8 +4,8 @@ import type { Result } from '../../shared/types/api'
 
 export type AiSession = { id: string; title: string; status: string; version: number; lastMessageTime?: string }
 export type AiMessage = { id: string; requestId?: string; role: 'USER' | 'ASSISTANT' | string; contentSummary: string; intentType?: string; status: string; lastSequence?: number; evidence?: string; warnings?: string; errorCode?: string }
-export type AiToolDefinition = { code: string; description: string; riskLevel: string }
-export type AiNavigationSuggestion = { type: 'NAVIGATE'; route: string; label: string }
+export type AiToolDefinition = { code: string; version: string; description: string; riskLevel: string; requiredAuthority: string; timeoutMs: number; maxResults: number }
+export type AiNavigationSuggestion = { type: 'NAVIGATE'; route: string; label?: string; text?: string }
 export type AiPageSuggestion = { type: 'ASK' | 'DRAFT' | 'NAVIGATE'; text: string; route: string; requiredPermission: string }
 export type AiCapabilities = { route: string; tools: AiToolDefinition[]; availableActions: string[]; suggestedQuestions: AiPageSuggestion[]; navigationSuggestions: AiNavigationSuggestion[]; contextVersion: number }
 export type AiDraft = { id: string; sessionId: string; messageId: string; actionType: string; targetModule: string; businessPayload: string; riskLevel: string; status: string; expireTime: string; version: number }
@@ -15,6 +15,8 @@ export type AiTodoItem = { id: string; type: string; title: string; route: strin
 export type AiTodos = { items?: AiTodoItem[]; total?: number; partial?: boolean; approvals?: unknown[]; attendance?: Record<string, unknown>; payslips?: unknown[]; warnings?: string[]; evidence?: string[]; generatedAt?: string }
 export type AiPageContext = { route: string; module?: string; pageName?: string; entity?: Record<string, unknown>; selection?: Record<string, unknown>; uiState?: Record<string, unknown>; contextVersion: number }
 export type AiStreamEvent = { messageId: string; userMessageId?: string; sessionId?: string; requestId?: string; sequence: number; status: string; delta?: string; deltaType?: 'THINKING' | 'ANSWER'; errorCode?: string; evidence?: unknown; action?: unknown; warnings?: unknown }
+export type AiCallLog = { id: string; requestId: string; userId?: string; sessionId?: string; messageId?: string; pageRoute?: string; intentType?: string; toolCode?: string; permissionResult?: string; modelName?: string; tokens?: number; latencyMs?: number; status: string; resultSummary?: string; createTime: string }
+export type PageResult<T> = { total: number; page: number; pageSize: number; records: T[] }
 
 const aiIdFields = '(?:id|sessionId|messageId|userMessageId|parentMessageId|draftId)'
 
@@ -29,6 +31,7 @@ function transformAiResponse(data: unknown): unknown {
 }
 
 const aiResponseConfig = { transformResponse: [transformAiResponse] }
+const writeConfig = () => ({ ...aiResponseConfig, headers: { 'X-Request-Id': crypto.randomUUID() } })
 
 export function createPrefillConsumeSingleFlight<T>(request: (prefillToken: string) => Promise<T>) {
   const requests = new Map<string, Promise<T>>()
@@ -43,24 +46,25 @@ export function createPrefillConsumeSingleFlight<T>(request: (prefillToken: stri
 }
 
 const consumePrefillOnce = createPrefillConsumeSingleFlight((prefillToken: string) => httpClient
-  .post<Result<AiDraftPrefill>>('/v1/ai/action-drafts/prefill/consume', { prefillToken }, aiResponseConfig)
+  .post<Result<AiDraftPrefill>>('/v1/ai/action-drafts/prefill/consume', { prefillToken }, writeConfig())
   .then((response) => response.data.data))
 
 export const aiApi = {
-  async capabilities(route: string): Promise<AiCapabilities> { const response = await httpClient.get<Result<AiCapabilities>>('/v1/ai/capabilities', { ...aiResponseConfig, params: { route } }); return response.data.data },
-  async sessions(): Promise<AiSession[]> { const response = await httpClient.get<Result<AiSession[]>>('/v1/ai/sessions', aiResponseConfig); return response.data.data },
+  async capabilities(context: AiPageContext): Promise<AiCapabilities> { const response = await httpClient.get<Result<AiCapabilities>>('/v1/ai/capabilities', { ...aiResponseConfig, params: { route: context.route, module: context.module } }); return response.data.data },
+  async sessions(): Promise<AiSession[]> { const response = await httpClient.get<Result<PageResult<AiSession>>>('/v1/ai/sessions', { ...aiResponseConfig, params: { page: 1, size: 50 } }); return response.data.data.records },
   async createSession(title: string, route: string): Promise<AiSession> { const response = await httpClient.post<Result<AiSession>>('/v1/ai/sessions', { title, route }, { ...aiResponseConfig, headers: { 'X-Request-Id': crypto.randomUUID() } }); return response.data.data },
-  async updateSession(id: string, title: string, version: number): Promise<AiSession> { const response = await httpClient.patch<Result<AiSession>>(`/v1/ai/sessions/${id}`, { title, version }, aiResponseConfig); return response.data.data },
-  async messages(id: string): Promise<AiMessage[]> { const response = await httpClient.get<Result<AiMessage[]>>(`/v1/ai/sessions/${id}/messages`, aiResponseConfig); return response.data.data },
+  async updateSession(id: string, title: string | undefined, version: number, status?: 'ACTIVE' | 'CLOSED'): Promise<AiSession> { const response = await httpClient.patch<Result<AiSession>>(`/v1/ai/sessions/${id}`, { title, version, status }, writeConfig()); return response.data.data },
+  async messages(id: string): Promise<AiMessage[]> { const response = await httpClient.get<Result<PageResult<AiMessage>>>(`/v1/ai/sessions/${id}/messages`, { ...aiResponseConfig, params: { page: 1, size: 100 } }); return response.data.data.records },
   async message(id: string): Promise<AiMessage> { const response = await httpClient.get<Result<AiMessage>>(`/v1/ai/messages/${id}`, aiResponseConfig); return response.data.data },
-  async cancel(id: string): Promise<void> { await httpClient.post<Result<null>>(`/v1/ai/messages/${id}/cancel`) },
-  async feedback(id: string, type: 'HELPFUL' | 'NOT_HELPFUL' | 'REPORTED', reason?: string): Promise<void> { await httpClient.post<Result<null>>(`/v1/ai/messages/${id}/feedback`, { type, reason }) },
+  async cancel(id: string): Promise<void> { await httpClient.post<Result<null>>(`/v1/ai/messages/${id}/cancel`, undefined, writeConfig()) },
+  async feedback(id: string, feedbackType: 'HELPFUL' | 'NOT_HELPFUL' | 'REPORTED', reasonCode?: string, comment?: string): Promise<void> { await httpClient.post<Result<null>>(`/v1/ai/messages/${id}/feedback`, { feedbackType, reasonCode, comment }, writeConfig()) },
   async todos(): Promise<AiTodos> { const response = await httpClient.post<Result<AiTodos>>('/v1/ai/todos'); return response.data.data },
   async pageSuggestions(context: AiPageContext): Promise<{ route: string; contextVersion: number; suggestions: AiPageSuggestion[] }> { const response = await httpClient.post<Result<{ route: string; contextVersion: number; suggestions: AiPageSuggestion[] }>>('/v1/ai/page-suggestions', { route: context.route, context }); return response.data.data },
-  async drafts(): Promise<AiDraft[]> { const response = await httpClient.get<Result<AiDraft[]>>('/v1/ai/action-drafts', aiResponseConfig); return response.data.data },
-  async adoptDraft(id: string, version: number): Promise<AiDraftAdoption> { const response = await httpClient.post<Result<AiDraftAdoption>>(`/v1/ai/action-drafts/${id}/adopt`, { version }); return response.data.data },
+  async drafts(): Promise<AiDraft[]> { const response = await httpClient.get<Result<PageResult<AiDraft>>>('/v1/ai/action-drafts', { ...aiResponseConfig, params: { page: 1, size: 50 } }); return response.data.data.records },
+  async adoptDraft(id: string, version: number): Promise<AiDraftAdoption> { const response = await httpClient.post<Result<AiDraftAdoption>>(`/v1/ai/action-drafts/${id}/adopt`, { version }, writeConfig()); return response.data.data },
   consumePrefill(prefillToken: string): Promise<AiDraftPrefill> { return consumePrefillOnce(prefillToken) },
-  async cancelDraft(id: string, version: number): Promise<void> { await httpClient.post<Result<null>>(`/v1/ai/action-drafts/${id}/cancel`, { version }) },
+  async cancelDraft(id: string, version: number): Promise<void> { await httpClient.post<Result<null>>(`/v1/ai/action-drafts/${id}/cancel`, { version }, writeConfig()) },
+  async callLogs(params: Record<string, unknown>): Promise<PageResult<AiCallLog>> { const response = await httpClient.get<Result<PageResult<AiCallLog>>>('/v1/ai/admin/call-logs', { ...aiResponseConfig, params }); return response.data.data },
 }
 
 export async function streamAiMessage(input: { sessionId: string; question: string; context: AiPageContext; requestId?: string; clientMessageId?: string; signal?: AbortSignal; onEvent: (name: string, event: AiStreamEvent) => void }): Promise<void> {

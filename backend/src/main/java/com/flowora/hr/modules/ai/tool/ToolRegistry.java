@@ -29,7 +29,7 @@ public class ToolRegistry {
                 .filter(tool -> user.hasAuthority(tool.requiredAuthority()))
                 .filter(tool -> tool.supportedRoutes().isEmpty() || tool.supportedRoutes().stream()
                         .anyMatch(prefix -> routeMatches(Objects.toString(route, ""), prefix)))
-                .map(tool -> new ToolDefinition(tool.code(), tool.description(), tool.riskLevel()))
+                .map(ToolDefinition::new)
                 .toList();
     }
 
@@ -46,10 +46,10 @@ public class ToolRegistry {
                 return call.get(timeout.toNanos(), TimeUnit.NANOSECONDS);
             } catch (TimeoutException exception) {
                 call.cancel(true);
-                return new BusinessTool.ToolResult("FAILED", null, null, "TOOL_TIMEOUT");
+                return new BusinessTool.ToolResult("TIMEOUT", null, null, "TOOL_TIMEOUT");
             }
         } catch (ToolExecutionBudget.BudgetExceededException exception) {
-            return new BusinessTool.ToolResult("FAILED", null, null, exception.getMessage());
+            return new BusinessTool.ToolResult("BUDGET_EXCEEDED", null, null, exception.getMessage());
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
             return new BusinessTool.ToolResult("FAILED", null, null, "TOOL_INTERRUPTED");
@@ -58,7 +58,15 @@ public class ToolRegistry {
         }
     }
 
-    public record ToolDefinition(String code, String description, String riskLevel) {}
+    public record ToolDefinition(String code, String version, String description, String inputSchema,
+                                 String outputSchema, String requiredAuthority, String dataScopePolicy,
+                                 String maskPolicy, String riskLevel, long timeoutMs, int maxResults) {
+        ToolDefinition(BusinessTool tool) {
+            this(tool.code(), tool.version(), tool.description(), tool.inputSchema(), tool.outputSchema(),
+                    tool.requiredAuthority(), tool.dataScopePolicy(), tool.maskPolicy(), tool.riskLevel(),
+                    tool.timeout().toMillis(), tool.maxResults());
+        }
+    }
 
     private boolean routeMatches(String route, String prefix) {
         return route.equals(prefix) || route.startsWith(prefix + "/");

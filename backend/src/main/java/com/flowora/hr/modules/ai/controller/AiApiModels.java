@@ -13,7 +13,10 @@ public final class AiApiModels {
         public PageContext resolvedContext() { return context == null ? PageContext.legacy(route) : context; }
     }
     public record DraftRequest(Long sessionId, Long messageId, String actionType, String targetModule, String riskLevel, String businessPayload) {}
-    public record FeedbackRequest(String type, String reason, String comment) {}
+    public record FeedbackRequest(String feedbackType, String reasonCode, String comment, String type, String reason) {
+        public String resolvedType() { return feedbackType == null ? type : feedbackType; }
+        public String resolvedReason() { return reasonCode == null ? reason : reasonCode; }
+    }
     public record VersionRequest(Integer version) {}
     public record PrefillConsumeRequest(String prefillToken) {}
     public record RouteRequest(String route, PageContext context) {

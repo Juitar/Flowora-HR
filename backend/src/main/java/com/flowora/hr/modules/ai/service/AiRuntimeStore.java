@@ -13,6 +13,10 @@ public interface AiRuntimeStore {
     List<CachedStreamEvent> eventsAfter(Long messageId, int sequence);
     void markCancelled(Long messageId);
     boolean isCancelled(Long messageId);
+    void markStreamAttached(Long messageId, String requestId);
+    void clearStreamAttached(Long messageId);
+    void rememberPrefill(String tokenHash, Long draftId);
+    Long consumePrefill(String tokenHash);
 
     record CachedStreamEvent(String eventName, AiStreamEvent event) {}
 }
