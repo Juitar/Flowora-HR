@@ -20,6 +20,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { ApiError } from '../../../shared/http/client'
 import emptyNoData from '../../../assets/illustrations/empties/empty-no-data.svg?url'
+import emptyNoRecords from '../../../assets/illustrations/empties/empty-no-records.svg?url'
 import { useAuthStore } from '../../auth/store'
 import { profileApi } from '../api'
 import { aiApi } from '../../ai/api'
@@ -245,10 +246,10 @@ function ApplicationsWorkspace({ permissions, canOpenResignationIntents, onNavig
         {entries.length ? <List grid={{ gutter: 12, xs: 1, sm: 2, xl: 4 }} dataSource={entries} renderItem={(entry) => <List.Item><Button block className="profile-application-entry" icon={entry.icon} onClick={() => onNavigate(entry.route)}><span><strong>{entry.title}</strong><small>{entry.description}</small></span></Button></List.Item>} /> : <Empty image={<img src={emptyNoData} alt="" />} description="当前账号没有可发起的申请权限" />}
       </Card>
       <Card className="workspace-card" title="审批申请摘要" extra={canViewApprovals ? <Button type="link" onClick={() => onNavigate('/approvals?tab=mine')}>审批中心</Button> : null}>
-        {!canViewApprovals ? <Alert type="info" showIcon message="暂无审批申请查看权限" /> : approvalError ? <Alert type="error" showIcon message="审批申请摘要加载失败" description={approvalError} /> : applications === null ? <Skeleton active paragraph={{ rows: 3 }} /> : !applications.length ? <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无本人审批申请" /> : <List size="small" dataSource={applications} renderItem={(item) => <List.Item><List.Item.Meta title={item.title} description={`${item.processType} · ${item.submittedAt}`} /><Tag>{item.status}</Tag></List.Item>} />}
+        {!canViewApprovals ? <Alert type="info" showIcon message="暂无审批申请查看权限" /> : approvalError ? <Alert type="error" showIcon message="审批申请摘要加载失败" description={approvalError} /> : applications === null ? <Skeleton active paragraph={{ rows: 3 }} /> : !applications.length ? <Empty image={<img src={emptyNoRecords} alt="" />} description="暂无本人审批申请" /> : <List size="small" dataSource={applications} renderItem={(item) => <List.Item><List.Item.Meta title={item.title} description={`${item.processType} · ${item.submittedAt}`} /><Tag>{item.status}</Tag></List.Item>} />}
       </Card>
       <Card className="workspace-card" title="离职意向摘要" extra={canOpenResignationIntents ? <Button type="link" onClick={() => onNavigate('/me/resignation-intents')}>查看全部</Button> : null}>
-        {!canOpenResignationIntents ? <Alert type="info" showIcon message="当前菜单未开放离职意向" /> : intentError ? <Alert type="error" showIcon message="离职意向加载失败" description={intentError} /> : intents === null ? <Skeleton active paragraph={{ rows: 3 }} /> : !intents.length ? <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无离职意向" /> : <List size="small" dataSource={intents} renderItem={(item) => <List.Item><List.Item.Meta title={item.intentNo} description={item.relatedProcessId ? `已关联流程：${item.relatedProcessId}` : '等待 HR 处理'} /><Tag>{item.statusDesc}</Tag></List.Item>} />}
+        {!canOpenResignationIntents ? <Alert type="info" showIcon message="当前菜单未开放离职意向" /> : intentError ? <Alert type="error" showIcon message="离职意向加载失败" description={intentError} /> : intents === null ? <Skeleton active paragraph={{ rows: 3 }} /> : !intents.length ? <Empty image={<img src={emptyNoRecords} alt="" />} description="暂无离职意向" /> : <List size="small" dataSource={intents} renderItem={(item) => <List.Item><List.Item.Meta title={item.intentNo} description={item.relatedProcessId ? `已关联流程：${item.relatedProcessId}` : '等待 HR 处理'} /><Tag>{item.statusDesc}</Tag></List.Item>} />}
       </Card>
     </section>
   </>

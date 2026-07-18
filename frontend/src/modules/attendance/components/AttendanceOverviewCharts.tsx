@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { Chart } from '@antv/g2'
 import { Empty } from 'antd'
+import emptyNoData from '../../../assets/illustrations/empties/empty-no-data.svg?url'
 import type { AttendanceOverview } from '../types/attendance'
 
 const statusLabels: Record<string, string> = { NORMAL: '正常', LATE: '迟到', EARLY_LEAVE: '早退', MIXED: '迟到且早退', ABSENCE: '旷工', LEAVE: '请假', FIELD: '外勤', UNKNOWN: '其他' }
@@ -21,7 +22,7 @@ export function AttendanceStatusChart({ data }: { data: AttendanceOverview['stat
     chart.render()
     return () => { chart.destroy() }
   }, [data])
-  return data.length ? <div ref={ref} className="attendance-overview-chart" aria-label="日报状态分布图" /> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="本月暂无日报状态" />
+  return data.length ? <div ref={ref} className="attendance-overview-chart" aria-label="日报状态分布图" /> : <Empty image={<img src={emptyNoData} alt="" />} description="本月暂无日报状态" />
 }
 
 export function AttendanceAnomalyChart({ data }: { data: AttendanceOverview['anomalyTrend'] }) {
@@ -36,5 +37,5 @@ export function AttendanceAnomalyChart({ data }: { data: AttendanceOverview['ano
     chart.render()
     return () => { chart.destroy() }
   }, [data])
-  return data.length ? <div ref={ref} className="attendance-overview-chart" aria-label="近十四天异常趋势图" /> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="后端未返回异常趋势" />
+  return data.length ? <div ref={ref} className="attendance-overview-chart" aria-label="近十四天异常趋势图" /> : <Empty image={<img src={emptyNoData} alt="" />} description="后端未返回异常趋势" />
 }
