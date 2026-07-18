@@ -168,7 +168,7 @@ function ProfileHome({ profile, dashboard, canEdit, canAttendance, canPayslips, 
   return <>
     <section className="profile-home-hero glass-card"><div className="profile-home-hero-copy"><Typography.Text className="profile-kicker">MY WORKSPACE</Typography.Text><Typography.Title level={1}>{profile.personalInfo?.name ?? profile.employeeNo ?? '我的档案'}</Typography.Title><Typography.Text type="secondary">{profile.workInfo?.workLocation ?? '工作地点待同步'} · 入职 {profile.hireDate ?? '--'}</Typography.Text><Space className="profile-home-hero-actions">{canEdit && <Button icon={<EditOutlined />} onClick={onEdit}>编辑资料</Button>}<Tag color={profile.accountStatus === 'ACTIVE' ? 'success' : 'default'}>{profile.accountStatus ?? '账号状态待同步'}</Tag></Space></div><div className="profile-home-hero-art" aria-hidden="true"><HeroArtwork /></div></section>
     {degraded && <Alert showIcon type="info" message="部分个人摘要暂不可用" description={`暂不可用区域：${degraded}`} />}
-    <section className="profile-entry-grid">{cards.filter((item) => item.enabled).map((item) => <button className="profile-entry-card" type="button" key={item.key} onClick={() => onOpen(item.key)}><span className="profile-entry-icon">{item.icon}</span><span><strong>{item.title}</strong><small>{item.description}</small></span><span aria-hidden="true">›</span></button>)}</section>
+    <section className="profile-entry-list">{cards.filter((item) => item.enabled).map((item) => <button className="profile-entry-card" type="button" key={item.key} onClick={() => onOpen(item.key)}><span className="profile-entry-icon">{item.icon}</span><span><strong>{item.title}</strong><small>{item.description}</small></span><span aria-hidden="true">›</span></button>)}</section>
   </>
 }
 
@@ -190,7 +190,7 @@ function AttendanceWorkspace({ data, loading, error, month, onMonthChange }: { d
     })
   }, [month])
   const selectedRecords = useMemo(() => (data?.records ?? []).filter((record) => record.workDate === selectedDate.format('YYYY-MM-DD')), [data, selectedDate])
-  const columns: TableColumnsType<AttendanceRecord> = [{ title: '日期', dataIndex: 'workDate' }, { title: '类型', dataIndex: 'checkType' }, { title: '打卡时间', dataIndex: 'checkTime', render: (value) => value ? dayjs(value).format('MM-DD HH:mm') : '--' }, { title: '状态', dataIndex: 'status', render: (value) => <Tag>{value}</Tag> }, { title: '异常原因', dataIndex: 'abnormalReason', ellipsis: true }]
+  const columns: TableColumnsType<AttendanceRecord> = [{ title: '日期', dataIndex: 'workDate' }, { title: '类型', dataIndex: 'checkType', render: attendanceCheckTypeLabel }, { title: '打卡时间', dataIndex: 'checkTime', render: (value) => value ? dayjs(value).format('MM-DD HH:mm') : '--' }, { title: '状态', dataIndex: 'status', render: (value) => <Tag color={attendanceStatusColor(value)}>{attendanceStatusLabel(value)}</Tag> }, { title: '异常原因', dataIndex: 'abnormalReason', ellipsis: true, render: attendanceAbnormalReasonLabel }]
   if (loading) return <Skeleton active paragraph={{ rows: 9 }} />
   if (error) return <Alert type="error" showIcon message="考勤加载失败" description={error} />
   if (!data) return <Empty image={<img src={emptyNoData} alt="" />} description="暂无考勤数据" />
@@ -255,6 +255,23 @@ function ApplicationsWorkspace({ permissions, canOpenResignationIntents, onNavig
 }
 
 function AttendanceCell({ record }: { record?: AttendanceRecord }) { return <div className={record?.status === 'NORMAL' ? 'attendance-calendar-dot is-normal' : record ? 'attendance-calendar-dot is-abnormal' : 'attendance-calendar-dot'}>{record ? <small>{record.checkType === 'ON_DUTY' ? '上班' : '下班'}</small> : null}</div> }
+
+function attendanceCheckTypeLabel(value?: string): string {
+  return ({ ON_DUTY: '上班打卡', OFF_DUTY: '下班打卡', IN: '上班打卡', OUT: '下班打卡' } as Record<string, string>)[value ?? ''] ?? '打卡'
+}
+
+function attendanceStatusLabel(value?: string): string {
+  return ({ NORMAL: '正常', VALID: '正常', ABNORMAL: '异常', INVALID: '无效打卡' } as Record<string, string>)[value ?? ''] ?? '状态待确认'
+}
+
+function attendanceStatusColor(value?: string): string | undefined {
+  return value === 'NORMAL' || value === 'VALID' ? 'success' : value === 'ABNORMAL' || value === 'INVALID' ? 'error' : undefined
+}
+
+function attendanceAbnormalReasonLabel(value?: string): string {
+  if (!value) return '--'
+  return ({ LATE: '迟到', EARLY_LEAVE: '早退', ABSENCE: '缺勤', MISSING_CHECKIN: '缺少打卡', OUT_OF_RANGE: '不在打卡范围内', INVALID_LOCATION: '打卡地点异常' } as Record<string, string>)[value] ?? '其他异常'
+}
 
 function PayslipWorkspace({ payslips, loading, error, year, onYearChange, onSelect }: { payslips: Payslip[] | null; loading: boolean; error: string | null; year: number; onYearChange: (year: number) => void; onSelect: (item: Payslip) => void }) {
   const years = [dayjs().year(), dayjs().year() - 1, dayjs().year() - 2].map((value) => ({ value, label: `${value} 年` }))
