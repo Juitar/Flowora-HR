@@ -1,5 +1,5 @@
 import { DeleteOutlined, EditOutlined, MergeCellsOutlined, PlusOutlined, ReloadOutlined, RetweetOutlined, UserSwitchOutlined } from '@ant-design/icons'
-import { Alert, Button, Drawer, Form, Input, InputNumber, Modal, Popconfirm, Select, Space, Tree, message } from 'antd'
+import { Alert, Button, Descriptions, Drawer, Form, Input, InputNumber, Modal, Popconfirm, Select, Space, Tree, message } from 'antd'
 import type { DataNode } from 'antd/es/tree'
 import type { Key } from 'react'
 import { useEffect, useMemo, useState } from 'react'
@@ -56,7 +56,6 @@ export default function OrganizationTreePage() {
   const departmentOptions = departments.map((item) => ({ value: item.id, label: `${item.path} (${item.code})` }))
 
   const closeLinkedDepartment = () => {
-    setSelected(undefined)
     if (!searchParams.has('departmentId')) return
     const next = new URLSearchParams(searchParams)
     next.delete('departmentId')
@@ -71,29 +70,27 @@ export default function OrganizationTreePage() {
       return
     }
     let disposed = false
+    let closeModal: (() => void) | undefined
     organizationApi.department(requestedDepartmentId)
       .then((department) => {
         if (disposed) return
-        setSelected({
-          nodeId: department.id,
-          nodeType: 'DEPARTMENT',
-          businessId: department.id,
-          parentNodeId: department.parentId,
-          name: department.name,
-          departmentCode: department.code,
-          managerEmployeeId: department.managerId,
-          managerName: department.managerName,
-          departmentManager: false,
-          sortOrder: department.sortOrder,
-          hasChildren: false,
-          childDepartmentCount: 0,
-          directEmployeeCount: department.employeeCount,
-          totalEmployeeCount: department.employeeCount,
-          children: [],
+        const modal = Modal.info({
+          title: '部门详情',
+          width: 520,
+          content: <Descriptions bordered size="small" column={1} items={[
+            { key: 'name', label: '部门名称', children: department.name },
+            { key: 'code', label: '部门编码', children: department.code },
+            { key: 'parent', label: '上级部门', children: department.parentName ?? '--' },
+            { key: 'manager', label: '负责人', children: department.managerName ?? '--' },
+            { key: 'count', label: '员工数', children: department.employeeCount },
+            { key: 'description', label: '说明', children: department.description ?? '--' },
+          ]} />,
+          onOk: closeLinkedDepartment,
         })
+        closeModal = modal.destroy
       })
       .catch((error) => { if (!disposed) message.error(error instanceof Error ? error.message : '无法读取部门详情') })
-    return () => { disposed = true }
+    return () => { disposed = true; closeModal?.() }
   }, [requestedDepartmentId])
 
   const reload = async () => {
