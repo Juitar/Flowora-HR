@@ -4,6 +4,8 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.flowora.hr.common.exception.BusinessException;
 import com.flowora.hr.common.result.PageResult;
+import com.flowora.hr.common.security.CurrentUser;
+import com.flowora.hr.common.security.CurrentUserProvider;
 import com.flowora.hr.modules.employee.constant.EmployeeErrorCode;
 import com.flowora.hr.modules.employee.crypto.EmployeeCryptoService;
 import com.flowora.hr.modules.employee.crypto.SensitiveMasker;
@@ -37,6 +39,7 @@ public class EmployeeQueryServiceImpl implements EmployeeQueryService {
     private final EmployeeAccessGateway accessGateway;
     private final EmployeeCryptoService crypto;
     private final OrganizationEmployeeRelationQueryService relationQueryService;
+    private final CurrentUserProvider currentUsers;
 
     public EmployeePageVO page(EmployeeListQuery q) {
         if (q.page() < 1 || q.pageSize() < 1 || q.pageSize() > 200 || !SORTS.contains(q.sortField()) || !Set.of("ASC", "DESC").contains(q.sortOrder())) throw new BusinessException(EmployeeErrorCode.ENUM_INVALID, "Invalid paging or sorting parameters");
@@ -57,6 +60,26 @@ public class EmployeeQueryServiceImpl implements EmployeeQueryService {
         var wv = w == null ? null : new EmployeeDetailVO.WorkInfo(w.getDepartmentId(), w.getPositionId(), w.getJobLevel(), w.getDirectReportId(), w.getWorkLocation(), w.getEffectiveStartDate());
         var sv = s == null || !access.sensitiveView() ? null : new EmployeeDetailVO.SalaryInfo(s.getContractType(), s.getContractExpireDate(), s.getProbationRatio(), s.getSalaryAccountId(), s.getBaseSalary(), s.getPositionAllowance(), s.getPerformanceBase(), SensitiveMasker.bankCard(bank), s.getBankName());
         return new EmployeeDetailVO(e.getId(), e.getEmployeeNo(), e.getUserId(), e.getAccountStatus(), e.getStatus(), e.getHireDate(), e.getHireType(), e.getVersion(), pv, wv, sv);
+    }
+
+    /** Exported personal-center contract. It is intentionally separate from directory detail authorization. */
+    public EmployeeDetailVO detailSelf(Long id) {
+        CurrentUser current = currentUsers.currentUser();
+        if (current == null || current.employeeId() == null || !Objects.equals(current.employeeId(), id)) {
+            throw new BusinessException(EmployeeErrorCode.ACCESS_FORBIDDEN, "Only the current employee profile may be viewed");
+        }
+        Employee e = required(id);
+        EmployeePersonalInfo p = personalMapper.selectOne(new LambdaQueryWrapper<EmployeePersonalInfo>()
+                .eq(EmployeePersonalInfo::getEmployeeId, id));
+        EmployeeWorkInfo w = workMapper.selectOne(new LambdaQueryWrapper<EmployeeWorkInfo>()
+                .eq(EmployeeWorkInfo::getEmployeeId, id));
+        var pv = p == null ? null : new EmployeeDetailVO.PersonalInfo(
+                p.getName(), p.getGender(), p.getPhone(), p.getEmail(), null, p.getBirthday(),
+                null, p.getCurrentAddress(), p.getEmergencyContact(), p.getEmergencyPhone());
+        var wv = w == null ? null : new EmployeeDetailVO.WorkInfo(w.getDepartmentId(), w.getPositionId(),
+                w.getJobLevel(), w.getDirectReportId(), w.getWorkLocation(), w.getEffectiveStartDate());
+        return new EmployeeDetailVO(e.getId(), e.getEmployeeNo(), null, e.getAccountStatus(), e.getStatus(),
+                e.getHireDate(), e.getHireType(), e.getVersion(), pv, wv, null);
     }
 
     public FieldPermissionsVO editableFields(Long id) { EmployeeAccessContext a = accessGateway.resolve("emp:detail:view", id); require(a); return permissions(a); }
