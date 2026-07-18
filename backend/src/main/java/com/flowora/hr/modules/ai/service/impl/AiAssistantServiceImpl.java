@@ -340,6 +340,7 @@ public class AiAssistantServiceImpl implements AiAssistantService {
                 settings.toolCallTimeout(), settings.totalToolTimeout());
         budget.beginRound();
         publishTool(active, "tool.start", toolCode, "RUNNING", null);
+        active.message.setToolCalls(objectMapper.writeValueAsString(List.of(toolCode)));
         BusinessTool.ToolResult result = tools.execute(users.currentUser(), active.context.route(), toolCode, toolInput(active.context), budget);
         publishTool(active, "tool.end", toolCode, result.status(), result.warning());
         if (!"SUCCESS".equals(result.status())) metrics.toolFailure(moduleOf(active.context.route()), toolCode, result.status());
@@ -355,7 +356,6 @@ public class AiAssistantServiceImpl implements AiAssistantService {
             active.message.setWarnings("[\"TOOL_" + result.status() + "\"]");
             return Orchestration.direct(toolUnavailableResponse(toolCode, result.status(), result.warning()), "PARTIAL_SUCCESS");
         }
-        active.message.setToolCalls(objectMapper.writeValueAsString(List.of(toolCode)));
         return Orchestration.direct(toolResponse(toolCode, result.data()), "SUCCESS");
     }
 
@@ -469,7 +469,12 @@ public class AiAssistantServiceImpl implements AiAssistantService {
     }
 
     private String toolUnavailableResponse(String toolCode, String status, String warning) {
-        String reason = "BLOCKED".equals(status) ? "当前账号没有这项数据的访问权限" : "数据读取失败";
+        String reason = switch (Objects.toString(warning, "")) {
+            case "TOOL_PERMISSION_DENIED" -> "当前账号没有这项数据的访问权限";
+            case "TOOL_ROUTE_UNSUPPORTED" -> "当前页面不支持调用这项数据";
+            case "TOOL_UNKNOWN" -> "系统未登记这项数据工具";
+            default -> "BLOCKED".equals(status) ? "数据访问被阻止" : "数据读取失败";
+        };
         return "未能读取“" + toolCode + "”的真实数据：" + reason + (warning == null ? "。" : "（" + warning + "）。");
     }
 

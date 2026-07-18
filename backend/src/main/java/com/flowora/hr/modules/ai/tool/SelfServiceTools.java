@@ -38,7 +38,6 @@ public final class SelfServiceTools {
         @Override public String code() { return "profile.mySummary"; }
         @Override public String description() { return "本人档案摘要"; }
         @Override public String requiredAuthority() { return "profile:me:view"; }
-        @Override public Set<String> supportedRoutes() { return Set.of("/profile"); }
         @Override public ToolResult execute(CurrentUser user, JsonNode input) {
             Map<String, Object> source = profiles.profile(user.employeeId());
             Map<String, Object> data = new LinkedHashMap<>();
@@ -56,7 +55,6 @@ public final class SelfServiceTools {
         @Override public String description() { return "本人月度考勤摘要"; }
         @Override public String requiredAuthority() { return "att:record:view"; }
         @Override public Set<String> requiredAuthorities() { return Set.of("att:record:view", "report:personal:view"); }
-        @Override public Set<String> supportedRoutes() { return Set.of("/profile", "/attendance", "/me/attendance"); }
         @Override public ToolResult execute(CurrentUser user, JsonNode input) {
             String month = month(input);
             return result(json, attendance.myMonthlySummary(user.employeeId(), month), "attendance:monthly:" + month);
@@ -72,7 +70,6 @@ public final class SelfServiceTools {
         @Override public String description() { return "本人假期余额"; }
         @Override public String requiredAuthority() { return "att:leave:apply"; }
         @Override public Set<String> requiredAuthorities() { return Set.of("att:leave:apply", "report:personal:view"); }
-        @Override public Set<String> supportedRoutes() { return Set.of("/profile", "/attendance", "/me/attendance"); }
         @Override public ToolResult execute(CurrentUser user, JsonNode input) {
             String month = month(input);
             return result(json, attendance.myBalances(user.employeeId(), YearMonth.parse(month).getYear()), "attendance:balances:" + month);
@@ -98,7 +95,6 @@ public final class SelfServiceTools {
         @Override public String code() { return "salary.myPayslips"; }
         @Override public String description() { return "本人工资条状态"; }
         @Override public String requiredAuthority() { return "salary:payslip:view"; }
-        @Override public Set<String> supportedRoutes() { return Set.of("/profile", "/salary"); }
         @Override public ToolResult execute(CurrentUser user, JsonNode input) {
             List<Map<String, Object>> values = salary.myPayslips(user.employeeId()).stream().limit(12).map(value -> {
                 Map<String, Object> item = new LinkedHashMap<>();

@@ -54,9 +54,9 @@ public class ToolRegistry {
     public BusinessTool.ToolResult execute(CurrentUser user, String route, String code,
                                            com.fasterxml.jackson.databind.JsonNode input, ToolExecutionBudget budget) {
         BusinessTool tool = tools.get(code);
-        if (tool == null || !tool.authorized(user) || !supportsRoute(tool, route)) {
-            return new BusinessTool.ToolResult("BLOCKED", null, null, "TOOL_NOT_AVAILABLE");
-        }
+        if (tool == null) return new BusinessTool.ToolResult("BLOCKED", null, null, "TOOL_UNKNOWN");
+        if (!tool.authorized(user)) return new BusinessTool.ToolResult("BLOCKED", null, null, "TOOL_PERMISSION_DENIED");
+        if (!supportsRoute(tool, route)) return new BusinessTool.ToolResult("BLOCKED", null, null, "TOOL_ROUTE_UNSUPPORTED");
         try {
             var timeout = budget.reserveCall();
             CompletableFuture<BusinessTool.ToolResult> call = CompletableFuture.supplyAsync(() -> tool.execute(user, input), executor);

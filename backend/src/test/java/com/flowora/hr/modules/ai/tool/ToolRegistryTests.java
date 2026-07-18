@@ -44,7 +44,9 @@ class ToolRegistryTests {
         ToolExecutionBudget budget = new ToolExecutionBudget();
         budget.beginRound();
 
-        assertEquals("BLOCKED", registry.execute(authorized, "/system", "profile.summary", null, budget).status());
+        BusinessTool.ToolResult blocked = registry.execute(authorized, "/system", "profile.summary", null, budget);
+        assertEquals("BLOCKED", blocked.status());
+        assertEquals("TOOL_ROUTE_UNSUPPORTED", blocked.warning());
         assertEquals("TOOL_BUDGET_EXCEEDED", exhaustBudget(budget));
     }
 
@@ -83,7 +85,7 @@ class ToolRegistryTests {
 
         BusinessTool.ToolResult result = registry.execute(
                 new CurrentUser(1L, 7L, "employee", Set.of("att:record:view")),
-                "/attendance", "attendance.mySummary", null, budget);
+                "/dashboard", "attendance.mySummary", null, budget);
 
         assertEquals("SUCCESS", result.status());
         verify(attendance).myMonthlySummary(7L, java.time.YearMonth.now().toString());
@@ -98,7 +100,7 @@ class ToolRegistryTests {
 
         BusinessTool.ToolResult result = registry.execute(
                 new CurrentUser(1L, 7L, "employee", Set.of("att:leave:apply")),
-                "/attendance", "attendance.myBalances", null, budget);
+                "/dashboard", "attendance.myBalances", null, budget);
 
         assertEquals("SUCCESS", result.status());
         verify(attendance).myBalances(7L, java.time.Year.now().getValue());
@@ -112,7 +114,7 @@ class ToolRegistryTests {
                 new SelfServiceTools.LeaveBalancesTool(attendance, new ObjectMapper())));
         CurrentUser user = new CurrentUser(1L, 7L, "employee", Set.of("report:personal:view"));
 
-        assertEquals(2, registry.available(user, "/attendance").size());
+        assertEquals(2, registry.available(user, "/dashboard").size());
     }
 
     private String exhaustBudget(ToolExecutionBudget budget) {

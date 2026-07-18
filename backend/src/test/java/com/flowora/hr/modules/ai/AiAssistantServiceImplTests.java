@@ -353,7 +353,7 @@ class AiAssistantServiceImplTests {
         streamMessages(active);
         when(intents.classify(anyString(), anyString(), any())).thenReturn(new AiIntentDecision(AiIntentType.TODO_SUMMARY, 1D, null, false));
         when(tools.execute(any(), any(), eq("self.todos"), any(), any()))
-                .thenReturn(new BusinessTool.ToolResult("BLOCKED", null, null, "TOOL_NOT_AVAILABLE"));
+                .thenReturn(new BusinessTool.ToolResult("BLOCKED", null, null, "TOOL_PERMISSION_DENIED"));
 
         service.stream(1L, "request-todos", "client-todos", "总结我的今日待办", "/dashboard");
 
