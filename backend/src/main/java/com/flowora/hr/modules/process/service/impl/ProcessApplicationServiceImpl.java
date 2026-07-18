@@ -295,7 +295,7 @@ public class ProcessApplicationServiceImpl implements ProcessApplicationService,
         ProcessDefinition definition = definitionRegistry.restore(
                 instance.getProcessType(), instance.getRouteNodeKeys());
         if (action == ProcessAction.APPROVE) {
-            NextApproval next = nextApproval(definition, instance, task);
+            NextApproval next = nextApproval(definition, instance, task, principal.userId());
             if (next != null) {
                 if (instanceMapper.advance(instance.getId(), instance.getVersion()) != 1) {
                     throw conflict(requireTask(taskId), principal);
@@ -500,7 +500,7 @@ public class ProcessApplicationServiceImpl implements ProcessApplicationService,
     }
 
     private NextApproval nextApproval(ProcessDefinition definition, ProcessInstance instance,
-                                      ProcessTask completedTask) {
+                                      ProcessTask completedTask, Long completedByUserId) {
         int currentIndex = definition.nodeIndex(completedTask.getNodeKey());
         if (currentIndex < 0) {
             throw new BusinessException(ProcessErrorCode.PROCESS_TYPE_UNAVAILABLE,
@@ -510,7 +510,7 @@ public class ProcessApplicationServiceImpl implements ProcessApplicationService,
             ApprovalNodeDefinition node = definition.nodes().get(index);
             ResolvedApprovalRoute route = routingService.resolve(instance, node);
             List<ResolvedApprovalActor> candidates = route.candidates().stream()
-                    .filter(actor -> !actor.userId().equals(completedTask.getAssigneeUserId()))
+                    .filter(actor -> !actor.userId().equals(completedByUserId))
                     .toList();
             if (!candidates.isEmpty()) {
                 return new NextApproval(node, new ResolvedApprovalRoute(route.requiresClaim(), candidates));

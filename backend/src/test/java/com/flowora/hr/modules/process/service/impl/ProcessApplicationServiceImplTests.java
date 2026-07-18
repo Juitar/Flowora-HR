@@ -312,6 +312,58 @@ class ProcessApplicationServiceImplTests {
     }
 
     @Test
+    void roleCandidateCannotEnterTheNextRoleNodeAfterClaimingCurrentTask() {
+        AuthPrincipal finance = principal(20L, 200L,
+                Set.of("process:task:list", "process:task:approve"));
+        ProcessDefinition definition = new ProcessDefinition("SALARY_BATCH_APPROVAL", "Salary approval", List.of(
+                new ApprovalNodeDefinition("FINANCE_REVIEW", "Finance review",
+                        ApproverSource.FINANCE_SPECIALIST),
+                new ApprovalNodeDefinition("CEO_REVIEW", "CEO review", ApproverSource.CEO)), true);
+        ProcessInstance running = instance(ProcessStatus.RUNNING.name(), 0);
+        running.setProcessType("SALARY_BATCH_APPROVAL");
+        running.setBusinessModule("SALARY");
+        running.setRouteNodeKeys("FINANCE_REVIEW,CEO_REVIEW");
+        ProcessTask pending = task(TaskStatus.PENDING.name(), 0);
+        pending.setNodeKey("FINANCE_REVIEW");
+        pending.setAssigneeUserId(null);
+        pending.setAssigneeEmployeeId(null);
+        ProcessTask nextTask = task(TaskStatus.PENDING.name(), 0);
+        nextTask.setId(2001L);
+        nextTask.setNodeKey("CEO_REVIEW");
+        nextTask.setAssigneeUserId(null);
+        nextTask.setAssigneeEmployeeId(null);
+
+        when(taskMapper.selectById(2000L)).thenReturn(pending);
+        when(candidateMapper.countByTaskAndUser(2000L, 20L)).thenReturn(1L);
+        when(instanceMapper.selectById(1000L)).thenReturn(running);
+        when(definitionRegistry.restore("SALARY_BATCH_APPROVAL", "FINANCE_REVIEW,CEO_REVIEW"))
+                .thenReturn(definition);
+        when(taskMapper.complete(2000L, TaskStatus.APPROVED.name(), "approve", 0,
+                20L, 200L)).thenReturn(1);
+        when(instanceMapper.advance(1000L, 0)).thenReturn(1);
+        when(routingService.resolve(running, definition.nodes().get(1)))
+                .thenReturn(new ResolvedApprovalRoute(true, List.of(
+                        new ResolvedApprovalActor(20L, 200L, "Same user", "CEO", "ALL", 4),
+                        new ResolvedApprovalActor(30L, 300L, "Other CEO", "CEO", "ALL", 4))));
+        doAnswer(invocation -> {
+            ((ProcessTask) invocation.getArgument(0)).setId(2001L);
+            return 1;
+        }).when(taskMapper).insert(any(ProcessTask.class));
+        when(taskMapper.selectCurrentByInstance(1000L)).thenReturn(nextTask);
+        when(taskMapper.countByInstanceAndAssignee(1000L, 20L)).thenReturn(1L);
+        when(historyMapper.selectByInstanceId(1000L)).thenReturn(List.of());
+        identity(10L, "Applicant");
+
+        service().approve(2000L,
+                new TaskActionRequest(0, "req-role-separation", "approve"), finance);
+
+        ArgumentCaptor<ProcessTaskCandidate> candidate = ArgumentCaptor.forClass(ProcessTaskCandidate.class);
+        verify(candidateMapper).insert(candidate.capture());
+        assertThat(candidate.getValue().getCandidateUserId()).isEqualTo(30L);
+        assertThat(candidate.getValue().getRoleCode()).isEqualTo("CEO");
+    }
+
+    @Test
     void returnsLatestTaskStateOnVersionConflict() {
         AuthPrincipal manager = principal(20L, 200L, Set.of("process:task:approve"));
         ProcessTask alreadyApproved = task(TaskStatus.APPROVED.name(), 1);
