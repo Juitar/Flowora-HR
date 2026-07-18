@@ -37,6 +37,15 @@ class ProcessAttachmentAccessServiceImplTests {
     }
 
     @Test
+    void applicantWithUploadPermissionCanBindWithoutProcessDetailPermission() {
+        when(instances.selectById(1L)).thenReturn(instance("RUNNING"));
+        CurrentUser applicant = new CurrentUser(10L, 100L, "E10", Set.of("file:upload"));
+
+        assertThat(service.canAccess(applicant, 1L, "bind")).isTrue();
+        assertThat(service.canAccess(applicant, 1L, "view")).isFalse();
+    }
+
+    @Test
     void currentAndHistoricalAssigneesCanRead() {
         when(instances.selectById(1L)).thenReturn(instance("RUNNING"));
         ProcessTask task = new ProcessTask();
