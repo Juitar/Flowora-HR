@@ -526,7 +526,7 @@ public class AiAssistantServiceImpl implements AiAssistantService {
                 decision.slots() == null || !decision.slots().isObject() ? objectMapper.createObjectNode()
                         : ((ObjectNode) decision.slots()).deepCopy(), decision.modelClassified());
         ObjectNode resolvedSlots = (ObjectNode) resolved.slots();
-        resolvedSlots.put("employeeId", employeeId);
+        resolvedSlots.put("employeeId", String.valueOf(employeeId));
         normalizeResignationFields(resolvedSlots);
         expandResignationReason(active.message.getRequestId(), resolvedSlots);
         AiActionDraft draft = createDraft(active.message.getSessionId(), active.message.getId(), "RESIGNATION_DRAFT",
@@ -868,8 +868,27 @@ public class AiAssistantServiceImpl implements AiAssistantService {
         if (decision.type() == AiIntentType.RESIGNATION_DRAFT) {
             for (String field : List.of("employeeQuery", "employeeNo", "departmentName", "positionName", "operation")) payload.remove(field);
         }
+        normalizeIdentifierFields(payload);
         try { return objectMapper.writeValueAsString(payload); }
         catch (Exception exception) { throw new BusinessException(ErrorCodes.INVALID_REQUEST, "草稿字段格式非法"); }
+    }
+
+    private void normalizeIdentifierFields(ObjectNode payload) {
+        List<String> fields = new ArrayList<>();
+        payload.fieldNames().forEachRemaining(fields::add);
+        for (String field : fields) {
+            JsonNode value = payload.path(field);
+            if (field.endsWith("Id") && value.isIntegralNumber()) {
+                payload.put(field, value.asText());
+            } else if (field.endsWith("Ids") && value.isArray()) {
+                var normalized = objectMapper.createArrayNode();
+                value.forEach(item -> {
+                    if (item.isIntegralNumber()) normalized.add(item.asText());
+                    else normalized.add(item);
+                });
+                payload.set(field, normalized);
+            }
+        }
     }
 
     private String toolFor(AiIntentType type) {
@@ -1193,8 +1212,11 @@ public class AiAssistantServiceImpl implements AiAssistantService {
                 .set(AiActionDraft::getPrefillTokenHash, null));
         if (updated != 1) throw new BusinessException(ErrorCodes.CONFLICT, "预填令牌已使用");
         try {
+            JsonNode storedPayload = JSON.readTree(draft.getBusinessPayload());
+            ObjectNode payload = storedPayload instanceof ObjectNode object ? object.deepCopy() : JSON.createObjectNode();
+            normalizeIdentifierFields(payload);
             return Map.of("draftId", draft.getId(), "actionType", draft.getActionType(), "targetModule", draft.getTargetModule(),
-                    "redirectRoute", draftRoute(draft.getActionType()), "payload", JSON.readTree(draft.getBusinessPayload()), "expiresAt", draft.getExpireTime().toString());
+                    "redirectRoute", draftRoute(draft.getActionType()), "payload", payload, "expiresAt", draft.getExpireTime().toString());
         } catch (Exception exception) {
             throw new BusinessException(ErrorCodes.CONFLICT, "草稿内容不可用");
         }

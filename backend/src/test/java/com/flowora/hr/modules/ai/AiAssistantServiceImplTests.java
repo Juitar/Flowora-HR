@@ -1,5 +1,6 @@
 package com.flowora.hr.modules.ai;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.flowora.hr.common.exception.BusinessException;
 import com.flowora.hr.common.exception.ErrorCodes;
 import com.flowora.hr.common.security.CurrentUser;
@@ -260,7 +261,7 @@ class AiAssistantServiceImplTests {
         verify(drafts, timeout(TimeUnit.SECONDS.toMillis(1))).insert(org.mockito.ArgumentMatchers.<AiActionDraft>argThat(draft ->
                 "RESIGNATION_DRAFT".equals(draft.getActionType())
                         && "transfer".equals(draft.getTargetModule())
-                        && draft.getBusinessPayload().contains("\"employeeId\":88")));
+                        && draft.getBusinessPayload().contains("\"employeeId\":\"88\"")));
         verify(tools, timeout(TimeUnit.SECONDS.toMillis(1))).execute(any(), anyString(), eq("employee.search"),
                 argThat(input -> input.path("keyword").asText().equals("陆川")), any());
         verify(gateway, never()).streamWithSystemEvents(any(), any(), any(), any(), any(), any());
@@ -280,7 +281,7 @@ class AiAssistantServiceImplTests {
         service.stream(1L, "request-resign-dept", "client-resign-dept", "总公司的，给他写个离职申请，他要跳槽了", "/dashboard");
 
         verify(drafts, timeout(TimeUnit.SECONDS.toMillis(1))).insert(org.mockito.ArgumentMatchers.<AiActionDraft>argThat(draft ->
-                draft.getBusinessPayload().contains("\"employeeId\":88")
+                draft.getBusinessPayload().contains("\"employeeId\":\"88\"")
                         && draft.getBusinessPayload().contains("\"detailReason\":\"因个人职业发展规划调整，拟寻求新的发展机会，现申请办理主动离职。\"")
                         && draft.getBusinessPayload().contains("\"resignReason\":\"VOLUNTARY\"")
                         && !draft.getBusinessPayload().contains("resignType")
@@ -299,7 +300,7 @@ class AiAssistantServiceImplTests {
         service.stream(1L, "request-resign-position", "client-resign-position", "给职位是 CEO 的林正远写离职申请", "/dashboard");
 
         verify(drafts, timeout(TimeUnit.SECONDS.toMillis(1))).insert(org.mockito.ArgumentMatchers.<AiActionDraft>argThat(draft ->
-                draft.getBusinessPayload().contains("\"employeeId\":88")
+                draft.getBusinessPayload().contains("\"employeeId\":\"88\"")
                         && !draft.getBusinessPayload().contains("positionName")));
     }
 
@@ -354,7 +355,7 @@ class AiAssistantServiceImplTests {
         AiActionDraft adopted = draft(8L, "ADOPTED", LocalDateTime.now().plusMinutes(10), 1);
         adopted.setActionType("LEAVE_DRAFT");
         adopted.setTargetModule("attendance");
-        adopted.setBusinessPayload("{\"leaveType\":\"ANNUAL\"}");
+        adopted.setBusinessPayload("{\"leaveType\":\"ANNUAL\",\"employeeId\":499000000000000102}");
         adopted.setPrefillTokenHash(java.util.HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
                 .digest(token.getBytes(StandardCharsets.UTF_8))));
         when(users.currentUser()).thenReturn(new CurrentUser(10L, 100L, "employee-10", Set.of("att:leave:apply")));
@@ -365,6 +366,8 @@ class AiAssistantServiceImplTests {
 
         assertEquals("/me/attendance/leaves/new", prefill.get("redirectRoute"));
         assertEquals("LEAVE_DRAFT", prefill.get("actionType"));
+        assertEquals("499000000000000102", ((JsonNode) prefill.get("payload")).path("employeeId").asText());
+        assertTrue(((JsonNode) prefill.get("payload")).path("employeeId").isTextual());
         verify(drafts).update(any(), any());
     }
 
