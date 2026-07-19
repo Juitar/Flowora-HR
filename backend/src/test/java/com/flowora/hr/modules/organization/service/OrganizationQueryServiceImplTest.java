@@ -109,25 +109,33 @@ class OrganizationQueryServiceImplTest {
     }
 
     @Test
-    void reportDepartmentNamesReadsOnlyFrozenIdsWithoutSecurityScope() {
+    void reportDepartmentNamesResolvesLogicallyDeletedDepartmentAtHistoricalTimeWithoutSecurityScope() {
+        LocalDateTime effectiveTime = LocalDateTime.of(2026, 6, 30, 23, 59, 59);
         Department headquarters = department(1L, "总部", "HQ");
-        Department research = department(2L, "研发", "RD");
-        when(departmentMapper.selectBatchIds(List.of(1L, 2L)))
-                .thenReturn(List.of(research, headquarters));
+        Department mergedResearch = department(2L, "研发", "RD");
+        mergedResearch.setIsDeleted(1);
+        OrganizationNode headquartersNode = node(101L, 1L, "DEPARTMENT");
+        OrganizationNode mergedResearchNode = node(102L, 2L, "DEPARTMENT");
+        mergedResearchNode.setStatus("INACTIVE");
+        when(relationMapper.selectEffectiveAt(effectiveTime)).thenReturn(List.of(
+                relation(201L, null, 101L, "/101/", 1, 1, 10),
+                relation(202L, 101L, 102L, "/101/102/", 2, 2, 20)));
+        when(nodeMapper.selectIncludingDeletedByIds(any())).thenReturn(List.of(headquartersNode, mergedResearchNode));
+        when(departmentMapper.selectAllIncludingDeleted()).thenReturn(List.of(headquarters, mergedResearch));
 
-        Map<Long, String> result = service.reportDepartmentNames(Set.of(2L, 1L));
+        Map<Long, String> result = service.reportDepartmentNames(Set.of(2L, 1L), effectiveTime);
 
         assertEquals(Map.of(1L, "总部", 2L, "研发"), result);
         verify(dataScopeGateway, never()).resolve(anyString());
-        verify(relationMapper, never()).selectEffectiveAt(any());
+        verify(relationMapper).selectEffectiveAt(effectiveTime);
     }
 
     @Test
     void reportDepartmentNamesRejectsInvalidAndMissingIds() {
-        assertEquals(Map.of(), service.reportDepartmentNames(Set.of()));
-        assertThrows(BusinessException.class, () -> service.reportDepartmentNames(Set.of(-1L)));
-        when(departmentMapper.selectBatchIds(List.of(99L))).thenReturn(List.of());
-        assertThrows(BusinessException.class, () -> service.reportDepartmentNames(Set.of(99L)));
+        assertEquals(Map.of(), service.reportDepartmentNames(Set.of(), null));
+        assertThrows(BusinessException.class, () -> service.reportDepartmentNames(Set.of(-1L), null));
+        when(relationMapper.selectEffectiveAt(any())).thenReturn(List.of());
+        assertThrows(BusinessException.class, () -> service.reportDepartmentNames(Set.of(99L), null));
         verify(dataScopeGateway, never()).resolve(anyString());
     }
 

@@ -22,6 +22,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -71,6 +72,26 @@ class EmployeeOrganizationGatewayImplTest {
         assertEquals("10", audit.getValue().getOldValue());
         assertEquals("11", audit.getValue().getNewValue());
         verify(commandRecordMapper).insert(any(EmployeeCommandRecord.class));
+    }
+
+    @Test
+    void reassignsSelectedTargetPositionAndRecordsPositionHistory() {
+        EmployeeWorkInfo work = workInfo(101L, 10L, 20L);
+        when(commandRecordMapper.selectOne(any(LambdaQueryWrapper.class))).thenReturn(null);
+        when(workMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(work));
+        when(workMapper.updateById(work)).thenReturn(1);
+        when(workMapper.selectCount(any(LambdaQueryWrapper.class))).thenReturn(1L);
+
+        gateway.reassignDepartmentForMerge(10L, 11L, Map.of(101L, 30L),
+                LocalDateTime.of(2026, 7, 15, 9, 0), "merge-with-position");
+
+        assertEquals(11L, work.getDepartmentId());
+        assertEquals(30L, work.getPositionId());
+        ArgumentCaptor<EmployeeWorkHistory> history = ArgumentCaptor.forClass(EmployeeWorkHistory.class);
+        verify(workHistoryMapper).insert(history.capture());
+        assertEquals(20L, history.getValue().getOldPositionId());
+        assertEquals(30L, history.getValue().getNewPositionId());
+        verify(changeLogMapper, org.mockito.Mockito.times(2)).insert(any(EmployeeChangeLog.class));
     }
 
     @Test
