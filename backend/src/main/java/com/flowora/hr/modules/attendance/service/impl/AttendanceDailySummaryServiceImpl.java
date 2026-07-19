@@ -14,6 +14,7 @@ import com.flowora.hr.modules.attendance.service.AttendanceDailySummaryService;
 import com.flowora.hr.modules.attendance.service.AttendanceDurationAllocator;
 import com.flowora.hr.modules.attendance.service.AttendanceRuleResolver;
 import com.flowora.hr.modules.attendance.service.WorkCalendarQueryService;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -72,6 +73,28 @@ public class AttendanceDailySummaryServiceImpl implements AttendanceDailySummary
             summary.setEmployeeId(employeeId);
             summary.setWorkDate(workDate);
         }
+        applyComputedFields(summary, result, leaveHours, overtimeHours, workDate);
+        if (summary.getId() == null) {
+            try {
+                dailySummaryMapper.insert(summary);
+            } catch (DuplicateKeyException e) {
+                // 并发写入冲突：另一线程已插入该日报，重新查询后更新
+                summary = dailySummaryMapper.selectOne(new LambdaQueryWrapper<DailySummary>()
+                        .eq(DailySummary::getEmployeeId, employeeId)
+                        .eq(DailySummary::getWorkDate, workDate));
+                applyComputedFields(summary, result, leaveHours, overtimeHours, workDate);
+                summary.setCalcTime(LocalDateTime.now());
+                dailySummaryMapper.updateById(summary);
+            }
+        } else {
+            dailySummaryMapper.updateById(summary);
+        }
+        return summary;
+    }
+
+    private void applyComputedFields(DailySummary summary,
+                                     AttendanceDailyResultCalculator.DailyResult result,
+                                     BigDecimal leaveHours, BigDecimal overtimeHours, LocalDate workDate) {
         summary.setOnDutyTime(result.onDutyTime());
         summary.setOffDutyTime(result.offDutyTime());
         boolean fullDayLeave = workCalendarQueryService.isWorkday(workDate)
@@ -86,12 +109,6 @@ public class AttendanceDailySummaryServiceImpl implements AttendanceDailySummary
         summary.setLeaveHours(leaveHours.setScale(2));
         summary.setOvertimeHours(overtimeHours.setScale(2));
         summary.setCalcTime(LocalDateTime.now());
-        if (summary.getId() == null) {
-            dailySummaryMapper.insert(summary);
-        } else {
-            dailySummaryMapper.updateById(summary);
-        }
-        return summary;
     }
 
     private BigDecimal approvedLeaveHours(Long employeeId, LocalDate workDate) {
