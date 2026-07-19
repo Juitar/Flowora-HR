@@ -240,7 +240,7 @@ public class AiAssistantServiceImpl implements AiAssistantService {
         assistant.setContextSnapshot(contextSnapshot(context));
         updateInitialState(assistant);
 
-        SseEmitter emitter = new SseEmitter(settings.recoveryWindow().toMillis());
+        SseEmitter emitter = new SseEmitter(emitterTimeoutMillis());
         ActiveStream active = new ActiveStream(emitter, assistant, lockToken, context);
         activeStreams.put(assistant.getId(), active);
         bindEmitter(active, emitter);
@@ -272,7 +272,7 @@ public class AiAssistantServiceImpl implements AiAssistantService {
             throw new BusinessException(ErrorCodes.CONFLICT, "AI-03-004 流缓存已过期");
         }
         metrics.reconnect(moduleOf(stored.getContextSnapshot()));
-        SseEmitter emitter = new SseEmitter(settings.recoveryWindow().toMillis());
+        SseEmitter emitter = new SseEmitter(emitterTimeoutMillis());
         if (active != null) bindEmitter(active, emitter);
         try {
             for (AiRuntimeStore.CachedStreamEvent cached : events) sendEvent(emitter, cached.eventName(), cached.event());
@@ -1167,6 +1167,13 @@ public class AiAssistantServiceImpl implements AiAssistantService {
         else if (route.startsWith("/me/attendance")) addApplicationDraftSuggestions(suggestions);
         if (suggestions.isEmpty()) suggestions.add(Map.of("type", "ASK", "text", "需要我帮你理解当前页面吗？", "route", route, "requiredPermission", "ai:assistant:use"));
         return Map.of("route", route, "contextVersion", Objects.requireNonNullElse(context.contextVersion(), 0), "suggestions", suggestions.stream().limit(5).toList());
+    }
+
+    private long emitterTimeoutMillis() {
+        // One generation can include a planning completion and a content stream. SseEmitter's
+        // timeout is absolute, so it must cover both rather than only the replay window.
+        return Math.min(TimeUnit.MINUTES.toMillis(5), settings.modelTimeout().multipliedBy(2)
+                .plus(settings.recoveryWindow()).plusSeconds(5).toMillis());
     }
 
     private SecurityContext captureSecurityContext() {

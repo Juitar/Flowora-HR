@@ -166,6 +166,7 @@ export function AssistantPanel({ open, onClose, onStateChange }: { open: boolean
     const streamAbort = new AbortController()
     setStream({ streamAbort, streamState: 'connecting', lastSequence: -1, lastEventId: null })
     let idleTimer: number | undefined
+    let terminalPoll: number | undefined
     const refreshIdleTimer = () => {
       if (idleTimer !== undefined) window.clearTimeout(idleTimer)
       idleTimer = window.setTimeout(() => streamAbort.abort(), 45_000)
@@ -191,6 +192,22 @@ export function AssistantPanel({ open, onClose, onStateChange }: { open: boolean
       let streamRequestId: string | undefined
       let lastSequence = useAiAssistantStore.getState().lastSequence
       let terminal = false
+      let pollingTerminal = false
+      const watchTerminal = (messageId: string) => {
+        if (terminalPoll !== undefined) return
+        terminalPoll = window.setInterval(() => {
+          if (terminal || pollingTerminal) return
+          pollingTerminal = true
+          void aiApi.message(messageId).then((stored) => {
+            if (terminal || ['PENDING', 'STREAMING'].includes(stored.status)) return
+            terminal = true
+            setMessages((current) => current.map((item) => item.id === stored.id ? { ...item, ...toRenderMessage(stored), tools: item.tools, actions: item.actions, thinking: item.thinking, feedback: item.feedback } : item))
+            setStream({ assistantMessageId: null, streamState: terminalState(stored.status) })
+            onStateChange(stored.status === 'SUCCESS' ? 'happy' : 'concerned')
+            streamAbort.abort()
+          }).catch(() => undefined).finally(() => { pollingTerminal = false })
+        }, 2_000)
+      }
       const applyEvent = (name: string, event: AiStreamEvent) => {
         if (streamGeneration.current !== generation) return
         refreshIdleTimer()
@@ -201,7 +218,7 @@ export function AssistantPanel({ open, onClose, onStateChange }: { open: boolean
         streamMessageId = event.messageId
         streamRequestId = event.requestId
         setStream({ assistantMessageId: event.messageId, lastSequence: event.sequence, lastEventId: `${event.requestId ?? 'stream'}:${event.sequence}`, streamState: 'streaming' })
-        if (name === 'message.start') { setMessages((current) => current.some((item) => item.id === event.messageId) ? current : [...current, { id: event.messageId, role: 'ASSISTANT', content: '', status: 'STREAMING', sequence: event.sequence }]); return }
+        if (name === 'message.start') { setMessages((current) => current.some((item) => item.id === event.messageId) ? current : [...current, { id: event.messageId, role: 'ASSISTANT', content: '', status: 'STREAMING', sequence: event.sequence }]); watchTerminal(event.messageId); return }
         if (name === 'content.delta') setMessages((current) => current.map((item) => item.id === event.messageId ? event.deltaType === 'THINKING' ? { ...item, thinking: (item.thinking ?? '') + (event.delta ?? ''), sequence: event.sequence } : { ...item, content: item.content + (event.delta ?? ''), sequence: event.sequence } : item))
         if (name === 'tool.start' || name === 'tool.end') setMessages((current) => current.map((item) => item.id === event.messageId ? { ...item, tools: appendTool(item.tools, asTool(event.action)), thinking: `${toolTrace(event.action)}${name === 'tool.end' ? '完成' : '中'}`, sequence: event.sequence } : item))
         if (name === 'evidence') setMessages((current) => current.map((item) => item.id === event.messageId ? { ...item, evidence: JSON.stringify(event.evidence), sequence: event.sequence } : item))
@@ -259,6 +276,7 @@ export function AssistantPanel({ open, onClose, onStateChange }: { open: boolean
       }
     } finally {
       if (idleTimer !== undefined) window.clearTimeout(idleTimer)
+      if (terminalPoll !== undefined) window.clearInterval(terminalPoll)
       if (useAiAssistantStore.getState().streamAbort === streamAbort) setStream({ streamAbort: null })
       releaseSend(generation)
     }
