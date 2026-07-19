@@ -8,10 +8,8 @@ import com.flowora.hr.modules.auth.mapper.SysUserMapper;
 import com.flowora.hr.modules.auth.model.AccountStatus;
 import com.flowora.hr.modules.auth.model.AuthErrorCode;
 import com.flowora.hr.modules.auth.service.RefreshTokenService;
-import com.flowora.hr.modules.permission.dto.AssignUserRolesRequest;
 import com.flowora.hr.modules.permission.service.PermissionApplicationService;
-import com.flowora.hr.modules.permission.service.PermissionManagementService;
-import com.flowora.hr.modules.permission.vo.RoleVO;
+import com.flowora.hr.modules.permission.service.PermissionAccountProvisioningService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -36,13 +34,11 @@ class AccountLifecycleServiceImplTests {
     @Mock private PasswordEncoder passwordEncoder;
     @Mock private RefreshTokenService refreshTokens;
     @Mock private PermissionApplicationService permissions;
-    @Mock private PermissionManagementService permissionManagement;
+    @Mock private PermissionAccountProvisioningService permissionProvisioning;
 
     @Test
     void createsPasswordExpiredAccountAndAssignsEmployeeRole() {
         when(passwordEncoder.encode(any())).thenReturn("encoded-secret");
-        when(permissionManagement.listRoles()).thenReturn(List.of(
-                new RoleVO("6", "EMPLOYEE", "普通员工", "SELF", null, 1)));
         when(userMapper.insert(any(SysUser.class))).thenAnswer(invocation -> {
             SysUser user = invocation.getArgument(0);
             user.setId(1001L);
@@ -59,10 +55,9 @@ class AccountLifecycleServiceImplTests {
         assertThat(user.getValue().getPasswordHash()).isEqualTo("encoded-secret");
         assertThat(user.getValue().getStatus()).isEqualTo(AccountStatus.PASSWORD_EXPIRED.name());
         assertThat(user.getValue().getFirstLogin()).isTrue();
-        verify(permissionManagement).assignUserRoles(eq(1001L),
-                eq(new AssignUserRolesRequest(List.of(6L), 1, "onboard-1-account")), eq(0L));
+        verify(permissionProvisioning).assignInitialRole(1001L, "EMPLOYEE");
         assertThat(result.userId()).isEqualTo(1001L);
-        assertThat(result.tokenVersion()).isEqualTo(2);
+        assertThat(result.tokenVersion()).isEqualTo(1);
         assertThat(result.idempotentReplay()).isFalse();
     }
 
@@ -79,7 +74,7 @@ class AccountLifecycleServiceImplTests {
         assertThat(result.idempotentReplay()).isTrue();
         assertThat(result.userId()).isEqualTo(1001L);
         verify(userMapper, never()).insert(any(SysUser.class));
-        verify(permissionManagement, never()).assignUserRoles(any(), any(), any());
+        verify(permissionProvisioning, never()).assignInitialRole(any(), any());
     }
 
     @Test
@@ -134,7 +129,7 @@ class AccountLifecycleServiceImplTests {
 
     private AccountLifecycleServiceImpl service() {
         return new AccountLifecycleServiceImpl(userMapper, passwordEncoder, refreshTokens,
-                permissions, permissionManagement);
+                permissions, permissionProvisioning);
     }
 
     private SysUser account(AccountStatus status, int tokenVersion) {
