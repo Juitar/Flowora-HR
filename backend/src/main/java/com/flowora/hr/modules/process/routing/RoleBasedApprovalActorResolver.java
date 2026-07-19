@@ -8,6 +8,7 @@ import com.flowora.hr.modules.process.port.ApprovalActorResolver;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 @Component
 public class RoleBasedApprovalActorResolver implements ApprovalActorResolver {
@@ -25,10 +26,19 @@ public class RoleBasedApprovalActorResolver implements ApprovalActorResolver {
     }
 
     @Override
-    public ResolvedApprovalActor resolve(ProcessInstance instance, ApprovalNodeDefinition node) {
-        var candidate = roleUsers.resolveUnique(roleCode(node.approverSource()),
-                instance.getBusinessModule(), null, LocalDateTime.now());
-        return new ResolvedApprovalActor(candidate.userId(), candidate.employeeId(), candidate.displayName());
+    public List<ResolvedApprovalActor> resolveCandidates(ProcessInstance instance, ApprovalNodeDefinition node) {
+        String roleCode = roleCode(node.approverSource());
+        return roleUsers.resolveCandidates(roleCode, instance.getBusinessModule(), null,
+                        instance.getApplicantEmployeeId(), "process:task:approve", LocalDateTime.now())
+                .stream()
+                .map(candidate -> new ResolvedApprovalActor(candidate.userId(), candidate.employeeId(),
+                        candidate.displayName(), roleCode, candidate.scopeType(), candidate.scopeDataVersion()))
+                .toList();
+    }
+
+    @Override
+    public boolean requiresClaim() {
+        return true;
     }
 
     private String roleCode(ApproverSource source) {
