@@ -251,7 +251,7 @@ class AiAssistantServiceImplTests {
             return 1;
         }).when(drafts).insert(org.mockito.ArgumentMatchers.<AiActionDraft>any());
         when(intents.classify(anyString(), anyString(), any())).thenReturn(new AiIntentDecision(AiIntentType.RESIGNATION_DRAFT, 0.95D,
-                new com.fasterxml.jackson.databind.ObjectMapper().readTree("{\"employeeQuery\":\"陆川\"}"), true));
+                new com.fasterxml.jackson.databind.ObjectMapper().readTree("{\"operation\":\"CREATE\",\"employeeQuery\":\"陆川\"}"), true));
         when(tools.execute(any(), anyString(), eq("employee.search"), any(), any())).thenReturn(new BusinessTool.ToolResult("SUCCESS",
                 new com.fasterxml.jackson.databind.ObjectMapper().readTree("{\"count\":1,\"candidates\":[{\"employeeId\":88,\"name\":\"陆川\"}]}"), "employee:88", null));
 

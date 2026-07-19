@@ -320,6 +320,9 @@ public class AiAssistantServiceImpl implements AiAssistantService {
         messages.updateById(intentUpdate);
         publishAction(active, Map.of("type", "INTENT", "intent", decision.type().name(), "confidence", decision.confidence()));
         if (decision.type() == AiIntentType.RESIGNATION_DRAFT) {
+            if (!"CREATE".equalsIgnoreCase(decision.slots() == null ? "" : decision.slots().path("operation").asText())) {
+                return Orchestration.direct("我不会据此创建离职申请草稿。请明确说明需要发起离职；如需了解进度，我会只查询现有流程。", "PARTIAL_SUCCESS");
+            }
             return createResignationDraft(active, decision, question);
         }
         if (isDraftIntent(decision.type())) {
@@ -385,7 +388,7 @@ public class AiAssistantServiceImpl implements AiAssistantService {
 
     private Orchestration resolveEmployeeReference(ActiveStream active, String toolCode, AiIntentDecision decision,
                                                    ObjectNode input, ToolExecutionBudget budget) throws Exception {
-        if (!Set.of("employee.summary", "employee.completeness", "employee.changeSummary").contains(toolCode)
+        if (!Set.of("employee.summary", "employee.completeness", "employee.changeSummary", "transfer.instanceSummary").contains(toolCode)
                 || input.path("employeeId").canConvertToLong()) return null;
         String query = decision.slots() == null ? "" : decision.slots().path("employeeQuery").asText("").trim();
         if (query.isBlank()) return null;
@@ -627,7 +630,16 @@ public class AiAssistantServiceImpl implements AiAssistantService {
         if ("permission.myCapabilitySummary".equals(toolCode)) return "你当前有 " + data.path("permissionCount").asInt(0) + " 项权限，角色：" + data.path("roles").toString() + "，数据范围：" + data.path("dataScope").asText("--") + "。";
         if ("org.departmentSummary".equals(toolCode)) return "部门摘要：" + data.path("name").asText("--") + "，负责人 " + data.path("managerName").asText("未设置") + "，员工 " + data.path("employeeCount").asLong(0) + " 人。";
         if ("org.mergePreview".equals(toolCode)) return "合并预检：将影响 " + data.path("affectedEmployeeCount").asLong(0) + " 名员工和 " + data.path("childDepartmentCount").asLong(0) + " 个子部门；未执行任何合并。";
-        if ("transfer.instanceSummary".equals(toolCode)) return "已读取该人事流程摘要。可通过下方操作查看受控详情。";
+        if ("transfer.instanceSummary".equals(toolCode)) {
+            if (data.has("items")) {
+                JsonNode items = data.path("items");
+                if (items.isEmpty()) return "在你当前可查看的范围内，没有找到该员工的离职流程。";
+                JsonNode latest = items.get(0);
+                return "已找到 " + items.size() + " 条离职流程。最新一条状态：" + latest.path("statusDesc").asText("--")
+                        + "，当前节点：" + latest.path("currentNodeName").asText("--") + "，最近更新：" + latest.path("updateTime").asText("--") + "。";
+            }
+            return "已读取该人事流程摘要。可通过下方操作查看受控详情。";
+        }
         if ("profile.mySummary".equals(toolCode)) {
             return "已读取你的真实档案摘要。当前账号状态：" + data.path("accountStatus").asText("未知")
                     + "，员工状态：" + data.path("status").asText("未知") + "。";

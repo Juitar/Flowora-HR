@@ -46,13 +46,14 @@ class RuleModelAiIntentClassifierTests {
     void keepsTheEmployeeReferenceForAModelPlannedResignationDraft() {
         LlmGateway gateway = mock(LlmGateway.class);
         when(gateway.complete(eq("r1"), anyString(), anyString())).thenReturn(Optional.of(
-                "{\"intent\":\"RESIGNATION_DRAFT\",\"confidence\":0.95,\"slots\":{\"employeeQuery\":\"陆川\"}}"));
+                "{\"intent\":\"RESIGNATION_DRAFT\",\"confidence\":0.95,\"slots\":{\"operation\":\"CREATE\",\"employeeQuery\":\"陆川\"}}"));
 
         var result = new RuleModelAiIntentClassifier(gateway, new ObjectMapper())
                 .classify("r1", "Recent conversation: assistant found 陆川. Current user request: 给他起草离职申请", PageContext.legacy("/dashboard"));
 
         assertEquals(AiIntentType.RESIGNATION_DRAFT, result.type());
         assertEquals("陆川", result.slots().path("employeeQuery").asText());
+        assertEquals("CREATE", result.slots().path("operation").asText());
         assertFalse(result.modelClassified() == false);
     }
 
