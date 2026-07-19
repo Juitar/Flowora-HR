@@ -32,11 +32,11 @@ class SalaryCandidateControllerTest {
     }
 
     @Test
-    void employeeCandidatesRequireBatchCreatePermission() throws NoSuchMethodException {
+    void employeeCandidatesRequireSalaryCandidatePermissions() throws NoSuchMethodException {
         Method method = SalaryCandidateController.class.getMethod("employees",
                 String.class, List.class, long.class, long.class);
 
-        assertEquals("hasAuthority('salary:batch:create')",
+        assertEquals("hasAnyAuthority('salary:account:manage','salary:batch:create')",
                 method.getAnnotation(PreAuthorize.class).value());
     }
 }

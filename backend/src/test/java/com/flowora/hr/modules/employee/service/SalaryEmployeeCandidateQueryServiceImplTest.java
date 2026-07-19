@@ -53,14 +53,31 @@ class SalaryEmployeeCandidateQueryServiceImplTest {
     }
 
     @Test
-    void rejectsAUserWithoutSalaryBatchCreateScopeBeforeReadingEmployees() {
+    void rejectsAUserWithoutSalaryCandidatePermissionBeforeReadingEmployees() {
         var service = service();
         when(currentUsers.currentUser()).thenReturn(new CurrentUser(11L, 22L, "finance", Set.of()));
-        when(dataScopes.resolve(any())).thenReturn(new DataScopeContext(false, "NONE", Set.of(), Set.of(), 1, "PERMISSION_DENIED"));
 
         assertThrows(BusinessException.class, () -> service.salaryCandidates(null, List.of(), 1, 20));
 
         verify(employeeMapper, never()).selectSalaryEmployeeCandidates(any(), any(), any());
+    }
+
+    @Test
+    void resolvesAccountManageScopeWhenTheCandidatePickerIsUsedForAccountConfiguration() {
+        var service = service();
+        when(currentUsers.currentUser()).thenReturn(new CurrentUser(11L, 22L, "finance",
+                Set.of("salary:account:manage")));
+        when(dataScopes.resolve(any())).thenReturn(new DataScopeContext(true, "SALARY_RELATED",
+                Set.of(), Set.of(), 1, null));
+        Page<SalaryEmployeeCandidateVO> result = new Page<>(1, 20);
+        when(employeeMapper.selectSalaryEmployeeCandidates(any(), eq(null), eq(List.of()))).thenReturn(result);
+
+        service.salaryCandidates(null, List.of(), 1, 20);
+
+        ArgumentCaptor<com.flowora.hr.modules.permission.dto.DataScopeResolveRequest> request =
+                ArgumentCaptor.forClass(com.flowora.hr.modules.permission.dto.DataScopeResolveRequest.class);
+        verify(dataScopes).resolve(request.capture());
+        assertEquals("salary:account:manage", request.getValue().permissionCode());
     }
 
     @Test
