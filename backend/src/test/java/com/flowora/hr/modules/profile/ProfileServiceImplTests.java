@@ -7,6 +7,7 @@ import com.flowora.hr.modules.profile.entity.SysUserPreference;
 import com.flowora.hr.modules.profile.mapper.SysUserPreferenceMapper;
 import com.flowora.hr.modules.profile.service.ProfileDataFacade;
 import com.flowora.hr.modules.profile.service.impl.ProfileServiceImpl;
+import com.flowora.hr.modules.profile.vo.ProfilePayslipListView;
 import com.flowora.hr.modules.attendance.facade.MyMonthlyAttendanceSummary;
 import com.flowora.hr.modules.attendance.facade.MyMonthlyAttendanceSummaryFacade;
 import com.flowora.hr.modules.salary.service.SalaryPayslipService;
@@ -21,6 +22,8 @@ import com.flowora.hr.modules.system.service.AuditService;
 import com.flowora.hr.modules.system.service.LoginLogQueryService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 import java.util.Map;
 import java.math.BigDecimal;
@@ -69,14 +72,26 @@ class ProfileServiceImplTests {
     }
 
     @Test
-    void forwardsSecondFactorTicketToSalaryForTheBoundEmployeeAndAuditsIt() {
-        when(salaryPayslips.viewMine(8L, 100L, 10L, "ticket-1")).thenReturn(
-                new SalaryPayslipView(8L, 100L, "2026-07", BigDecimal.valueOf(10000),
+    void serializesLargePayslipIdsAsStringsForTheListAndDetailResponses() throws Exception {
+        long payslipId = 2078487206035177473L;
+        when(salaryQueries.myPayslips(100L)).thenReturn(List.of(
+                new PayslipListView(payslipId, "2026-07", BigDecimal.valueOf(8900), "PUBLISHED", null)));
+        when(salaryPayslips.viewMine(payslipId, 100L, 10L, "ticket-1")).thenReturn(
+                new SalaryPayslipView(payslipId, 100L, "2026-07", BigDecimal.valueOf(10000),
                         BigDecimal.valueOf(1000), BigDecimal.valueOf(100), BigDecimal.valueOf(8900),
                         "READ", null, List.of()));
 
-        assertEquals("READ", service.payslip(8L, "ticket-1").get("publishStatus"));
-        verify(salaryPayslips).viewMine(8L, 100L, 10L, "ticket-1");
+        ObjectMapper objectMapper = new ObjectMapper();
+        JsonNode list = objectMapper.readTree(objectMapper.writeValueAsString(service.payslips(2026)));
+        JsonNode detail = objectMapper.readTree(objectMapper.writeValueAsString(service.payslip(payslipId, "ticket-1")));
+
+        assertEquals("2078487206035177473", list.get(0).path("id").asText());
+        assertTrue(list.get(0).path("id").isTextual());
+        assertEquals(list.get(0).path("id").asText(), detail.path("payslipId").asText());
+        assertTrue(detail.path("payslipId").isTextual());
+        assertEquals("100", detail.path("employeeId").asText());
+        assertTrue(detail.path("employeeId").isTextual());
+        verify(salaryPayslips).viewMine(payslipId, 100L, 10L, "ticket-1");
         verify(audit).record(argThat(event -> "VIEW_PAYSLIP".equals(event.operation()) && Long.valueOf(10L).equals(event.operatorUserId())));
     }
 
@@ -133,11 +148,11 @@ class ProfileServiceImplTests {
                 new PayslipListView(8L, "2026-07", BigDecimal.valueOf(8900), "PUBLISHED", null),
                 new PayslipListView(7L, "2025-12", BigDecimal.valueOf(8000), "READ", null)));
 
-        List<Map<String, Object>> result = service.payslips(2026);
+        List<ProfilePayslipListView> result = service.payslips(2026);
 
         assertEquals(1, result.size());
-        assertEquals(8L, result.getFirst().get("id"));
-        assertEquals("PUBLISHED", result.getFirst().get("publishStatus"));
+        assertEquals("8", result.getFirst().id());
+        assertEquals("PUBLISHED", result.getFirst().publishStatus());
     }
 
     @Test
