@@ -36,7 +36,7 @@ public interface OrganizationQueryService {
      * Internal report-export projection. Callers must pass only department IDs frozen by the
      * report module after its authorization and review checks.
      */
-    Map<Long, String> reportDepartmentNames(Set<Long> departmentIds);
+    Map<Long, String> reportDepartmentNames(Set<Long> departmentIds, LocalDateTime effectiveTime);
 
     OrganizationValidationVO validate(ValidateOrganizationRequest request);
 

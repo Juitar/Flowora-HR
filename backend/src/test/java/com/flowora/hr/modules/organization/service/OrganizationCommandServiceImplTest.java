@@ -12,6 +12,7 @@ import com.flowora.hr.modules.organization.integration.EmployeeOrganizationGatew
 import com.flowora.hr.modules.organization.mapper.DepartmentMapper;
 import com.flowora.hr.modules.organization.mapper.OrganizationNodeMapper;
 import com.flowora.hr.modules.organization.mapper.OrganizationNodeRelationMapper;
+import com.flowora.hr.modules.organization.mapper.PositionMapper;
 import com.flowora.hr.modules.organization.service.impl.OrganizationCommandServiceImpl;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -40,6 +41,7 @@ class OrganizationCommandServiceImplTest {
     @Mock private DepartmentMapper departmentMapper;
     @Mock private OrganizationNodeMapper nodeMapper;
     @Mock private OrganizationNodeRelationMapper relationMapper;
+    @Mock private PositionMapper positionMapper;
     @Mock private OrganizationVersionService versionService;
     @Mock private OrganizationOutboxService outboxService;
     @Mock private EmployeeOrganizationGateway employeeGateway;
@@ -52,7 +54,7 @@ class OrganizationCommandServiceImplTest {
     @BeforeEach
     @SuppressWarnings("unchecked")
     void setUp() throws InterruptedException {
-        service = new OrganizationCommandServiceImpl(departmentMapper, nodeMapper, relationMapper, versionService,
+        service = new OrganizationCommandServiceImpl(departmentMapper, nodeMapper, relationMapper, positionMapper, versionService,
                 outboxService, employeeGateway, operatorProvider, redissonClient, transactionTemplate);
         lenient().when(redissonClient.getLock("lock:org:order:100")).thenReturn(lock);
         lenient().when(lock.tryLock(0, 30, java.util.concurrent.TimeUnit.SECONDS)).thenReturn(true);

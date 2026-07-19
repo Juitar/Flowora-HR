@@ -12,7 +12,7 @@ const flattenDepartments = (departments: Department[]): Department[] => departme
 export default function OrganizationHomePage() {
   const navigate = useNavigate()
   const departmentsQuery = useOrganizationQuery((signal) => organizationApi.departments(signal), [])
-  const employeesQuery = useOrganizationQuery((signal) => organizationApi.employees({ page: 1, pageSize: 5, sortField: 'hireDate', sortOrder: 'DESC' }, signal), [])
+  const employeesQuery = useOrganizationQuery((signal) => organizationApi.employees({ statuses: [1, 2, 3], page: 1, pageSize: 5, sortField: 'hireDate', sortOrder: 'DESC' }, signal), [])
   const positionsQuery = useOrganizationQuery((signal) => organizationApi.positions(undefined, signal), [])
   const treeQuery = useOrganizationQuery((signal) => organizationApi.tree(signal), [])
   const departments = flattenDepartments(departmentsQuery.state.data ?? [])
