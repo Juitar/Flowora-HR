@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Button, DatePicker, Form, Input, message, Modal, Select, Space, Table, Tag } from 'antd'
 import { PlusOutlined, ReloadOutlined } from '@ant-design/icons'
 import dayjs from 'dayjs'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { SalaryShell } from '../components/SalaryShell'
 import { SalaryState } from '../components/SalaryState'
 import { salaryApi } from '../api/salaryApi'
@@ -24,7 +24,6 @@ export function money(value?: number | null) { return value == null ? '--' : new
 
 export default function SalaryBatchesPage() {
   const permissions = useAuthStore((state) => state.permissions)
-  const [searchParams] = useSearchParams()
   const canCreate = hasAnySalaryPermission(permissions, salaryPermissions.batchCreate)
   const canViewDetails = hasAnySalaryPermission(permissions, salaryPermissions.batchDetails)
   const [month, setMonth] = useState(dayjs().startOf('month'))
@@ -34,12 +33,6 @@ export default function SalaryBatchesPage() {
   const [creating, setCreating] = useState(false)
   const [form] = Form.useForm<{ salaryMonth: dayjs.Dayjs; batchName: string; businessCode: string; employeeIds: Identifier[] }>()
   const query = useSalaryQuery((signal) => salaryApi.batches({ page, size: 20, month: month.format('YYYY-MM'), status }, signal), [page, month.format('YYYY-MM'), status])
-  const requestedMonth = searchParams.get('month')
-  useEffect(() => {
-    if (!requestedMonth || !/^\d{4}-(0[1-9]|1[0-2])$/.test(requestedMonth)) return
-    setMonth(dayjs(requestedMonth).startOf('month'))
-    setPage(1)
-  }, [requestedMonth])
   const createBatch = async () => { const values = await form.validateFields(); setCreating(true); try { await salaryApi.createBatch({ salaryMonth: values.salaryMonth.format('YYYY-MM'), batchName: values.batchName.trim(), businessCode: values.businessCode.trim(), employeeScope: `指定员工（${values.employeeIds.length} 人）`, employeeIds: values.employeeIds, requestId: crypto.randomUUID() }); message.success('算薪批次已创建'); setCreateOpen(false); setMonth(values.salaryMonth.startOf('month')); query.retry() } catch (error) { message.error(error instanceof Error ? error.message : '创建批次失败') } finally { setCreating(false) } }
   return <SalaryShell title="算薪批次" description="跟踪计算、重试、审批、发布、实发与归档进度，失败原因保留服务端原始语义。" extra={canCreate ? <Button type="primary" icon={<PlusOutlined />} onClick={() => { form.setFieldsValue({ salaryMonth: month, businessCode: `PAYROLL-${month.format('YYYYMM')}-${Date.now()}` }); setCreateOpen(true) }}>新建批次</Button> : undefined}>
     <section className="salary-workspace-card"><div className="salary-toolbar"><Space wrap><DatePicker picker="month" allowClear={false} value={month} onChange={(value) => { if (value) { setMonth(value); setPage(1) } }} /><Select allowClear placeholder="批次状态" value={status} onChange={(value) => { setStatus(value); setPage(1) }} options={Object.entries(batchStatusMeta).map(([value, item]) => ({ value, label: item.label }))} /></Space><Button icon={<ReloadOutlined />} onClick={query.retry} /></div><SalaryState status={query.state.status} message={query.state.message} onRetry={query.retry}><Table<SalaryBatch> rowKey={(row) => String(row.id)} dataSource={query.state.data?.records ?? []} columns={[
