@@ -65,4 +65,21 @@ class RuleModelAiIntentClassifierTests {
         assertEquals(AiIntentType.GENERAL_QA, new RuleModelAiIntentClassifier(gateway, new ObjectMapper())
                 .classify("r1", "解释我的情况", PageContext.legacy("/dashboard")).type());
     }
+
+    @Test
+    void acceptsPlannerJsonWrappedInMarkdownFence() {
+        LlmGateway gateway = mock(LlmGateway.class);
+        when(gateway.complete(eq("r1"), anyString(), anyString())).thenReturn(Optional.of("""
+                ```json
+                {"intent":"LEAVE_DRAFT","confidence":0.95,"slots":{"operation":"CREATE","leaveType":"SICK","reason":"发烧"}}
+                ```
+                """));
+
+        var result = new RuleModelAiIntentClassifier(gateway, new ObjectMapper())
+                .classify("r1", "帮我起草请假草稿，发烧两天", PageContext.legacy("/dashboard"));
+
+        assertEquals(AiIntentType.LEAVE_DRAFT, result.type());
+        assertEquals("CREATE", result.slots().path("operation").asText());
+        assertEquals("SICK", result.slots().path("leaveType").asText());
+    }
 }

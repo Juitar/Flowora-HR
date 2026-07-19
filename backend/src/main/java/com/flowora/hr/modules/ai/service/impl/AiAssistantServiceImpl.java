@@ -326,6 +326,9 @@ public class AiAssistantServiceImpl implements AiAssistantService {
             return createResignationDraft(active, decision, question);
         }
         if (isDraftIntent(decision.type())) {
+            if (!"CREATE".equalsIgnoreCase(decision.slots() == null ? "" : decision.slots().path("operation").asText())) {
+                return Orchestration.direct("我需要先确认你希望创建这份草稿；确认后我只会预填表单，不会提交申请。", "PARTIAL_SUCCESS");
+            }
             AiActionDraft draft = createDraft(active.message.getSessionId(), active.message.getId(), draftAction(decision.type()),
                     draftModule(decision.type()), "MEDIUM", draftPayload(decision, question));
             publishDraftAction(active, draft);

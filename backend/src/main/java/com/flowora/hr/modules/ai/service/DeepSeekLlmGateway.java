@@ -81,15 +81,22 @@ final class DeepSeekLlmGateway implements LlmGateway {
             messages.add(objectMapper.createObjectNode().put("role", "system").put("content", systemPrompt));
         }
         messages.add(objectMapper.createObjectNode().put("role", "user").put("content", userPrompt));
-        JsonNode request = objectMapper.createObjectNode()
-                .put("model", model)
-                .put("stream", stream)
-                .set("messages", messages);
-        if (stream) ((com.fasterxml.jackson.databind.node.ObjectNode) request).putObject("thinking").put("type", "enabled");
+        var request = objectMapper.createObjectNode();
+        request.put("model", model);
+        request.put("stream", stream);
+        request.set("messages", messages);
+        if (stream) {
+            request.putObject("thinking").put("type", "enabled");
+        } else {
+            // Planning is machine-to-machine. JSON mode prevents a prose answer from being
+            // mistaken for a tool decision and keeps its hidden reasoning out of the response.
+            request.putObject("response_format").put("type", "json_object");
+            request.putObject("thinking").put("type", "disabled");
+        }
         return HttpRequest.newBuilder(URI.create(endpoint))
                 .header("Authorization", "Bearer " + apiKey)
                 .header("Content-Type", "application/json")
-                .header("Accept", "text/event-stream")
+                .header("Accept", stream ? "text/event-stream" : "application/json")
                 .timeout(timeout)
                 .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(request)))
                 .build();
