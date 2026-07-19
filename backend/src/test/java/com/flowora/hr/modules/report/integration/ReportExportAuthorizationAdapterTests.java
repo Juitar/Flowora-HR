@@ -42,4 +42,26 @@ class ReportExportAuthorizationAdapterTests {
         verify(dataScopes).resolve(request.capture());
         assertEquals(monthEnd, request.getValue().effectiveTime());
     }
+
+    @Test
+    void freezesOnlyEmployeesActiveAtTheReportMonthEnd() {
+        UserIdentityQueryService identities = mock(UserIdentityQueryService.class);
+        DataScopeApplicationService dataScopes = mock(DataScopeApplicationService.class);
+        EmployeeScopeProjectionService employees = mock(EmployeeScopeProjectionService.class);
+        LocalDateTime monthEnd = LocalDateTime.of(2026, 6, 30, 23, 59, 59);
+        when(identities.findActiveByUserId(7L)).thenReturn(Optional.of(
+                new UserIdentityQueryService.UserIdentity(7L, 70L, "HR")));
+        when(dataScopes.resolve(org.mockito.ArgumentMatchers.any())).thenReturn(
+                new DataScopeContext(true, "ALL", Set.of(), Set.of(), 3, null));
+        when(employees.findEmployeeIds()).thenReturn(List.of(9L, 10L));
+        when(employees.find(9L, monthEnd)).thenReturn(Optional.of(
+                new EmployeeScopeProjectionService.EmployeeScopeProjection(9L, 90L, "REGULAR")));
+        when(employees.find(10L, monthEnd)).thenReturn(Optional.of(
+                new EmployeeScopeProjectionService.EmployeeScopeProjection(10L, 90L, "NOT_STARTED")));
+
+        var adapter = new ReportExportAuthorizationAdapter(identities, dataScopes, employees);
+
+        assertEquals(List.of(9L), adapter.resolveEmployeeScope(7L, "report:salary:export",
+                List.of(), monthEnd, "create-request"));
+    }
 }
