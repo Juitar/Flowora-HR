@@ -25,7 +25,7 @@ class ProcessAttendanceApprovalGatewayTests {
                 new UserIdentityQueryService.UserIdentity(9L, 100L, "申请人")));
         when(processes.start(any(StartProcessCommand.class), any())).thenReturn(new ProcessDetailVO(
                 "1000", "LEAVE_APPROVAL", "LEAVE-1", "请假申请", null, "申请人", "RUNNING", 0,
-                null, null, null, List.of(), List.of()));
+                null, null, null, null, List.of(), List.of()));
         ProcessAttendanceApprovalGateway gateway = new ProcessAttendanceApprovalGateway(processes, identities);
 
         var result = gateway.start(new AttendanceApprovalStartRequest(

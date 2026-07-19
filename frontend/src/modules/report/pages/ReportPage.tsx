@@ -12,6 +12,7 @@ import { TrendChart } from '../components/TrendChart'
 import { QualityDrawer } from '../components/QualityDrawer'
 import { ExportDrawer } from '../components/ExportDrawer'
 import { FloworaEmptyState } from '../../../shared/components/FloworaEmptyState'
+import { availableReportOptions } from '../components/exportOptions'
 import { reportApi } from '../api/reportApi'
 import { useReportQuery } from '../hooks/useReportQuery'
 import type { DepartmentRow, HrDashboardData, Identifier, QualityResponse, ReportTableData, ReportView } from '../types/report'
@@ -92,11 +93,7 @@ function ReportPageContent() {
   const [qualityOpen, setQualityOpen] = useState(false)
   const [exportOpen, setExportOpen] = useState(Boolean(taskId))
   const canViewQuality = permissions.includes('report:data-quality:view')
-  const canExport = Boolean(view && (
-    (view === 'hr' && permissions.includes('report:hr:view'))
-    || (view === 'attendance' && permissions.includes('report:attendance:export'))
-    || (view === 'salary' && permissions.includes('report:salary:export'))
-  ))
+  const canExport = availableReportOptions(permissions).length > 0
   const update = (values: Record<string, string | undefined>) => { const next = new URLSearchParams(search); Object.entries(values).forEach(([key, value]) => value ? next.set(key, value) : next.delete(key)); setSearch(next, { replace: true }) }
   useEffect(() => {
     if (!view || rawView === view) return

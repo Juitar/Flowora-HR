@@ -1,5 +1,6 @@
 package com.flowora.hr.modules.process.service.impl;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.flowora.hr.modules.process.entity.ProcessCallbackEvent;
 import com.flowora.hr.modules.process.integration.ProcessCallbackEventDispatcher;
 import com.flowora.hr.modules.process.mapper.ProcessCallbackEventMapper;
@@ -118,7 +119,8 @@ class ProcessCallbackEventDeliveryServiceImplTests {
 
     private ProcessCallbackEventDeliveryServiceImpl service(ProcessCallbackEventMapper mapper,
                                                              ProcessCallbackEventDispatcher dispatcher) {
-        return new ProcessCallbackEventDeliveryServiceImpl(mapper, dispatcher, 25, 120, CLOCK);
+        return new ProcessCallbackEventDeliveryServiceImpl(mapper, dispatcher,
+                new ProcessCallbackPayloadIntegrity(new ObjectMapper()), 25, 120, CLOCK);
     }
 
     private ProcessCallbackEvent event(int retryCount) throws Exception {

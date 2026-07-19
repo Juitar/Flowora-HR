@@ -17,9 +17,11 @@ import com.flowora.hr.modules.process.dto.UrgeTaskRequest;
 import com.flowora.hr.modules.process.entity.ProcessHistory;
 import com.flowora.hr.modules.process.entity.ProcessInstance;
 import com.flowora.hr.modules.process.entity.ProcessTask;
+import com.flowora.hr.modules.process.entity.ProcessTaskCandidate;
 import com.flowora.hr.modules.process.mapper.ProcessHistoryMapper;
 import com.flowora.hr.modules.process.mapper.ProcessInstanceMapper;
 import com.flowora.hr.modules.process.mapper.ProcessTaskMapper;
+import com.flowora.hr.modules.process.mapper.ProcessTaskCandidateMapper;
 import com.flowora.hr.modules.process.model.ProcessErrorCode;
 import com.flowora.hr.modules.process.model.ProcessStatus;
 import com.flowora.hr.modules.process.model.TaskStatus;
@@ -28,6 +30,7 @@ import com.flowora.hr.modules.process.event.ProcessCallbackCompletedEvent;
 import com.flowora.hr.modules.process.port.ApprovalActorResolver.ResolvedApprovalActor;
 import com.flowora.hr.modules.process.port.ProcessEventPublisher;
 import com.flowora.hr.modules.process.routing.ProcessRoutingService;
+import com.flowora.hr.modules.process.routing.ProcessRoutingService.ResolvedApprovalRoute;
 import com.flowora.hr.modules.process.vo.ProcessConflictVO;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -55,6 +58,7 @@ import static org.mockito.Mockito.when;
 class ProcessApplicationServiceImplTests {
     @Mock private ProcessInstanceMapper instanceMapper;
     @Mock private ProcessTaskMapper taskMapper;
+    @Mock private ProcessTaskCandidateMapper candidateMapper;
     @Mock private ProcessHistoryMapper historyMapper;
     @Mock private UserIdentityQueryService userIdentityQueryService;
     @Mock private DataScopeApplicationService dataScopes;
@@ -63,13 +67,81 @@ class ProcessApplicationServiceImplTests {
     @Mock private ProcessEventPublisher eventPublisher;
 
     @Test
+    void startsRoleTaskWithCandidatePoolAndNoPreselectedAssignee() {
+        AuthPrincipal applicant = principal(10L, 100L, Set.of("process:task:list"));
+        ProcessDefinition definition = new ProcessDefinition("SALARY_BATCH_APPROVAL", "Salary approval",
+                List.of(new ApprovalNodeDefinition("FINANCE_REVIEW", "Finance review",
+                        ApproverSource.FINANCE_SPECIALIST)), true);
+        when(definitionRegistry.require("SALARY_BATCH_APPROVAL")).thenReturn(definition);
+        when(routingService.resolve(any(ProcessInstance.class), any(ApprovalNodeDefinition.class)))
+                .thenReturn(new ResolvedApprovalRoute(true, List.of(
+                        new ResolvedApprovalActor(20L, 200L, "Finance A",
+                                "FINANCE_SPECIALIST", "SALARY_RELATED", 3),
+                        new ResolvedApprovalActor(30L, 300L, "Finance B",
+                                "FINANCE_SPECIALIST", "SALARY_RELATED", 3))));
+        doAnswer(invocation -> {
+            ((ProcessInstance) invocation.getArgument(0)).setId(1000L);
+            return 1;
+        }).when(instanceMapper).insert(any(ProcessInstance.class));
+        doAnswer(invocation -> {
+            ((ProcessTask) invocation.getArgument(0)).setId(2000L);
+            return 1;
+        }).when(taskMapper).insert(any(ProcessTask.class));
+        when(historyMapper.selectByInstanceId(1000L)).thenReturn(List.of());
+        identity(10L, "Applicant");
+
+        service().start(new StartProcessCommand("SALARY_BATCH_APPROVAL", "SALARY", 1L,
+                "SAL-1", "Salary approval", "salaryCallback", Map.of(),
+                "req-role-start", 1, null), applicant);
+
+        ArgumentCaptor<ProcessTask> task = ArgumentCaptor.forClass(ProcessTask.class);
+        verify(taskMapper).insert(task.capture());
+        assertThat(task.getValue().getAssigneeUserId()).isNull();
+        assertThat(task.getValue().getAssigneeEmployeeId()).isNull();
+        ArgumentCaptor<ProcessTaskCandidate> candidates = ArgumentCaptor.forClass(ProcessTaskCandidate.class);
+        verify(candidateMapper, org.mockito.Mockito.times(2)).insert(candidates.capture());
+        assertThat(candidates.getAllValues()).extracting(ProcessTaskCandidate::getCandidateUserId)
+                .containsExactly(20L, 30L);
+    }
+
+    @Test
+    void eligibleCandidateClaimsAndApprovesRoleTaskAtomically() {
+        AuthPrincipal finance = principal(20L, 200L,
+                Set.of("process:task:list", "process:task:approve"));
+        ProcessInstance running = instance(ProcessStatus.RUNNING.name(), 0);
+        ProcessInstance approved = instance(ProcessStatus.APPROVED.name(), 1);
+        ProcessTask pending = task(TaskStatus.PENDING.name(), 0);
+        pending.setAssigneeUserId(null);
+        pending.setAssigneeEmployeeId(null);
+        ProcessTask completed = task(TaskStatus.APPROVED.name(), 1);
+        when(definitionRegistry.restore("ATTENDANCE_CORRECTION", "DIRECT_MANAGER"))
+                .thenReturn(attendanceDefinition());
+        when(taskMapper.selectById(2000L)).thenReturn(pending);
+        when(candidateMapper.countByTaskAndUser(2000L, 20L)).thenReturn(1L);
+        when(instanceMapper.selectById(1000L)).thenReturn(running, approved);
+        when(taskMapper.complete(2000L, TaskStatus.APPROVED.name(), "approve", 0,
+                20L, 200L)).thenReturn(1);
+        when(instanceMapper.transition(1000L, ProcessStatus.RUNNING.name(),
+                ProcessStatus.APPROVED.name(), 0)).thenReturn(1);
+        when(taskMapper.selectCurrentByInstance(1000L)).thenReturn(completed);
+        when(historyMapper.selectByInstanceId(1000L)).thenReturn(List.of());
+        identity(10L, "Applicant");
+
+        service().approve(2000L, new TaskActionRequest(0, "req-candidate-approve", "approve"), finance);
+
+        verify(taskMapper).complete(2000L, TaskStatus.APPROVED.name(), "approve", 0,
+                20L, 200L);
+    }
+
+    @Test
     void startsSingleLevelFlowForDirectManager() {
         LocalDateTime startedAfter = LocalDateTime.now();
         AuthPrincipal applicant = principal(10L, 100L, Set.of("process:task:list"));
         ProcessDefinition definition = attendanceDefinition();
         when(definitionRegistry.require("CHECKIN_FIX_APPROVAL")).thenReturn(definition);
         when(routingService.resolve(any(ProcessInstance.class), any(ApprovalNodeDefinition.class)))
-                .thenReturn(new ResolvedApprovalActor(20L, 200L, "主管"));
+                .thenReturn(new ResolvedApprovalRoute(false,
+                        List.of(new ResolvedApprovalActor(20L, 200L, "主管"))));
         doAnswer(invocation -> {
             ((ProcessInstance) invocation.getArgument(0)).setId(1000L);
             return 1;
@@ -118,7 +190,7 @@ class ProcessApplicationServiceImplTests {
 
         when(taskMapper.selectById(2000L)).thenReturn(pending);
         when(instanceMapper.selectById(1000L)).thenReturn(running, approved);
-        when(taskMapper.complete(2000L, TaskStatus.APPROVED.name(), "同意", 0)).thenReturn(1);
+        when(taskMapper.complete(2000L, TaskStatus.APPROVED.name(), "同意", 0, 20L, 200L)).thenReturn(1);
         when(instanceMapper.transition(1000L, ProcessStatus.RUNNING.name(), ProcessStatus.APPROVED.name(), 0)).thenReturn(1);
         when(taskMapper.selectCurrentByInstance(1000L)).thenReturn(completed);
         when(historyMapper.selectByInstanceId(1000L)).thenReturn(List.of());
@@ -151,7 +223,7 @@ class ProcessApplicationServiceImplTests {
                 .thenReturn(attendanceDefinition());
         when(taskMapper.selectById(2000L)).thenReturn(escalated);
         when(instanceMapper.selectById(1000L)).thenReturn(running, approved);
-        when(taskMapper.complete(2000L, TaskStatus.APPROVED.name(), "同意", 1)).thenReturn(1);
+        when(taskMapper.complete(2000L, TaskStatus.APPROVED.name(), "同意", 1, 20L, 200L)).thenReturn(1);
         when(instanceMapper.transition(1000L, ProcessStatus.RUNNING.name(),
                 ProcessStatus.APPROVED.name(), 0)).thenReturn(1);
         when(taskMapper.selectCurrentByInstance(1000L)).thenReturn(completed);
@@ -162,7 +234,7 @@ class ProcessApplicationServiceImplTests {
                 new TaskActionRequest(1, "req-escalated-approve", "同意"), manager);
 
         assertThat(result.status()).isEqualTo(ProcessStatus.APPROVED.name());
-        verify(taskMapper).complete(2000L, TaskStatus.APPROVED.name(), "同意", 1);
+        verify(taskMapper).complete(2000L, TaskStatus.APPROVED.name(), "同意", 1, 20L, 200L);
         verify(historyMapper).insert(any(ProcessHistory.class));
     }
 
@@ -214,10 +286,11 @@ class ProcessApplicationServiceImplTests {
         when(instanceMapper.selectById(1000L)).thenReturn(running);
         when(definitionRegistry.restore("LONG_LEAVE", "DIRECT_MANAGER,HR_REVIEW,CEO_REVIEW"))
                 .thenReturn(definition);
-        when(taskMapper.complete(2000L, TaskStatus.APPROVED.name(), "同意", 0)).thenReturn(1);
+        when(taskMapper.complete(2000L, TaskStatus.APPROVED.name(), "同意", 0, 20L, 200L)).thenReturn(1);
         when(instanceMapper.advance(1000L, 0)).thenReturn(1);
         when(routingService.resolve(running, definition.nodes().get(1)))
-                .thenReturn(new ResolvedApprovalActor(30L, 300L, "HR"));
+                .thenReturn(new ResolvedApprovalRoute(false,
+                        List.of(new ResolvedApprovalActor(30L, 300L, "HR"))));
         doAnswer(invocation -> {
             ProcessTask inserted = invocation.getArgument(0);
             inserted.setId(2001L);
@@ -236,6 +309,58 @@ class ProcessApplicationServiceImplTests {
         assertThat(result.currentTask().applicantSummary()).isEqualTo("申请人");
         verify(instanceMapper, never()).transition(any(), any(), any(), anyInt());
         verify(instanceMapper).advance(1000L, 0);
+    }
+
+    @Test
+    void roleCandidateCannotEnterTheNextRoleNodeAfterClaimingCurrentTask() {
+        AuthPrincipal finance = principal(20L, 200L,
+                Set.of("process:task:list", "process:task:approve"));
+        ProcessDefinition definition = new ProcessDefinition("SALARY_BATCH_APPROVAL", "Salary approval", List.of(
+                new ApprovalNodeDefinition("FINANCE_REVIEW", "Finance review",
+                        ApproverSource.FINANCE_SPECIALIST),
+                new ApprovalNodeDefinition("CEO_REVIEW", "CEO review", ApproverSource.CEO)), true);
+        ProcessInstance running = instance(ProcessStatus.RUNNING.name(), 0);
+        running.setProcessType("SALARY_BATCH_APPROVAL");
+        running.setBusinessModule("SALARY");
+        running.setRouteNodeKeys("FINANCE_REVIEW,CEO_REVIEW");
+        ProcessTask pending = task(TaskStatus.PENDING.name(), 0);
+        pending.setNodeKey("FINANCE_REVIEW");
+        pending.setAssigneeUserId(null);
+        pending.setAssigneeEmployeeId(null);
+        ProcessTask nextTask = task(TaskStatus.PENDING.name(), 0);
+        nextTask.setId(2001L);
+        nextTask.setNodeKey("CEO_REVIEW");
+        nextTask.setAssigneeUserId(null);
+        nextTask.setAssigneeEmployeeId(null);
+
+        when(taskMapper.selectById(2000L)).thenReturn(pending);
+        when(candidateMapper.countByTaskAndUser(2000L, 20L)).thenReturn(1L);
+        when(instanceMapper.selectById(1000L)).thenReturn(running);
+        when(definitionRegistry.restore("SALARY_BATCH_APPROVAL", "FINANCE_REVIEW,CEO_REVIEW"))
+                .thenReturn(definition);
+        when(taskMapper.complete(2000L, TaskStatus.APPROVED.name(), "approve", 0,
+                20L, 200L)).thenReturn(1);
+        when(instanceMapper.advance(1000L, 0)).thenReturn(1);
+        when(routingService.resolve(running, definition.nodes().get(1)))
+                .thenReturn(new ResolvedApprovalRoute(true, List.of(
+                        new ResolvedApprovalActor(20L, 200L, "Same user", "CEO", "ALL", 4),
+                        new ResolvedApprovalActor(30L, 300L, "Other CEO", "CEO", "ALL", 4))));
+        doAnswer(invocation -> {
+            ((ProcessTask) invocation.getArgument(0)).setId(2001L);
+            return 1;
+        }).when(taskMapper).insert(any(ProcessTask.class));
+        when(taskMapper.selectCurrentByInstance(1000L)).thenReturn(nextTask);
+        when(taskMapper.countByInstanceAndAssignee(1000L, 20L)).thenReturn(1L);
+        when(historyMapper.selectByInstanceId(1000L)).thenReturn(List.of());
+        identity(10L, "Applicant");
+
+        service().approve(2000L,
+                new TaskActionRequest(0, "req-role-separation", "approve"), finance);
+
+        ArgumentCaptor<ProcessTaskCandidate> candidate = ArgumentCaptor.forClass(ProcessTaskCandidate.class);
+        verify(candidateMapper).insert(candidate.capture());
+        assertThat(candidate.getValue().getCandidateUserId()).isEqualTo(30L);
+        assertThat(candidate.getValue().getRoleCode()).isEqualTo("CEO");
     }
 
     @Test
@@ -271,7 +396,7 @@ class ProcessApplicationServiceImplTests {
                 new TaskActionRequest(0, "req-replay", "同意"), manager);
 
         assertThat(result.status()).isEqualTo(ProcessStatus.APPROVED.name());
-        verify(taskMapper, never()).complete(any(), any(), any(), anyInt());
+        verify(taskMapper, never()).complete(any(), any(), any(), anyInt(), any(), any());
         verify(instanceMapper, never()).transition(any(), any(), any(), anyInt());
     }
 
@@ -288,7 +413,7 @@ class ProcessApplicationServiceImplTests {
                     assertThat(exception.getStatus().value()).isEqualTo(409);
                 });
 
-        verify(taskMapper, never()).complete(any(), any(), any(), anyInt());
+        verify(taskMapper, never()).complete(any(), any(), any(), anyInt(), any(), any());
     }
 
     @Test
@@ -442,6 +567,69 @@ class ProcessApplicationServiceImplTests {
     }
 
     @Test
+    void detailShowsAssignedApproverForDirectTask() {
+        ProcessInstance running = instance(ProcessStatus.RUNNING.name(), 0);
+        ProcessTask pending = task(TaskStatus.PENDING.name(), 0);
+        AuthPrincipal applicant = principal(10L, 100L, Set.of("process:task:list"));
+        when(instanceMapper.selectById(1000L)).thenReturn(running);
+        when(taskMapper.selectCurrentByInstance(1000L)).thenReturn(pending);
+        when(historyMapper.selectByInstanceId(1000L)).thenReturn(List.of());
+        identity(10L, "申请人");
+        identity(20L, "直属主管");
+
+        var result = service().detail(1000L, applicant);
+
+        assertThat(result.currentApproval().mode()).isEqualTo("ASSIGNED");
+        assertThat(result.currentApproval().approvers()).singleElement().satisfies(approver -> {
+            assertThat(approver.userId()).isEqualTo("20");
+            assertThat(approver.employeeId()).isEqualTo("200");
+            assertThat(approver.displayName()).isEqualTo("直属主管");
+        });
+        verify(candidateMapper, never()).selectByTaskId(any());
+    }
+
+    @Test
+    void detailShowsPersistedCandidatePoolForUnclaimedRoleTask() {
+        ProcessInstance running = instance(ProcessStatus.RUNNING.name(), 0);
+        ProcessTask pending = task(TaskStatus.PENDING.name(), 0);
+        pending.setAssigneeUserId(null);
+        pending.setAssigneeEmployeeId(null);
+        ProcessTaskCandidate first = candidate(20L, 200L);
+        ProcessTaskCandidate second = candidate(30L, 300L);
+        AuthPrincipal applicant = principal(10L, 100L, Set.of("process:task:list"));
+        when(instanceMapper.selectById(1000L)).thenReturn(running);
+        when(taskMapper.selectCurrentByInstance(1000L)).thenReturn(pending);
+        when(candidateMapper.selectByTaskId(2000L)).thenReturn(List.of(first, second));
+        when(historyMapper.selectByInstanceId(1000L)).thenReturn(List.of());
+        identity(10L, "申请人");
+        identity(20L, "HR甲");
+        identity(30L, "HR乙");
+
+        var result = service().detail(1000L, applicant);
+
+        assertThat(result.currentApproval().mode()).isEqualTo("CANDIDATE_POOL");
+        assertThat(result.currentApproval().approvers())
+                .extracting(approver -> approver.displayName())
+                .containsExactly("HR甲", "HR乙");
+    }
+
+    @Test
+    void detailDoesNotExposeCurrentApproversAfterProcessCompletes() {
+        ProcessInstance approved = instance(ProcessStatus.APPROVED.name(), 1);
+        ProcessTask completed = task(TaskStatus.APPROVED.name(), 1);
+        AuthPrincipal applicant = principal(10L, 100L, Set.of("process:task:list"));
+        when(instanceMapper.selectById(1000L)).thenReturn(approved);
+        when(taskMapper.selectCurrentByInstance(1000L)).thenReturn(completed);
+        when(historyMapper.selectByInstanceId(1000L)).thenReturn(List.of());
+        identity(10L, "申请人");
+
+        var result = service().detail(1000L, applicant);
+
+        assertThat(result.currentApproval()).isNull();
+        verify(userIdentityQueryService, never()).findByUserId(20L);
+    }
+
+    @Test
     void nonParticipantCannotViewProcessOutsideResolvedDataScope() {
         ProcessInstance running = instance(ProcessStatus.RUNNING.name(), 0);
         ProcessTask pending = task(TaskStatus.PENDING.name(), 0);
@@ -471,7 +659,8 @@ class ProcessApplicationServiceImplTests {
                 .thenReturn(attendanceDefinition());
         when(taskMapper.selectById(2000L)).thenReturn(pending);
         when(instanceMapper.selectById(1000L)).thenReturn(running, approved);
-        when(taskMapper.complete(2000L, TaskStatus.APPROVED.name(), "同意 alert(1) 完成", 0)).thenReturn(1);
+        when(taskMapper.complete(2000L, TaskStatus.APPROVED.name(), "同意 alert(1) 完成", 0,
+                20L, 200L)).thenReturn(1);
         when(instanceMapper.transition(1000L, ProcessStatus.RUNNING.name(), ProcessStatus.APPROVED.name(), 0))
                 .thenReturn(1);
         when(taskMapper.selectCurrentByInstance(1000L)).thenReturn(completed);
@@ -481,14 +670,15 @@ class ProcessApplicationServiceImplTests {
         service().approve(2000L, new TaskActionRequest(0, "req-clean-comment",
                 "<b>同意</b>\u0000 <script>alert(1)</script> 完成"), manager);
 
-        verify(taskMapper).complete(2000L, TaskStatus.APPROVED.name(), "同意 alert(1) 完成", 0);
+        verify(taskMapper).complete(2000L, TaskStatus.APPROVED.name(), "同意 alert(1) 完成", 0,
+                20L, 200L);
         ArgumentCaptor<ProcessHistory> history = ArgumentCaptor.forClass(ProcessHistory.class);
         verify(historyMapper).insert(history.capture());
         assertThat(history.getValue().getComment()).isEqualTo("同意 alert(1) 完成");
     }
 
     private ProcessApplicationServiceImpl service() {
-        return new ProcessApplicationServiceImpl(instanceMapper, taskMapper, historyMapper,
+        return new ProcessApplicationServiceImpl(instanceMapper, taskMapper, candidateMapper, historyMapper,
                 userIdentityQueryService, dataScopes, definitionRegistry, routingService,
                 eventPublisher, 3, 1800, 48);
     }
@@ -539,6 +729,14 @@ class ProcessApplicationServiceImplTests {
     private ProcessDefinition attendanceDefinition() {
         return new ProcessDefinition("ATTENDANCE_CORRECTION", "补卡审批", List.of(
                 new ApprovalNodeDefinition("DIRECT_MANAGER", "直属上级审批", ApproverSource.DIRECT_MANAGER)), false);
+    }
+
+    private ProcessTaskCandidate candidate(Long userId, Long employeeId) {
+        ProcessTaskCandidate candidate = new ProcessTaskCandidate();
+        candidate.setTaskId(2000L);
+        candidate.setCandidateUserId(userId);
+        candidate.setCandidateEmployeeId(employeeId);
+        return candidate;
     }
 
     private void identity(Long userId, String name) {

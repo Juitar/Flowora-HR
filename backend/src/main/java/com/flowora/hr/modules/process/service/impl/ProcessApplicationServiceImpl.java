@@ -16,11 +16,13 @@ import com.flowora.hr.modules.process.dto.UrgeTaskRequest;
 import com.flowora.hr.modules.process.entity.ProcessHistory;
 import com.flowora.hr.modules.process.entity.ProcessInstance;
 import com.flowora.hr.modules.process.entity.ProcessTask;
+import com.flowora.hr.modules.process.entity.ProcessTaskCandidate;
 import com.flowora.hr.modules.process.event.ProcessTaskUrgedEvent;
 import com.flowora.hr.modules.process.event.ProcessCallbackCompletedEvent;
 import com.flowora.hr.modules.process.mapper.ProcessHistoryMapper;
 import com.flowora.hr.modules.process.mapper.ProcessInstanceMapper;
 import com.flowora.hr.modules.process.mapper.ProcessTaskMapper;
+import com.flowora.hr.modules.process.mapper.ProcessTaskCandidateMapper;
 import com.flowora.hr.modules.process.model.ProcessAction;
 import com.flowora.hr.modules.process.model.ProcessErrorCode;
 import com.flowora.hr.modules.process.model.ProcessStatus;
@@ -28,10 +30,13 @@ import com.flowora.hr.modules.process.model.TaskStatus;
 import com.flowora.hr.modules.process.service.ProcessApplicationService;
 import com.flowora.hr.modules.process.service.ProcessQueryService;
 import com.flowora.hr.modules.process.routing.ProcessRoutingService;
+import com.flowora.hr.modules.process.routing.ProcessRoutingService.ResolvedApprovalRoute;
 import com.flowora.hr.modules.process.port.ApprovalActorResolver.ResolvedApprovalActor;
 import com.flowora.hr.modules.process.port.ProcessEventPublisher;
 import com.flowora.hr.modules.process.vo.PageVO;
 import com.flowora.hr.modules.process.vo.ProcessConflictVO;
+import com.flowora.hr.modules.process.vo.ProcessApprovalActorVO;
+import com.flowora.hr.modules.process.vo.ProcessCurrentApprovalVO;
 import com.flowora.hr.modules.process.vo.ProcessDetailVO;
 import com.flowora.hr.modules.process.vo.ProcessHistoryVO;
 import com.flowora.hr.modules.process.vo.ProcessInstanceVO;
@@ -54,6 +59,7 @@ import java.util.stream.Collectors;
 public class ProcessApplicationServiceImpl implements ProcessApplicationService, ProcessQueryService {
     private final ProcessInstanceMapper instanceMapper;
     private final ProcessTaskMapper taskMapper;
+    private final ProcessTaskCandidateMapper candidateMapper;
     private final ProcessHistoryMapper historyMapper;
     private final UserIdentityQueryService userIdentityQueryService;
     private final DataScopeApplicationService dataScopes;
@@ -66,6 +72,7 @@ public class ProcessApplicationServiceImpl implements ProcessApplicationService,
 
     public ProcessApplicationServiceImpl(ProcessInstanceMapper instanceMapper,
                                          ProcessTaskMapper taskMapper,
+                                         ProcessTaskCandidateMapper candidateMapper,
                                          ProcessHistoryMapper historyMapper,
                                          UserIdentityQueryService userIdentityQueryService,
                                          DataScopeApplicationService dataScopes,
@@ -77,6 +84,7 @@ public class ProcessApplicationServiceImpl implements ProcessApplicationService,
                                          @Value("${process.timeout.task-hours:48}") long taskTimeoutHours) {
         this.instanceMapper = instanceMapper;
         this.taskMapper = taskMapper;
+        this.candidateMapper = candidateMapper;
         this.historyMapper = historyMapper;
         this.userIdentityQueryService = userIdentityQueryService;
         this.dataScopes = dataScopes;
@@ -137,11 +145,12 @@ public class ProcessApplicationServiceImpl implements ProcessApplicationService,
         instance.setSubmittedAt(now);
         instance.setIsDeleted(false);
         ApprovalNodeDefinition firstNode = definition.nodes().getFirst();
-        ResolvedApprovalActor approver = routingService.resolve(instance, firstNode);
+        ResolvedApprovalRoute route = routingService.resolve(instance, firstNode);
         instanceMapper.insert(instance);
 
-        ProcessTask task = task(instance.getId(), firstNode, approver, now);
+        ProcessTask task = task(instance.getId(), firstNode, route, now);
         taskMapper.insert(task);
+        persistCandidates(task.getId(), route);
 
         historyMapper.insert(history(instance.getId(), task.getId(), "SUBMIT", principal,
                 null, request.requestId(), null, ProcessStatus.RUNNING.name()));
@@ -254,10 +263,14 @@ public class ProcessApplicationServiceImpl implements ProcessApplicationService,
         historyMapper.insert(history(instance.getId(), taskId, ProcessAction.URGE.name(), principal,
                 sanitizeComment(request.comment()), request.requestId(), ProcessStatus.RUNNING.name(),
                 ProcessStatus.RUNNING.name()));
-        eventPublisher.publishTaskUrged(new ProcessTaskUrgedEvent(
-                request.requestId(), instance.getId(), taskId, instance.getProcessType(),
-                instance.getBusinessKey(), instance.getTitle(), instance.getApplicantUserId(),
-                principal.realName(), task.getAssigneeUserId(), now, urgeCount));
+        ProcessTaskUrgedEvent event = task.getAssigneeUserId() == null
+                ? new ProcessTaskUrgedEvent(request.requestId(), instance.getId(), taskId,
+                instance.getProcessType(), instance.getBusinessKey(), instance.getTitle(),
+                instance.getApplicantUserId(), principal.realName(), taskRecipients(task), now, urgeCount)
+                : new ProcessTaskUrgedEvent(request.requestId(), instance.getId(), taskId,
+                instance.getProcessType(), instance.getBusinessKey(), instance.getTitle(),
+                instance.getApplicantUserId(), principal.realName(), task.getAssigneeUserId(), now, urgeCount);
+        eventPublisher.publishTaskUrged(event);
         return assemble(instance, task, principal);
     }
 
@@ -271,23 +284,27 @@ public class ProcessApplicationServiceImpl implements ProcessApplicationService,
         ProcessTask task = requireTask(taskId);
         ProcessInstance instance = requireInstance(task.getInstanceId());
         String comment = sanitizeComment(request.comment());
-        if (!principal.userId().equals(task.getAssigneeUserId())) forbidden();
+        if (principal.userId().equals(instance.getApplicantUserId()) || !canHandle(task, principal.userId())) {
+            forbidden();
+        }
         if (!isActive(task) || !request.version().equals(task.getVersion())) {
             throw conflict(task, principal);
         }
-        if (taskMapper.complete(taskId, taskStatus.name(), comment, request.version()) != 1) {
+        if (taskMapper.complete(taskId, taskStatus.name(), comment, request.version(),
+                principal.userId(), principal.employeeId()) != 1) {
             throw conflict(requireTask(taskId), principal);
         }
         ProcessDefinition definition = definitionRegistry.restore(
                 instance.getProcessType(), instance.getRouteNodeKeys());
         if (action == ProcessAction.APPROVE) {
-            NextApproval next = nextApproval(definition, instance, task);
+            NextApproval next = nextApproval(definition, instance, task, principal.userId());
             if (next != null) {
                 if (instanceMapper.advance(instance.getId(), instance.getVersion()) != 1) {
                     throw conflict(requireTask(taskId), principal);
                 }
-                ProcessTask nextTask = task(instance.getId(), next.node(), next.actor(), LocalDateTime.now());
+                ProcessTask nextTask = task(instance.getId(), next.node(), next.route(), LocalDateTime.now());
                 taskMapper.insert(nextTask);
+                persistCandidates(nextTask.getId(), next.route());
                 historyMapper.insert(history(instance.getId(), task.getId(), action.name(), principal,
                         comment, request.requestId(), ProcessStatus.RUNNING.name(), ProcessStatus.RUNNING.name()));
                 return detail(instance.getId(), principal);
@@ -349,7 +366,26 @@ public class ProcessApplicationServiceImpl implements ProcessApplicationService,
         return new ProcessDetailVO(instance.getId().toString(), instance.getProcessType(), instance.getBusinessKey(),
                 instance.getTitle(), instance.getBusinessSummary(), userName(instance.getApplicantUserId()),
                 instance.getStatus(), instance.getVersion(), instance.getSubmittedAt(), instance.getCompletedAt(),
-                task == null ? null : taskView(task, instance, principal), history, actions(instance, task, principal));
+                task == null ? null : taskView(task, instance, principal),
+                currentApproval(instance, task), history, actions(instance, task, principal));
+    }
+
+    private ProcessCurrentApprovalVO currentApproval(ProcessInstance instance, ProcessTask task) {
+        if (!ProcessStatus.RUNNING.name().equals(instance.getStatus()) || !isActive(task)) return null;
+        if (task.getAssigneeUserId() != null) {
+            return new ProcessCurrentApprovalVO("ASSIGNED", List.of(actor(
+                    task.getAssigneeUserId(), task.getAssigneeEmployeeId())));
+        }
+        List<ProcessTaskCandidate> candidates = candidateMapper.selectByTaskId(task.getId());
+        List<ProcessApprovalActorVO> approvers = (candidates == null ? List.<ProcessTaskCandidate>of() : candidates)
+                .stream()
+                .map(candidate -> actor(candidate.getCandidateUserId(), candidate.getCandidateEmployeeId()))
+                .toList();
+        return new ProcessCurrentApprovalVO("CANDIDATE_POOL", approvers);
+    }
+
+    private ProcessApprovalActorVO actor(Long userId, Long employeeId) {
+        return new ProcessApprovalActorVO(id(userId), id(employeeId), userName(userId));
     }
 
     private ProcessTaskVO taskView(ProcessTask task, ProcessInstance instance, AuthPrincipal principal) {
@@ -397,8 +433,7 @@ public class ProcessApplicationServiceImpl implements ProcessApplicationService,
     }
 
     private List<String> taskActions(ProcessTask task, AuthPrincipal principal) {
-        if (!isActive(task)
-                || !principal.userId().equals(task.getAssigneeUserId())) return List.of();
+        if (!isActive(task) || !canHandle(task, principal.userId())) return List.of();
         return List.of(ProcessAction.APPROVE.name(), ProcessAction.REJECT.name()).stream()
                 .filter(action -> principal.permissionCodes().contains("process:task:" + action.toLowerCase()))
                 .toList();
@@ -407,6 +442,7 @@ public class ProcessApplicationServiceImpl implements ProcessApplicationService,
     private boolean canView(ProcessInstance instance, ProcessTask task, AuthPrincipal principal) {
         if (principal.userId().equals(instance.getApplicantUserId())
                 || (task != null && principal.userId().equals(task.getAssigneeUserId()))
+                || (task != null && isActive(task) && canHandle(task, principal.userId()))
                 || taskMapper.countByInstanceAndAssignee(instance.getId(), principal.userId()) > 0) {
             return true;
         }
@@ -436,18 +472,47 @@ public class ProcessApplicationServiceImpl implements ProcessApplicationService,
         return history;
     }
 
-    private ProcessTask task(Long instanceId, ApprovalNodeDefinition node, ResolvedApprovalActor actor,
+    private ProcessTask task(Long instanceId, ApprovalNodeDefinition node, ResolvedApprovalRoute route,
                              LocalDateTime now) {
         ProcessTask task = new ProcessTask();
         task.setInstanceId(instanceId);
         task.setNodeKey(node.key());
         task.setNodeName(node.name());
-        task.setAssigneeUserId(actor.userId());
-        task.setAssigneeEmployeeId(actor.employeeId());
+        if (!route.requiresClaim()) {
+            ResolvedApprovalActor actor = route.candidates().getFirst();
+            task.setAssigneeUserId(actor.userId());
+            task.setAssigneeEmployeeId(actor.employeeId());
+        }
         task.setStatus(TaskStatus.PENDING.name());
         task.setVersion(0);
         task.setDueTime(now.plusHours(taskTimeoutHours));
         return task;
+    }
+
+    private void persistCandidates(Long taskId, ResolvedApprovalRoute route) {
+        if (!route.requiresClaim()) return;
+        for (ResolvedApprovalActor actor : route.candidates()) {
+            ProcessTaskCandidate candidate = new ProcessTaskCandidate();
+            candidate.setTaskId(taskId);
+            candidate.setCandidateUserId(actor.userId());
+            candidate.setCandidateEmployeeId(actor.employeeId());
+            candidate.setRoleCode(actor.roleCode());
+            candidate.setScopeType(actor.scopeType());
+            candidate.setScopeDataVersion(actor.scopeDataVersion());
+            candidateMapper.insert(candidate);
+        }
+    }
+
+    private boolean canHandle(ProcessTask task, Long userId) {
+        if (task == null || userId == null) return false;
+        if (task.getAssigneeUserId() != null) return userId.equals(task.getAssigneeUserId());
+        return candidateMapper.countByTaskAndUser(task.getId(), userId) > 0;
+    }
+
+    private List<Long> taskRecipients(ProcessTask task) {
+        return task.getAssigneeUserId() == null
+                ? candidateMapper.selectUserIdsByTaskId(task.getId())
+                : List.of(task.getAssigneeUserId());
     }
 
     private boolean isActive(ProcessTask task) {
@@ -456,7 +521,7 @@ public class ProcessApplicationServiceImpl implements ProcessApplicationService,
     }
 
     private NextApproval nextApproval(ProcessDefinition definition, ProcessInstance instance,
-                                      ProcessTask completedTask) {
+                                      ProcessTask completedTask, Long completedByUserId) {
         int currentIndex = definition.nodeIndex(completedTask.getNodeKey());
         if (currentIndex < 0) {
             throw new BusinessException(ProcessErrorCode.PROCESS_TYPE_UNAVAILABLE,
@@ -464,13 +529,18 @@ public class ProcessApplicationServiceImpl implements ProcessApplicationService,
         }
         for (int index = currentIndex + 1; index < definition.nodes().size(); index++) {
             ApprovalNodeDefinition node = definition.nodes().get(index);
-            ResolvedApprovalActor actor = routingService.resolve(instance, node);
-            if (!actor.userId().equals(completedTask.getAssigneeUserId())) return new NextApproval(node, actor);
+            ResolvedApprovalRoute route = routingService.resolve(instance, node);
+            List<ResolvedApprovalActor> candidates = route.candidates().stream()
+                    .filter(actor -> !actor.userId().equals(completedByUserId))
+                    .toList();
+            if (!candidates.isEmpty()) {
+                return new NextApproval(node, new ResolvedApprovalRoute(route.requiresClaim(), candidates));
+            }
         }
         return null;
     }
 
-    private record NextApproval(ApprovalNodeDefinition node, ResolvedApprovalActor actor) {
+    private record NextApproval(ApprovalNodeDefinition node, ResolvedApprovalRoute route) {
     }
 
     private ProcessInstance requireInstance(Long id) {

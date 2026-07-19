@@ -11,6 +11,16 @@ import java.util.List;
 @Mapper
 public interface SysRoleMapper extends BaseMapper<SysRole> {
     @Select("""
+            SELECT * FROM sys_role
+            WHERE role_code = #{roleCode}
+              AND built_in = 1
+              AND status = 1
+              AND is_deleted = 0
+            LIMIT 1
+            """)
+    SysRole selectEnabledBuiltInByCode(@Param("roleCode") String roleCode);
+
+    @Select("""
             SELECT DISTINCT r.*
             FROM sys_role r
             JOIN sys_user_role ur ON ur.role_id = r.id AND ur.is_deleted = 0

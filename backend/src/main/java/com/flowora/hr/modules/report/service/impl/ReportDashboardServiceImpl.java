@@ -23,6 +23,7 @@ import com.flowora.hr.modules.report.integration.ReportPendingApprovalGateway;
 import com.flowora.hr.modules.report.mapper.ReportDataQualityIssueMapper;
 import com.flowora.hr.modules.report.mapper.ReportDeptMonthlySummaryMapper;
 import com.flowora.hr.modules.report.service.ReportDashboardService;
+import com.flowora.hr.modules.report.service.ReportHistoricalEmployeePolicy;
 import com.flowora.hr.modules.salary.vo.PayslipListView;
 import com.flowora.hr.modules.salary.dto.SalaryCostSource;
 import com.flowora.hr.modules.salary.dto.SalaryReportQuery;
@@ -325,6 +326,9 @@ public class ReportDashboardServiceImpl implements ReportDashboardService {
         if (result.size() != employeeIds.size()) {
             throw new IllegalStateException("员工统计摘要存在缺失");
         }
+        LocalDateTime effectiveTime = month.atEndOfMonth().atTime(23, 59, 59);
+        result.entrySet().removeIf(entry -> !ReportHistoricalEmployeePolicy.eligibleAt(
+                entry.getValue(), effectiveTime));
         return result;
     }
 

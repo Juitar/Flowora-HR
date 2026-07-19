@@ -20,6 +20,8 @@ public interface EmployeeQueryService {
   return new EmployeeSummaryBatchResult(values, missing, version);
  }
  EmployeeLifecycleSnapshot lifecycleSnapshot(Long employeeId); List<ProbationEmployeeCandidateVO> probationCandidates();
+ List<AttendanceEmployeeCandidateVO> activeEmployeeCandidates(String keyword, long limit);
+ boolean hasActiveEmployeeInDepartment(Long departmentId, Long excludedEmployeeId);
  boolean phoneExists(String phone);
  List<SalaryProfileVO> batchSalaryProfiles(SalaryProfileBatchQuery query);
  PageResult<AttendanceEmployeeCandidateVO> attendanceCandidates(String keyword, List<Long> departmentIds, long page, long pageSize);

@@ -127,18 +127,25 @@ public class TransferEffectServiceImpl implements TransferEffectService {
                     core.employeeId(), core.employeeNo(), core.phone(), core.email(),
                     core.actualHireDate().atStartOfDay(), request + "-account"));
         } catch (RuntimeException exception) {
-            LOG.warn("入职账号创建待补偿，employeeId={}, failureType={}",
-                    core.employeeId(), exception.getClass().getSimpleName());
+            persistAccountFailure(core.processId(), request, exceptionCode(exception),
+                    failureMessage(exception));
+            LOG.warn("入职账号创建待补偿，processId={}, employeeId={}, requestId={}, errorCode={}, failureType={}",
+                    core.processId(), core.employeeId(), request + "-account", exceptionCode(exception),
+                    exception.getClass().getSimpleName());
             return accountPending(core, null, "PENDING");
         }
         if (!account.processed()) {
+            persistAccountFailure(core.processId(), request, "ACCOUNT_NOT_PROCESSED", account.failureReason());
             return accountPending(core, account.userId(), account.accountStatus());
         }
         try {
             self.getObject().finalizeOnboardingAccount(core.processId(), core.employeeId(), account, request);
         } catch (RuntimeException exception) {
-            LOG.warn("入职账号绑定待补偿，employeeId={}, failureType={}",
-                    core.employeeId(), exception.getClass().getSimpleName());
+            persistAccountFailure(core.processId(), request, exceptionCode(exception),
+                    failureMessage(exception));
+            LOG.warn("入职账号绑定待补偿，processId={}, employeeId={}, requestId={}, errorCode={}, failureType={}",
+                    core.processId(), core.employeeId(), request + "-account", exceptionCode(exception),
+                    exception.getClass().getSimpleName());
             return accountPending(core, account.userId(), account.accountStatus());
         }
         try {
@@ -174,6 +181,37 @@ public class TransferEffectServiceImpl implements TransferEffectService {
         return new ConfirmOnboardResult(core.employeeId(), core.employeeNo(), userId,
                 accountStatus == null ? "PENDING" : accountStatus, false, core.organizationVersion(),
                 "入职生效已完成，账号开通待处理", false);
+    }
+
+    private void persistAccountFailure(Long processId, String request, String errorCode, String errorMessage) {
+        try {
+            self.getObject().recordAccountFailure(processId, request + "-account", errorCode, errorMessage);
+        } catch (RuntimeException persistenceFailure) {
+            LOG.error("入职账号失败记录持久化失败，processId={}, requestId={}, failureType={}",
+                    processId, request + "-account", persistenceFailure.getClass().getSimpleName());
+        }
+    }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void recordAccountFailure(Long processId, String requestId, String errorCode, String errorMessage) {
+        TransferEffectExecution row = executionMapper.selectOne(new LambdaQueryWrapper<TransferEffectExecution>()
+                .eq(TransferEffectExecution::getProcessId, processId)
+                .eq(TransferEffectExecution::getStepType, "ACCOUNT_CREATE"));
+        if (row == null) {
+            row = new TransferEffectExecution();
+            row.setProcessId(processId);
+            row.setStepType("ACCOUNT_CREATE");
+            row.setRequestId(requestId);
+            row.setAttemptCount(0);
+        }
+        row.setStatus("FAILED");
+        int attemptCount = Objects.requireNonNullElse(row.getAttemptCount(), 0) + 1;
+        row.setAttemptCount(attemptCount);
+        row.setErrorCode(limit(errorCode, 32));
+        row.setErrorMessage(limit(errorMessage, 256));
+        row.setNextRetryTime(LocalDateTime.now().plusMinutes(Math.min(1L << Math.min(attemptCount - 1, 6), 60)));
+        row.setCompletedTime(null);
+        if (row.getId() == null) executionMapper.insert(row); else executionMapper.updateById(row);
     }
 
     @Override
@@ -277,6 +315,69 @@ public class TransferEffectServiceImpl implements TransferEffectService {
                 .in(TransferProcess::getEffectStatus, EffectStatus.FAILED.name(), EffectStatus.PENDING.name())
                 .le(TransferProcess::getEffectiveDate, LocalDate.now()));
         rows.forEach(p -> safelyApply(p, "retry-effect-"));
+        recoverMissingOnboardingAccountSteps();
+        retryFailedOnboardingAccounts();
+    }
+
+    private void recoverMissingOnboardingAccountSteps() {
+        var processes = processMapper.selectList(new LambdaQueryWrapper<TransferProcess>()
+                .eq(TransferProcess::getTransferType, TransferType.ONBOARDING.name())
+                .eq(TransferProcess::getStatus, TransferStatus.EFFECTIVE.code())
+                .isNotNull(TransferProcess::getEmployeeId));
+        for (TransferProcess process : processes) {
+            TransferEffectExecution accountStep = executionMapper.selectOne(
+                    new LambdaQueryWrapper<TransferEffectExecution>()
+                            .eq(TransferEffectExecution::getProcessId, process.getId())
+                            .eq(TransferEffectExecution::getStepType, "ACCOUNT_CREATE"));
+            if (accountStep != null) continue;
+            TransferEffectExecution employeeStep = executionMapper.selectOne(
+                    new LambdaQueryWrapper<TransferEffectExecution>()
+                            .eq(TransferEffectExecution::getProcessId, process.getId())
+                            .eq(TransferEffectExecution::getStepType, "EMPLOYEE_CREATE")
+                            .eq(TransferEffectExecution::getStatus, "SUCCEEDED"));
+            if (employeeStep == null) continue;
+            String request = employeeRequestBase(employeeStep.getRequestId());
+            persistAccountFailure(process.getId(), request, "ACCOUNT_CREATE_MISSING",
+                    "Account step was not completed after employee creation");
+        }
+    }
+
+    private void retryFailedOnboardingAccounts() {
+        var rows = executionMapper.selectList(new LambdaQueryWrapper<TransferEffectExecution>()
+                .eq(TransferEffectExecution::getStepType, "ACCOUNT_CREATE")
+                .eq(TransferEffectExecution::getStatus, "FAILED")
+                .le(TransferEffectExecution::getNextRetryTime, LocalDateTime.now()));
+        for (TransferEffectExecution execution : rows) {
+            try {
+                retryOnboardingAccount(execution);
+            } catch (RuntimeException exception) {
+                persistAccountFailure(execution.getProcessId(), accountRequestBase(execution.getRequestId()),
+                        exceptionCode(exception), failureMessage(exception));
+            }
+        }
+    }
+
+    private void retryOnboardingAccount(TransferEffectExecution execution) {
+        TransferProcess process = processMapper.selectById(execution.getProcessId());
+        if (process == null || process.getStatus() != TransferStatus.EFFECTIVE.code()
+                || !TransferType.ONBOARDING.name().equals(process.getTransferType())
+                || process.getEmployeeId() == null) return;
+        TransferOnboarding form = onboarding(process.getId());
+        var employee = employeeQuery.lifecycleSnapshot(process.getEmployeeId());
+        OnboardingCoreResult core = new OnboardingCoreResult(process.getId(), employee.employeeId(),
+                employee.employeeNo(), process.getOrganizationVersion(), form.getName(), form.getPhone(),
+                form.getEmail(), form.getDepartmentId(), employee.hireDate());
+        provisionAccount(core, accountRequestBase(execution.getRequestId()));
+    }
+
+    private String accountRequestBase(String requestId) {
+        return requestId != null && requestId.endsWith("-account")
+                ? requestId.substring(0, requestId.length() - "-account".length()) : requestId;
+    }
+
+    private String employeeRequestBase(String requestId) {
+        return requestId != null && requestId.endsWith("-employee")
+                ? requestId.substring(0, requestId.length() - "-employee".length()) : requestId;
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
@@ -471,6 +572,9 @@ public class TransferEffectServiceImpl implements TransferEffectService {
         }
         row.setStatus("SUCCEEDED");
         row.setCompletedTime(LocalDateTime.now());
+        row.setErrorCode(null);
+        row.setErrorMessage(null);
+        row.setNextRetryTime(null);
         try {
             row.setResultJson(objectMapper.writeValueAsString(value));
         } catch (Exception ex) {
@@ -549,6 +653,21 @@ public class TransferEffectServiceImpl implements TransferEffectService {
 
     private BusinessException unavailable(String message) {
         return new BusinessException(TransferErrorCode.INTEGRATION_UNAVAILABLE, message);
+    }
+
+    private String exceptionCode(RuntimeException exception) {
+        return exception instanceof BusinessException business
+                ? String.valueOf(business.getCode()) : "ACCOUNT_CREATE_FAILED";
+    }
+
+    private String failureMessage(RuntimeException exception) {
+        return exception instanceof BusinessException && exception.getMessage() != null
+                ? exception.getMessage() : exception.getClass().getSimpleName();
+    }
+
+    private String limit(String value, int maxLength) {
+        if (value == null || value.isBlank()) return null;
+        return value.length() <= maxLength ? value : value.substring(0, maxLength);
     }
 
     public record OnboardingCoreResult(Long processId, Long employeeId, String employeeNo,

@@ -37,7 +37,10 @@ public interface ProcessTaskMapper extends BaseMapper<ProcessTask> {
     @Select("""
             <script>
             SELECT t.* FROM process_task t JOIN process_instance i ON i.id=t.instance_id
-            WHERE t.assignee_user_id=#{userId} AND t.status IN ('PENDING','ESCALATED') AND i.is_deleted=0
+            WHERE (t.assignee_user_id=#{userId} OR (t.assignee_user_id IS NULL AND EXISTS (
+                SELECT 1 FROM process_task_candidate c
+                WHERE c.task_id=t.id AND c.candidate_user_id=#{userId}
+            ))) AND t.status IN ('PENDING','ESCALATED') AND i.is_deleted=0
             <if test='processType != null'>AND i.process_type=#{processType}</if>
             <if test='keyword != null'>AND i.title LIKE CONCAT('%', #{keyword}, '%')</if>
             <if test='submittedFrom != null'>AND i.submitted_at&gt;=#{submittedFrom}</if>
@@ -55,7 +58,10 @@ public interface ProcessTaskMapper extends BaseMapper<ProcessTask> {
     @Select("""
             <script>
             SELECT COUNT(*) FROM process_task t JOIN process_instance i ON i.id=t.instance_id
-            WHERE t.assignee_user_id=#{userId} AND t.status IN ('PENDING','ESCALATED') AND i.is_deleted=0
+            WHERE (t.assignee_user_id=#{userId} OR (t.assignee_user_id IS NULL AND EXISTS (
+                SELECT 1 FROM process_task_candidate c
+                WHERE c.task_id=t.id AND c.candidate_user_id=#{userId}
+            ))) AND t.status IN ('PENDING','ESCALATED') AND i.is_deleted=0
             <if test='processType != null'>AND i.process_type=#{processType}</if>
             <if test='keyword != null'>AND i.title LIKE CONCAT('%', #{keyword}, '%')</if>
             <if test='submittedFrom != null'>AND i.submitted_at&gt;=#{submittedFrom}</if>
@@ -126,8 +132,10 @@ public interface ProcessTaskMapper extends BaseMapper<ProcessTask> {
             SELECT i.process_type AS processType, COUNT(*) AS total
             FROM process_task t
             JOIN process_instance i ON i.id=t.instance_id
-            WHERE t.assignee_user_id=#{userId}
-              AND t.status IN ('PENDING','ESCALATED') AND i.is_deleted=0
+            WHERE (t.assignee_user_id=#{userId} OR (t.assignee_user_id IS NULL AND EXISTS (
+                SELECT 1 FROM process_task_candidate c
+                WHERE c.task_id=t.id AND c.candidate_user_id=#{userId}
+            ))) AND t.status IN ('PENDING','ESCALATED') AND i.is_deleted=0
             GROUP BY i.process_type
             ORDER BY total DESC, i.process_type
             """)
@@ -152,9 +160,21 @@ public interface ProcessTaskMapper extends BaseMapper<ProcessTask> {
                                                     @Param("startAt") LocalDateTime startAt,
                                                     @Param("endAt") LocalDateTime endAt);
 
-    @Update("UPDATE process_task SET status=#{toStatus}, version=version+1, handled_at=NOW(), comment=#{comment}, update_time=NOW() WHERE id=#{id} AND status IN ('PENDING','ESCALATED') AND version=#{version}")
+    @Update("""
+            UPDATE process_task t
+            SET assignee_user_id=COALESCE(t.assignee_user_id, #{userId}),
+                assignee_employee_id=COALESCE(t.assignee_employee_id, #{employeeId}),
+                status=#{toStatus}, version=t.version+1, handled_at=NOW(),
+                comment=#{comment}, update_time=NOW()
+            WHERE t.id=#{id} AND t.status IN ('PENDING','ESCALATED') AND t.version=#{version}
+              AND (t.assignee_user_id=#{userId} OR (t.assignee_user_id IS NULL AND EXISTS (
+                  SELECT 1 FROM process_task_candidate c
+                  WHERE c.task_id=t.id AND c.candidate_user_id=#{userId}
+              )))
+            """)
     int complete(@Param("id") Long id, @Param("toStatus") String toStatus,
-                 @Param("comment") String comment, @Param("version") int version);
+                 @Param("comment") String comment, @Param("version") int version,
+                 @Param("userId") Long userId, @Param("employeeId") Long employeeId);
 
     @Update("""
             UPDATE process_task t

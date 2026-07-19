@@ -96,6 +96,11 @@ public class ProcessTransferApprovalGateway implements ApprovalGateway {
         return runtime(detail(processInstanceId, principal(applicantId)));
     }
 
+    @Override
+    public String status(Long processInstanceId, Long applicantId) {
+        return detail(processInstanceId, principal(applicantId)).status();
+    }
+
     private List<ApprovalTimelineItem> timeline(ProcessDetailVO detail) {
         return detail.history().stream().map(item -> new ApprovalTimelineItem(item.action(), item.operatorName(),
                 item.toStatus(), item.comment(), item.operatedAt())).toList();
