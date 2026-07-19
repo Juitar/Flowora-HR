@@ -18,13 +18,11 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.time.LocalDateTime;
-import java.util.List;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -108,23 +106,65 @@ class AccountLifecycleServiceImplTests {
         assertThat(result.accountStatus()).isEqualTo(AccountStatus.DISABLED.name());
         assertThat(result.tokenVersion()).isEqualTo(5);
         assertThat(result.idempotentReplay()).isFalse();
+        assertThat(result.employeeNo()).isEqualTo("HR20260001");
+        assertThat(existing.getEmployeeNo()).startsWith("R").endsWith("_1001");
+        assertThat(existing.getEmployeeId()).isEqualTo(2001L);
         verify(refreshTokens).revokeAll(1001L);
         verify(permissions).evictUser(1001L);
     }
 
     @Test
-    void treatsAlreadyDisabledAccountAsIdempotentSuccess() {
-        SysUser existing = account(AccountStatus.DISABLED, 5);
+    void treatsAlreadyArchivedAccountAsIdempotentSuccessAfterNumberReuse() {
+        SysUser existing = account(AccountStatus.ACTIVE, 4);
         when(userMapper.selectByEmployeeIdForUpdate(2001L)).thenReturn(existing);
-        when(userMapper.selectByEmployeeNoForUpdate("HR20260001")).thenReturn(existing);
+        SysUser replacement = account(AccountStatus.PASSWORD_EXPIRED, 1);
+        replacement.setId(1002L);
+        replacement.setEmployeeId(2002L);
+        when(userMapper.selectByEmployeeNoForUpdate("HR20260001")).thenReturn(existing, replacement);
+        when(userMapper.updateById(existing)).thenReturn(1);
 
-        var result = service().disableAccount(new DisableAccountCommand(
+        var service = service();
+        service.disableAccount(new DisableAccountCommand(
+                2001L, "HR20260001", "RESIGNATION_EFFECTIVE",
+                LocalDateTime.now().minusMinutes(1), "resign-first"));
+        var result = service.disableAccount(new DisableAccountCommand(
                 2001L, "HR20260001", "RESIGNATION_EFFECTIVE",
                 LocalDateTime.now().minusMinutes(1), "resign-retry"));
 
         assertThat(result.idempotentReplay()).isTrue();
-        verify(userMapper, never()).updateById(any(SysUser.class));
-        verify(refreshTokens, never()).revokeAll(any());
+        assertThat(result.employeeNo()).isEqualTo("HR20260001");
+        verify(userMapper, times(1)).updateById(existing);
+        verify(refreshTokens, times(1)).revokeAll(1001L);
+    }
+
+    @Test
+    void allowsAnotherEmployeeToReuseNumberAfterResignationArchive() {
+        SysUser departed = account(AccountStatus.ACTIVE, 4);
+        when(userMapper.selectByEmployeeIdForUpdate(2001L)).thenReturn(departed);
+        when(userMapper.selectByEmployeeNoForUpdate("HR20260001")).thenReturn(departed, (SysUser) null);
+        when(userMapper.updateById(departed)).thenReturn(1);
+        when(passwordEncoder.encode(any())).thenReturn("encoded-secret");
+        when(userMapper.insert(any(SysUser.class))).thenAnswer(invocation -> {
+            SysUser user = invocation.getArgument(0);
+            user.setId(1002L);
+            return 1;
+        });
+
+        var service = service();
+        service.disableAccount(new DisableAccountCommand(
+                2001L, "HR20260001", "RESIGNATION_EFFECTIVE",
+                LocalDateTime.now().minusMinutes(2), "resign-archive"));
+        var replacement = service.createAccount(new CreateAccountCommand(
+                2002L, "HR20260001", null, null,
+                LocalDateTime.now().minusMinutes(1), "onboard-reuse"));
+
+        ArgumentCaptor<SysUser> created = ArgumentCaptor.forClass(SysUser.class);
+        verify(userMapper).insert(created.capture());
+        assertThat(departed.getStatus()).isEqualTo(AccountStatus.DISABLED.name());
+        assertThat(departed.getEmployeeNo()).isNotEqualTo("HR20260001");
+        assertThat(created.getValue().getEmployeeNo()).isEqualTo("HR20260001");
+        assertThat(created.getValue().getEmployeeId()).isEqualTo(2002L);
+        assertThat(replacement.userId()).isEqualTo(1002L);
     }
 
     private AccountLifecycleServiceImpl service() {
