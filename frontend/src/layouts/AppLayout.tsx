@@ -13,6 +13,7 @@ import sidebarDecor1Light from '../assets/illustrations/sidebars/sidebar-bottom-
 import sidebarDecor2Light from '../assets/illustrations/sidebars/sidebar-bottom-r1-c2.svg?url'
 import sidebarDecor3Light from '../assets/illustrations/sidebars/sidebar-bottom-r1-c3.svg?url'
 import { useAuthStore } from '../modules/auth/store'
+import { profileApi } from '../modules/profile/api'
 import { NotificationDrawer } from '../modules/notification/components/NotificationDrawer'
 import { useNotifications } from '../modules/notification/hooks/useNotifications'
 import { AssistantPanel } from '../modules/ai/components/AssistantPanel'
@@ -86,6 +87,7 @@ export function AppLayout() {
   const [floraState, setFloraState] = useState<FloraState>('idle')
   const [floraTodos, setFloraTodos] = useState<AiTodos | null>(null)
   const [floraPageHint, setFloraPageHint] = useState<AiPageSuggestion | null>(null)
+  const [profileName, setProfileName] = useState<string | null>(null)
   const [floraPosition, setFloraPosition] = useState<{ left: number; top: number } | null>(null)
   const floraDrag = useRef<{ startX: number; startY: number; left: number; top: number; moved: boolean } | null>(null)
   const floraContextVersion = useRef(0)
@@ -124,6 +126,16 @@ export function AppLayout() {
     loadTodos()
     const timer = window.setInterval(loadTodos, 60_000)
     return () => { active = false; window.clearInterval(timer) }
+  }, [user])
+
+  useEffect(() => {
+    if (!user) { setProfileName(null); return }
+    let active = true
+    void profileApi.me().then((profile) => {
+      const name = profile.personalInfo?.name?.trim()
+      if (active) setProfileName(name || null)
+    }).catch(() => { if (active) setProfileName(null) })
+    return () => { active = false }
   }, [user])
 
   useEffect(() => {
@@ -264,8 +276,8 @@ export function AppLayout() {
                     <Button type="text" shape="circle" icon={<BellOutlined />} aria-label="打开通知中心" onClick={() => setNotificationOpen(true)} />
                   </Badge>
                 </Tooltip>
-                <Avatar className="user-avatar">{user?.realName?.slice(0, 1) ?? '用'}</Avatar>
-                <div className="user-meta"><strong>{user?.realName ?? user?.employeeNo}</strong><span>{roles.join(' / ')}</span></div>
+                <Avatar className="user-avatar">{(profileName ?? user?.realName ?? user?.employeeNo ?? '用').slice(0, 1)}</Avatar>
+                <div className="user-meta"><strong>{profileName ?? user?.realName ?? user?.employeeNo}</strong><span>{roles.join(' / ')}</span></div>
                 <Tooltip title="退出登录">
                   <Button
                     type="text"
