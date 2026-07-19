@@ -23,6 +23,7 @@ export function AssistantPanel({ open, onClose, onStateChange }: { open: boolean
   const navigate = useNavigate()
   const [sessions, setSessions] = useState<AiSession[]>([])
   const [messages, setMessages] = useState<RenderMessage[]>([])
+  const [messagesLoading, setMessagesLoading] = useState(false)
   const [input, setInput] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -83,10 +84,11 @@ export function AssistantPanel({ open, onClose, onStateChange }: { open: boolean
     return () => { cancelled = true }
   }, [location.pathname, location.search, open, setPageContext])
   useEffect(() => {
-    if (!activeSession) { setMessages([]); return }
+    if (!activeSession) { setMessages([]); setMessagesLoading(false); return }
     if (skipMessageLoadFor.current === activeSession.id) { skipMessageLoadFor.current = null; return }
     let cancelled = false
-    void aiApi.messages(activeSession.id).then((items) => { if (!cancelled) setMessages((current) => mergeServerMessages(current, items.map(toRenderMessage))) }).catch((error) => { if (!cancelled) setError(error instanceof Error ? error.message : '消息加载失败') })
+    setMessagesLoading(true)
+    void aiApi.messages(activeSession.id).then((items) => { if (!cancelled) setMessages((current) => mergeServerMessages(current, items.map(toRenderMessage))) }).catch((error) => { if (!cancelled) setError(error instanceof Error ? error.message : '消息加载失败') }).finally(() => { if (!cancelled) setMessagesLoading(false) })
     return () => { cancelled = true }
   }, [activeSession])
 
@@ -143,6 +145,9 @@ export function AssistantPanel({ open, onClose, onStateChange }: { open: boolean
     setSubmitting(false)
     sendGate.current.release()
     clearStream()
+  }
+  const syncTerminalMessage = (messageId: string) => {
+    void aiApi.message(messageId).then((stored) => setMessages((current) => current.map((item) => item.id === stored.id ? { ...item, ...toRenderMessage(stored), tools: item.tools, actions: item.actions, thinking: item.thinking, feedback: item.feedback } : item))).catch(() => undefined)
   }
   const startNewSession = async () => {
     const runningMessageId = assistantId
@@ -208,7 +213,7 @@ export function AssistantPanel({ open, onClose, onStateChange }: { open: boolean
             setDraftsOpen(true)
           }
         }
-        if (name === 'message.end') { terminal = true; setMessages((current) => current.map((item) => item.id === event.messageId ? { ...item, status: event.status, sequence: event.sequence, warnings: event.warnings ? JSON.stringify(event.warnings) : item.warnings } : item)); void aiApi.drafts().then(setDrafts).catch(() => undefined); setStream({ assistantMessageId: null, streamState: terminalState(event.status) }); onStateChange(event.status === 'SUCCESS' ? 'happy' : 'concerned') }
+        if (name === 'message.end') { terminal = true; setMessages((current) => current.map((item) => item.id === event.messageId ? { ...item, status: event.status, sequence: event.sequence, warnings: event.warnings ? JSON.stringify(event.warnings) : item.warnings } : item)); syncTerminalMessage(event.messageId); void aiApi.drafts().then(setDrafts).catch(() => undefined); setStream({ assistantMessageId: null, streamState: terminalState(event.status) }); onStateChange(event.status === 'SUCCESS' ? 'happy' : 'concerned') }
         if (name === 'error') { terminal = true; setMessages((current) => current.map((item) => item.id === event.messageId ? { ...item, status: 'FAILED', errorCode: event.errorCode, sequence: event.sequence } : item)); setStream({ assistantMessageId: null, streamState: 'failed' }); setError(aiErrorText(event.errorCode)); onStateChange('concerned') }
       }
       const recover = async () => {
@@ -315,7 +320,7 @@ export function AssistantPanel({ open, onClose, onStateChange }: { open: boolean
       {todos && <Collapse className="flora-todo-collapse" ghost size="small" items={[{ key: 'todos', label: <span className="flora-todo-collapse-label">待办 <Tag>{todos.total ?? todos.items?.length ?? 0} 项</Tag>{todos.partial || todos.warnings?.length ? <Tag color="warning">部分数据不可用</Tag> : null}</span>, children: todos.items?.length ? <List className="flora-todo-list" size="small" dataSource={todos.items.slice(0, 6)} renderItem={(item) => <List.Item><Button type="link" onClick={() => { if (isAllowedRoute(item.route)) navigate(item.route) }}>{item.title}</Button></List.Item>} /> : <FloworaEmptyState variant="records" title="当前没有待办" /> }]} />}
       {capabilities?.navigationSuggestions?.length ? <div className="flora-navigation-row" aria-label="受控导航建议">{capabilities.navigationSuggestions.map((suggestion) => <Button key={suggestion.route} type="link" size="small" onClick={() => { if (isAllowedRoute(suggestion.route)) navigate(suggestion.route) }}>{suggestion.label ?? suggestion.text ?? '前往页面'}</Button>)}</div> : null}
       {capabilities?.suggestedQuestions?.length ? <div className="flora-quick-actions" aria-label="建议问题">{capabilities.suggestedQuestions.filter((item) => item.type === 'ASK').map((item) => <Button key={`${item.route}:${item.text}`} size="small" disabled={isSending} onClick={() => void send(item.text)}>{item.text}</Button>)}</div> : null}
-      {messages.map((item) => <div key={item.id} className={`flora-msg-bubble ${item.role === 'USER' ? 'user' : 'bot'}`}>
+      {messagesLoading ? <Skeleton active paragraph={{ rows: 4 }} /> : messages.map((item) => <div key={item.id} className={`flora-msg-bubble ${item.role === 'USER' ? 'user' : 'bot'}`}>
         {item.role === 'ASSISTANT' && item.thinking && <Collapse ghost size="small" items={[{ key: 'thinking', label: item.content ? '思考过程' : '正在思考', children: <div>{item.thinking}</div> }]} />}
         {item.role === 'ASSISTANT' && item.content ? <div className="flora-markdown"><ReactMarkdown remarkPlugins={[remarkGfm]} components={{ a: ({ href, children }) => <a href={href} target="_blank" rel="noopener noreferrer">{children}</a> }}>{item.content}</ReactMarkdown></div> : messageContent(item)}
         {item.role === 'ASSISTANT' && item.status !== 'STREAMING' && <div className="flora-message-meta">{item.tools?.length ? <Tag bordered={false}>已调用工具</Tag> : null}{item.actions?.map((action, index) => action.type === 'DRAFT' ? <Button key={`draft:${action.draftId ?? index}`} type="link" size="small" onClick={() => void adoptDraftFromAction(action.draftId)}>采用并填写</Button> : action.type === 'NAVIGATE' && action.route && isAllowedRoute(action.route) ? <Button key={`navigate:${action.route}`} type="link" size="small" onClick={() => navigate(action.route!)}>{action.label ?? '前往页面'}</Button> : null)}{item.actions?.some((action) => action.type === 'DRAFT') && <Button type="link" size="small" onClick={() => setDraftsOpen(true)}>查看草稿</Button>}<Tooltip title="有帮助"><Button type={item.feedback === 'HELPFUL' ? 'primary' : 'text'} size="small" icon={<LikeOutlined />} aria-label="有帮助" onClick={() => void submitFeedback(item.id, 'HELPFUL')} /></Tooltip><Tooltip title="没有帮助"><Button type={item.feedback === 'NOT_HELPFUL' ? 'primary' : 'text'} size="small" icon={<DislikeOutlined />} aria-label="没有帮助" onClick={() => void submitFeedback(item.id, 'NOT_HELPFUL')} /></Tooltip><Button type="text" size="small" danger aria-label="报告回答" onClick={() => setReportingMessageId(item.id)}>报告</Button></div>}
@@ -344,7 +349,7 @@ function messageContent(item: RenderMessage): string {
   if (item.status === 'STREAMING') return item.thinking ? '' : '正在生成...'
   if (item.status === 'CANCELLED') return '已停止生成'
   if (item.status === 'FAILED') return aiErrorText(item.errorCode)
-  return '暂无内容'
+  return '回答未能写入，请重新生成。'
 }
 
 function isPlaceholderTitle(title: string): boolean {
