@@ -27,6 +27,7 @@ import org.springframework.stereotype.Component;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.time.YearMonth;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.ArrayList;
@@ -159,12 +160,14 @@ public class ReportExportExecutor {
     private void revalidateAuthorization(ReportExportTask task, Map<String, Object> params) {
         ReportExportAuthorizationGateway gateway = authorizationGatewayProvider.getIfAvailable();
         if (gateway == null) throw new IllegalStateException("异步报表权限复核契约尚未装配");
+        LocalDateTime effectiveTime = reportEffectiveTime(params);
         List<Long> frozenScope = employeeIds(params.get("employeeIds"));
         List<Long> currentScope = gateway.resolveEmployeeScope(task.getRequesterId(),
-                permission(task.getReportType()), frozenScope, requestId(task, "AUTH"));
+                permission(task.getReportType()), frozenScope, effectiveTime, requestId(task, "AUTH"));
         List<Long> frozenDepartments = departmentIds(params.get("departmentIds"));
         List<Long> currentDepartments = gateway.resolveDepartmentScope(task.getRequesterId(),
-                permission(task.getReportType()), frozenDepartments, requestId(task, "AUTH_DEPARTMENT"));
+                permission(task.getReportType()), frozenDepartments, effectiveTime,
+                requestId(task, "AUTH_DEPARTMENT"));
         if (!sameScope(currentScope, frozenScope) || !sameScope(currentDepartments, frozenDepartments)) {
             throw new ReportExportAuthorizationException("导出任务创建人的权限或数据范围已失效");
         }
@@ -223,6 +226,14 @@ public class ReportExportExecutor {
         if (value == null) value = params.get("month");
         if (value == null) throw new BusinessException(2_12_002, "报表导出缺少统计月份");
         return String.valueOf(value);
+    }
+
+    private LocalDateTime reportEffectiveTime(Map<String, Object> params) {
+        try {
+            return YearMonth.parse(extractMonth(params)).atEndOfMonth().atTime(23, 59, 59);
+        } catch (RuntimeException exception) {
+            throw new BusinessException(2_12_002, "报表导出统计月份不合法");
+        }
     }
 
     private void notifyResult(ReportExportTask task, String template, String status) {

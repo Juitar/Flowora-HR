@@ -8,6 +8,7 @@ import com.flowora.hr.modules.permission.service.DataScopeApplicationService;
 import com.flowora.hr.modules.report.service.ReportExportAuthorizationException;
 import org.springframework.stereotype.Component;
 
+import java.time.LocalDateTime;
 import java.util.LinkedHashSet;
 import java.util.List;
 
@@ -27,25 +28,28 @@ public class ReportExportAuthorizationAdapter implements ReportExportAuthorizati
 
     @Override
     public List<Long> resolveEmployeeScope(Long requesterId, String permissionCode,
-                                           List<Long> requestedEmployeeIds, String requestId) {
+                                           List<Long> requestedEmployeeIds, LocalDateTime effectiveTime,
+                                           String requestId) {
         List<Long> requested = validated(requestedEmployeeIds, "导出员工范围不合法");
         UserIdentityQueryService.UserIdentity identity = identity(requesterId);
-        DataScopeContext scope = resolve(identity, permissionCode, requestId);
+        DataScopeContext scope = resolve(identity, permissionCode, effectiveTime, requestId);
         if (!scope.allowed()) throw expired();
         return switch (scope.scopeType()) {
-            case "ALL", "SALARY_RELATED" -> allEmployees(requested);
+            case "ALL", "SALARY_RELATED" -> allEmployees(requested, effectiveTime);
             case "SELF" -> selfEmployees(identity.employeeId(), requested);
-            case "DEPARTMENT", "DEPARTMENT_AND_DESCENDANTS" -> departmentEmployees(scope, requested);
+            case "DEPARTMENT", "DEPARTMENT_AND_DESCENDANTS" ->
+                    departmentEmployees(scope, requested, effectiveTime);
             default -> throw expired();
         };
     }
 
     @Override
     public List<Long> resolveDepartmentScope(Long requesterId, String permissionCode,
-                                             List<Long> requestedDepartmentIds, String requestId) {
+                                             List<Long> requestedDepartmentIds, LocalDateTime effectiveTime,
+                                             String requestId) {
         List<Long> requested = validated(requestedDepartmentIds, "导出部门范围不合法");
         UserIdentityQueryService.UserIdentity identity = identity(requesterId);
-        DataScopeContext scope = resolve(identity, permissionCode, requestId);
+        DataScopeContext scope = resolve(identity, permissionCode, effectiveTime, requestId);
         if (!scope.allowed()) throw expired();
         if ("ALL".equals(scope.scopeType()) || "SALARY_RELATED".equals(scope.scopeType())) return requested;
         if ("DEPARTMENT".equals(scope.scopeType()) || "DEPARTMENT_AND_DESCENDANTS".equals(scope.scopeType())) {
@@ -57,17 +61,17 @@ public class ReportExportAuthorizationAdapter implements ReportExportAuthorizati
     }
 
     private DataScopeContext resolve(UserIdentityQueryService.UserIdentity identity,
-                                     String permissionCode, String requestId) {
+                                     String permissionCode, LocalDateTime effectiveTime, String requestId) {
         return dataScopes.resolve(new DataScopeResolveRequest(identity.userId(), identity.employeeId(),
-                "REPORT", permissionCode, null, null, null, requestId));
+                "REPORT", permissionCode, null, null, effectiveTime, requestId));
     }
 
     private UserIdentityQueryService.UserIdentity identity(Long requesterId) {
         return identities.findActiveByUserId(requesterId).orElseThrow(this::expired);
     }
 
-    private List<Long> allEmployees(List<Long> requested) {
-        boolean allowed = requested.stream().allMatch(employeeId -> employees.find(employeeId, null)
+    private List<Long> allEmployees(List<Long> requested, LocalDateTime effectiveTime) {
+        boolean allowed = requested.stream().allMatch(employeeId -> employees.find(employeeId, effectiveTime)
                 .map(EmployeeScopeProjectionService.EmployeeScopeProjection::active).orElse(false));
         if (!allowed) throw expired();
         return requested;
@@ -78,8 +82,9 @@ public class ReportExportAuthorizationAdapter implements ReportExportAuthorizati
         return requested;
     }
 
-    private List<Long> departmentEmployees(DataScopeContext scope, List<Long> requested) {
-        boolean allowed = requested.stream().allMatch(employeeId -> employees.find(employeeId, null)
+    private List<Long> departmentEmployees(DataScopeContext scope, List<Long> requested,
+                                           LocalDateTime effectiveTime) {
+        boolean allowed = requested.stream().allMatch(employeeId -> employees.find(employeeId, effectiveTime)
                 .filter(EmployeeScopeProjectionService.EmployeeScopeProjection::active)
                 .map(EmployeeScopeProjectionService.EmployeeScopeProjection::departmentId)
                 .filter(scope.departmentIds()::contains).isPresent());
