@@ -86,7 +86,7 @@ export function AssistantPanel({ open, onClose, onStateChange }: { open: boolean
     if (!activeSession) { setMessages([]); return }
     if (skipMessageLoadFor.current === activeSession.id) { skipMessageLoadFor.current = null; return }
     let cancelled = false
-    void aiApi.messages(activeSession.id).then((items) => { if (!cancelled) setMessages(items.map(toRenderMessage)) }).catch((error) => { if (!cancelled) setError(error instanceof Error ? error.message : '消息加载失败') })
+    void aiApi.messages(activeSession.id).then((items) => { if (!cancelled) setMessages((current) => mergeServerMessages(current, items.map(toRenderMessage))) }).catch((error) => { if (!cancelled) setError(error instanceof Error ? error.message : '消息加载失败') })
     return () => { cancelled = true }
   }, [activeSession])
 
@@ -333,6 +333,11 @@ export function AssistantPanel({ open, onClose, onStateChange }: { open: boolean
 }
 
 function toRenderMessage(item: AiMessage): RenderMessage { return { id: item.id, role: item.role === 'USER' ? 'USER' : 'ASSISTANT', content: item.contentSummary, status: item.status, sequence: item.lastSequence, evidence: item.evidence, warnings: item.warnings, errorCode: item.errorCode } }
+
+function mergeServerMessages(current: RenderMessage[], incoming: RenderMessage[]): RenderMessage[] {
+  const pendingUsers = current.filter((item) => item.role === 'USER' && !incoming.some((saved) => saved.role === 'USER' && saved.content === item.content))
+  return [...incoming, ...pendingUsers]
+}
 
 function messageContent(item: RenderMessage): string {
   if (item.content) return item.content
