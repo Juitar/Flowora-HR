@@ -41,6 +41,7 @@ export default function DashboardPage() {
   const allowedPaths = useMemo(() => flattenPaths(menus), [menus])
   const canOpenAttendanceRecords = allowedPaths.some((path) => path === '/attendance/records' || path.startsWith('/attendance/records/'))
   const quickEntries = useMemo(() => flattenMenus(menus).filter((item) => item.path && item.path !== '/dashboard' && item.path !== '/profile' && item.path !== '/system').slice(0, 6), [menus])
+  const profileName = profileDisplayName(dashboard) ?? user?.realName ?? user?.employeeNo ?? '同事'
 
   const reload = useCallback(async () => {
     setLoading(true); setError(null)
@@ -108,7 +109,7 @@ export default function DashboardPage() {
   return <main className="dashboard-page today-workbench" aria-label="今日人事工作台">
     <section className="dashboard-top-grid">
       <section className="dashboard-hero glass-card">
-        <div className="dashboard-hero-copy"><span className="dashboard-kicker"><BulbOutlined /> FLOWORA TODAY</span><Typography.Title level={1}>你好，{user?.realName ?? user?.employeeNo ?? '同事'}</Typography.Title><Typography.Paragraph>从今天的出勤、待办和已授权工作入口开始。</Typography.Paragraph><div className="dashboard-hero-metrics"><span><CalendarOutlined /> {dayjs().format('M 月 D 日 dddd')}</span><span><BellOutlined /> {notifications.unreadCount} 条未读消息</span></div><Space wrap><Button type="primary" className="dashboard-hero-action" onClick={() => window.dispatchEvent(new CustomEvent('trigger-flora', { detail: '帮我梳理今天的计划' }))}>与 AI 规划今天 <ArrowRightOutlined /></Button><Button icon={<BellOutlined />} onClick={() => window.dispatchEvent(new Event('open-notifications'))}>查看通知</Button></Space></div>
+        <div className="dashboard-hero-copy"><span className="dashboard-kicker"><BulbOutlined /> FLOWORA TODAY</span><Typography.Title level={1}>你好，{profileName}</Typography.Title><Typography.Paragraph>从今天的出勤、待办和已授权工作入口开始。</Typography.Paragraph><div className="dashboard-hero-metrics"><span><CalendarOutlined /> {dayjs().format('M 月 D 日 dddd')}</span><span><BellOutlined /> {notifications.unreadCount} 条未读消息</span></div><Space wrap><Button type="primary" className="dashboard-hero-action" onClick={() => window.dispatchEvent(new CustomEvent('trigger-flora', { detail: '帮我梳理今天的计划' }))}>与 AI 规划今天 <ArrowRightOutlined /></Button><Button icon={<BellOutlined />} onClick={() => window.dispatchEvent(new Event('open-notifications'))}>查看通知</Button></Space></div>
         <div className="dashboard-hero-art" aria-hidden="true"><HeroArtwork className="hero-artwork" /><LeafBlue className="hero-leaf leaf-blue" /><LeafPurple className="hero-leaf leaf-purple" /></div>
       </section>
       <CheckinCard canCheckin={canCheckin} status={checkinStatus} statusLoading={checkinStatusLoading} statusError={checkinStatusError} pending={checkinPending} result={checkinResult} onCheckin={checkin} onRetry={loadCheckinStatus} onOpenAttendance={() => navigate(canOpenAttendanceRecords ? '/attendance/records' : '/profile/attendance')} />
@@ -117,11 +118,20 @@ export default function DashboardPage() {
     <section className="today-workbench-grid">
       {canReadTodos && <TodoCard todos={todos} loading={todoLoading} error={todoError} onRetry={loadTodos} onOpen={() => navigate('/approvals?tab=todo')} />}
       <NotificationCard notifications={notifications} onOpen={openNotification} />
-      <PersonalSnapshot dashboard={dashboard} loading={loading} userName={user?.realName ?? user?.employeeNo ?? '--'} onOpenProfile={() => navigate('/profile')} />
+      <PersonalSnapshot dashboard={dashboard} loading={loading} userName={profileName} onOpenProfile={() => navigate('/profile')} />
       <QuickAccess entries={quickEntries} onOpen={(path) => navigate(path)} />
       <Card className="glass-card dashboard-card dashboard-ai-card" bordered={false}><div className="dashboard-card-heading"><FloraAgent state="reminder" size={40} className="dashboard-flora-icon" /><div><Typography.Text strong>Flora 今日建议</Typography.Text><Typography.Text type="secondary">基于当前工作台，帮你整理下一步。</Typography.Text></div></div><Button type="primary" block onClick={() => window.dispatchEvent(new CustomEvent('trigger-flora', { detail: '请根据今日人事工作台帮我安排工作优先级' }))}>与 AI 对话 <ArrowRightOutlined /></Button></Card>
     </section>
   </main>
+}
+
+function profileDisplayName(dashboard: Record<string, unknown> | null): string | null {
+  const profile = dashboard?.profile
+  if (!profile || typeof profile !== 'object') return null
+  const personalInfo = (profile as { personalInfo?: unknown }).personalInfo
+  if (!personalInfo || typeof personalInfo !== 'object') return null
+  const name = (personalInfo as { name?: unknown }).name
+  return typeof name === 'string' && name.trim() ? name.trim() : null
 }
 
 function CheckinCard({ canCheckin, status, statusLoading, statusError, pending, result, onCheckin, onRetry, onOpenAttendance }: { canCheckin: boolean; status: TodayCheckinStatus | null; statusLoading: boolean; statusError: string | null; pending: boolean; result: CheckinResult | null; onCheckin: () => Promise<void>; onRetry: () => Promise<void>; onOpenAttendance: () => void }) {
