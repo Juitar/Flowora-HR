@@ -24,7 +24,7 @@ public class SalaryCandidateController {
     }
 
     @GetMapping("/employees")
-    @PreAuthorize("hasAuthority('salary:batch:create')")
+    @PreAuthorize("hasAnyAuthority('salary:account:manage','salary:batch:create')")
     public Result<?> employees(@RequestParam(required = false) String keyword,
                                @RequestParam(required = false) List<Long> departmentIds,
                                @RequestParam(defaultValue = "1") long page,
