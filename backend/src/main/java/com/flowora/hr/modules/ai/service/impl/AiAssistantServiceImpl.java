@@ -525,12 +525,30 @@ public class AiAssistantServiceImpl implements AiAssistantService {
         AiIntentDecision resolved = new AiIntentDecision(decision.type(), decision.confidence(),
                 decision.slots() == null || !decision.slots().isObject() ? objectMapper.createObjectNode()
                         : ((ObjectNode) decision.slots()).deepCopy(), decision.modelClassified());
-        ((ObjectNode) resolved.slots()).put("employeeId", employeeId);
+        ObjectNode resolvedSlots = (ObjectNode) resolved.slots();
+        resolvedSlots.put("employeeId", employeeId);
+        expandResignationReason(active.message.getRequestId(), resolvedSlots);
         AiActionDraft draft = createDraft(active.message.getSessionId(), active.message.getId(), "RESIGNATION_DRAFT",
                 "transfer", "MEDIUM", draftPayload(resolved, question));
         publishDraftAction(active, draft);
         return Orchestration.direct("已为 " + candidates.get(0).path("name").asText("该员工")
                 + " 创建离职申请草稿。采用后会打开原离职表单，请补全离职日期、类型、交接人和原因后再提交。", "SUCCESS");
+    }
+
+    private void expandResignationReason(String requestId, ObjectNode slots) {
+        String original = slots.path("detailReason").asText("").trim();
+        if (original.isBlank() || original.length() >= 30) return;
+        String systemPrompt = "你负责润色 HR 离职申请的详细说明。将用户原意改写为30至60个中文字符的完整申请说明，使用两句以内，语气客观、专业。"
+                + "可以补充同义表达，但禁止添加日期、公司、岗位、薪酬、绩效、交接人、法律评价或用户未提供的具体事实。只输出改写结果，不要标题、引号或解释。";
+        gateway.complete(requestId + "-reason", systemPrompt, original).map(this::safeExpandedReason)
+                .filter(value -> !value.isBlank()).ifPresent(value -> slots.put("detailReason", value));
+    }
+
+    private String safeExpandedReason(String value) {
+        String result = Objects.toString(value, "").replaceAll("[\\r\\n]+", " ").trim();
+        if ((result.startsWith("\"") && result.endsWith("\""))
+                || (result.startsWith("“") && result.endsWith("”"))) result = result.substring(1, result.length() - 1).trim();
+        return result.length() > 512 ? result.substring(0, 512) : result;
     }
 
     private String slot(JsonNode slots, String field) {

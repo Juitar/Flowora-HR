@@ -274,12 +274,14 @@ class AiAssistantServiceImplTests {
                 new com.fasterxml.jackson.databind.ObjectMapper().readTree("{\"count\":2,\"candidates\":["
                         + "{\"employeeId\":88,\"employeeNo\":\"202601002\",\"name\":\"林正远\",\"departmentName\":\"总公司\",\"positionName\":\"CEO\"},"
                         + "{\"employeeId\":99,\"employeeNo\":\"202607003\",\"name\":\"林正远\",\"departmentName\":\"测试中心\",\"positionName\":\"工程师\"}]}"), "employee:search:林正远", null));
+        when(gateway.complete(contains("-reason"), anyString(), eq("跳槽"))).thenReturn(java.util.Optional.of(
+                "因个人职业发展规划调整，拟寻求新的发展机会，现申请办理主动离职。"));
 
         service.stream(1L, "request-resign-dept", "client-resign-dept", "总公司的，给他写个离职申请，他要跳槽了", "/dashboard");
 
         verify(drafts, timeout(TimeUnit.SECONDS.toMillis(1))).insert(org.mockito.ArgumentMatchers.<AiActionDraft>argThat(draft ->
                 draft.getBusinessPayload().contains("\"employeeId\":88")
-                        && draft.getBusinessPayload().contains("\"detailReason\":\"跳槽\"")
+                        && draft.getBusinessPayload().contains("\"detailReason\":\"因个人职业发展规划调整，拟寻求新的发展机会，现申请办理主动离职。\"")
                         && !draft.getBusinessPayload().contains("departmentName")));
     }
 

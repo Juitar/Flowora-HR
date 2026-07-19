@@ -103,8 +103,14 @@ public class RuleModelAiIntentClassifier implements AiIntentClassifier {
         ObjectNode resignationSchema = schema("employeeQuery", "employeeNo", "departmentName", "positionName",
                 "resignDate", "resignType", "resignReason", "detailReason", "handoverNote");
         addEmployeeDiscriminatorProperties(resignationSchema.withObject("properties"));
-        resignationSchema.withObject("properties").withObject("employeeQuery")
+        ObjectNode resignationProperties = resignationSchema.withObject("properties");
+        resignationProperties.withObject("employeeQuery")
                 .put("description", "员工姓名、姓氏或可见工号；结合最近对话中的候选员工填写，禁止填写内部 employeeId");
+        resignationProperties.withObject("resignReason").putArray("enum").add("VOLUNTARY").add("INVOLUNTARY");
+        resignationProperties.withObject("resignReason")
+                .put("description", "离职原因分类：员工主动提出为 VOLUNTARY，组织提出为 INVOLUNTARY；不确定时不填写");
+        resignationProperties.withObject("detailReason")
+                .put("description", "用户表达的具体原因，可先保留简短原意；服务端会在不添加事实的前提下润色");
         definitions.add(new LlmGateway.ToolSpec(RESIGNATION_DRAFT_FUNCTION,
                 "为员工创建或续写离职申请预填草稿，不提交申请。明确要求发起、办理、起草、写离职申请时直接调用本函数，"
                         + "本函数会自行完成授权员工查询和消歧，不要先调用 employee.search 或 employee.summary；查询已有离职进度时不要调用",

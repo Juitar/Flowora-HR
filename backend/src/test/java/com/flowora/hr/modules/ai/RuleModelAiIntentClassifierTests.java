@@ -94,6 +94,8 @@ class RuleModelAiIntentClassifierTests {
         assertEquals("string", properties.path("employeeNo").path("type").asText());
         assertEquals("string", properties.path("departmentName").path("type").asText());
         assertEquals("string", properties.path("positionName").path("type").asText());
+        assertEquals(List.of("VOLUNTARY", "INVOLUNTARY"), json.convertValue(
+                properties.path("resignReason").path("enum"), new com.fasterxml.jackson.core.type.TypeReference<List<String>>() {}));
     }
 
     @Test
