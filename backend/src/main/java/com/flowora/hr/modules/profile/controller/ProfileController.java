@@ -3,6 +3,8 @@ package com.flowora.hr.modules.profile.controller;
 import com.flowora.hr.common.result.Result;
 import com.flowora.hr.common.security.PermissionGuard;
 import com.flowora.hr.modules.profile.service.ProfileService;
+import com.flowora.hr.modules.profile.vo.ProfilePayslipDetailView;
+import com.flowora.hr.modules.profile.vo.ProfilePayslipListView;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 
@@ -43,13 +45,13 @@ public class ProfileController {
     }
 
     @GetMapping("/api/profile/me/payslips")
-    public Result<List<Map<String, Object>>> payslips(@RequestParam Integer year) {
+    public Result<List<ProfilePayslipListView>> payslips(@RequestParam Integer year) {
         permissions.require("profile:payslip:view");
         return Result.success(profiles.payslips(year));
     }
 
     @GetMapping("/api/profile/me/payslips/{id}")
-    public Result<Map<String, Object>> payslip(@PathVariable Long id,
+    public Result<ProfilePayslipDetailView> payslip(@PathVariable Long id,
                                                @RequestHeader(value = "X-Second-Factor-Ticket", required = false)
                                                String ticket) {
         permissions.require("profile:payslip:view");
