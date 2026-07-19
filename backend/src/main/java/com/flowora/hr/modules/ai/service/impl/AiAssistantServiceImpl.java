@@ -50,6 +50,7 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -492,7 +493,12 @@ public class AiAssistantServiceImpl implements AiAssistantService {
     }
 
     private Orchestration createResignationDraft(ActiveStream active, AiIntentDecision decision, String question) throws Exception {
-        String employeeQuery = decision.slots() == null ? "" : decision.slots().path("employeeQuery").asText("").trim();
+        JsonNode slots = decision.slots();
+        String employeeQuery = slot(slots, "employeeQuery");
+        String employeeNo = slot(slots, "employeeNo");
+        String departmentName = slot(slots, "departmentName");
+        String positionName = slot(slots, "positionName");
+        if (employeeQuery.isBlank()) employeeQuery = employeeNo;
         if (employeeQuery.isBlank()) {
             return Orchestration.direct("请先告诉我需要办理离职的员工姓名或工号。", "PARTIAL_SUCCESS");
         }
@@ -507,11 +513,12 @@ public class AiAssistantServiceImpl implements AiAssistantService {
         if (!"SUCCESS".equals(search.status())) {
             return Orchestration.direct(toolUnavailableResponse("employee.search", search.status(), search.warning()), "PARTIAL_SUCCESS");
         }
-        JsonNode candidates = search.data().path("candidates");
+        List<JsonNode> candidates = filterEmployeeCandidates(search.data().path("candidates"), employeeNo,
+                departmentName, positionName);
         if (candidates.size() != 1 || !candidates.get(0).path("employeeId").canConvertToLong()) {
-            publishToolActions(active, "employee.search", search);
+            publishEmployeeCandidateActions(active, candidates);
             return Orchestration.direct(candidates.isEmpty()
-                    ? "在你当前可查看的数据范围内没有找到该员工，无法起草离职申请。"
+                    ? "在你当前可查看的数据范围内，没有找到同时符合姓名、工号、部门或职位条件的员工，无法起草离职申请。"
                     : "找到多位匹配员工，请先选择要办理离职的员工。", "PARTIAL_SUCCESS");
         }
         long employeeId = candidates.get(0).path("employeeId").asLong();
@@ -524,6 +531,50 @@ public class AiAssistantServiceImpl implements AiAssistantService {
         publishDraftAction(active, draft);
         return Orchestration.direct("已为 " + candidates.get(0).path("name").asText("该员工")
                 + " 创建离职申请草稿。采用后会打开原离职表单，请补全离职日期、类型、交接人和原因后再提交。", "SUCCESS");
+    }
+
+    private String slot(JsonNode slots, String field) {
+        if (slots == null) return "";
+        String value = slots.path(field).asText("").trim();
+        return value.length() > 64 ? value.substring(0, 64) : value;
+    }
+
+    private List<JsonNode> filterEmployeeCandidates(JsonNode candidates, String employeeNo,
+                                                     String departmentName, String positionName) {
+        if (!candidates.isArray()) return List.of();
+        List<JsonNode> filtered = new ArrayList<>();
+        candidates.forEach(candidate -> {
+            if (!employeeNo.isBlank() && !sameVisibleValue(candidate.path("employeeNo").asText(""), employeeNo)) return;
+            if (!departmentName.isBlank() && !matchesVisibleValue(candidate.path("departmentName").asText(""), departmentName)) return;
+            if (!positionName.isBlank() && !matchesVisibleValue(candidate.path("positionName").asText(""), positionName)) return;
+            filtered.add(candidate);
+        });
+        return filtered;
+    }
+
+    private boolean sameVisibleValue(String actual, String expected) {
+        return normalizeVisibleValue(actual).equals(normalizeVisibleValue(expected));
+    }
+
+    private boolean matchesVisibleValue(String actual, String expected) {
+        String normalizedActual = normalizeVisibleValue(actual);
+        String normalizedExpected = normalizeVisibleValue(expected);
+        return !normalizedActual.isBlank() && !normalizedExpected.isBlank()
+                && (normalizedActual.contains(normalizedExpected) || normalizedExpected.contains(normalizedActual));
+    }
+
+    private String normalizeVisibleValue(String value) {
+        return Objects.toString(value, "").replaceAll("[\\s　]+", "").toLowerCase(java.util.Locale.ROOT);
+    }
+
+    private void publishEmployeeCandidateActions(ActiveStream active, List<JsonNode> candidates) throws Exception {
+        for (JsonNode candidate : candidates) {
+            if (!candidate.path("employeeId").canConvertToLong()) continue;
+            String label = "选择 " + candidate.path("name").asText("员工")
+                    + "（" + candidate.path("employeeNo").asText("--") + "）";
+            publishAction(active, Map.of("type", "NAVIGATE", "label", label,
+                    "route", "/organization/employees?employeeId=" + candidate.path("employeeId").asLong()));
+        }
     }
 
     private String plannerConversation(ActiveStream active, String question) {
@@ -778,7 +829,9 @@ public class AiAssistantServiceImpl implements AiAssistantService {
             types.forEach((label, code) -> { if (question.contains(label)) payload.put("leaveType", code); });
         }
         if (decision.type() == AiIntentType.LEAVE_DRAFT) applyLeaveDates(payload, question);
-        if (decision.type() == AiIntentType.RESIGNATION_DRAFT) { payload.remove("employeeQuery"); payload.remove("operation"); }
+        if (decision.type() == AiIntentType.RESIGNATION_DRAFT) {
+            for (String field : List.of("employeeQuery", "employeeNo", "departmentName", "positionName", "operation")) payload.remove(field);
+        }
         try { return objectMapper.writeValueAsString(payload); }
         catch (Exception exception) { throw new BusinessException(ErrorCodes.INVALID_REQUEST, "草稿字段格式非法"); }
     }

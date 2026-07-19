@@ -59,7 +59,7 @@ public final class EmployeeReadTools {
         private final EmployeeQueryService employees;
         private final ObjectMapper json;
         @Override public String code() { return "employee.search"; }
-        @Override public String description() { return "按姓名、工号或已授权联系方式搜索员工"; }
+        @Override public String description() { return "只读搜索员工候选列表，适用于查找人员；不用于发起、办理或起草离职等业务草稿"; }
         @Override public String requiredAuthority() { return "emp:detail:view"; }
         @Override public String dataScopePolicy() { return "ORIGINAL_EMPLOYEE_SCOPE"; }
         @Override public String maskPolicy() { return "DIRECTORY_MINIMUM_FIELDS"; }
@@ -92,7 +92,7 @@ public final class EmployeeReadTools {
         private final EmployeeQueryService employees;
         private final ObjectMapper json;
         @Override public String code() { return "employee.summary"; }
-        @Override public String description() { return "读取权限范围内员工档案摘要"; }
+        @Override public String description() { return "只读查看权限范围内员工档案摘要；不用于发起、办理或起草离职等业务草稿"; }
         @Override public String requiredAuthority() { return "emp:detail:view"; }
         @Override public String dataScopePolicy() { return "ORIGINAL_EMPLOYEE_SCOPE"; }
         @Override public String maskPolicy() { return "EMPLOYEE_FIELD_POLICY"; }

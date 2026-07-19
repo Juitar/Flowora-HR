@@ -84,6 +84,7 @@ public class RuleModelAiIntentClassifier implements AiIntentClassifier {
                 properties.set("employeeQuery", objectMapper.createObjectNode()
                         .put("type", "string").put("maxLength", 64)
                         .put("description", "员工姓名、姓氏或工号；不要臆造内部 employeeId"));
+                addEmployeeDiscriminatorProperties(properties);
                 schema.remove("required");
             }
             return schema;
@@ -99,8 +100,24 @@ public class RuleModelAiIntentClassifier implements AiIntentClassifier {
                 schema("startTime", "endTime", "durationHours", "convertType", "reason")));
         definitions.add(new LlmGateway.ToolSpec(REPAIR_DRAFT_FUNCTION, "创建补卡预填草稿，不提交申请",
                 schema("repairTime", "checkType", "reason")));
-        definitions.add(new LlmGateway.ToolSpec(RESIGNATION_DRAFT_FUNCTION, "为明确指定的员工创建离职预填草稿，不提交申请；查询离职进度时不要调用",
-                schema("employeeQuery", "resignDate", "resignType", "resignReason", "detailReason", "handoverNote")));
+        ObjectNode resignationSchema = schema("employeeQuery", "employeeNo", "departmentName", "positionName",
+                "resignDate", "resignType", "resignReason", "detailReason", "handoverNote");
+        addEmployeeDiscriminatorProperties(resignationSchema.withObject("properties"));
+        resignationSchema.withObject("properties").withObject("employeeQuery")
+                .put("description", "员工姓名、姓氏或可见工号；结合最近对话中的候选员工填写，禁止填写内部 employeeId");
+        definitions.add(new LlmGateway.ToolSpec(RESIGNATION_DRAFT_FUNCTION,
+                "为员工创建或续写离职申请预填草稿，不提交申请。明确要求发起、办理、起草、写离职申请时直接调用本函数，"
+                        + "本函数会自行完成授权员工查询和消歧，不要先调用 employee.search 或 employee.summary；查询已有离职进度时不要调用",
+                resignationSchema));
+    }
+
+    private void addEmployeeDiscriminatorProperties(ObjectNode properties) {
+        properties.set("employeeNo", objectMapper.createObjectNode().put("type", "string").put("maxLength", 64)
+                .put("description", "用户可见的员工工号；仅在对话中出现时填写"));
+        properties.set("departmentName", objectMapper.createObjectNode().put("type", "string").put("maxLength", 64)
+                .put("description", "用于区分同名员工的部门名称，例如总公司；结合最近候选列表填写"));
+        properties.set("positionName", objectMapper.createObjectNode().put("type", "string").put("maxLength", 64)
+                .put("description", "用于区分同名员工的职位名称，例如 CEO；结合最近候选列表填写"));
     }
 
     private ObjectNode schema(String... fields) {
@@ -121,8 +138,10 @@ public class RuleModelAiIntentClassifier implements AiIntentClassifier {
     private String plannerPrompt() {
         return "你是 Flowora HR 工具规划器。根据对话自行选择最合适的一个 function；业务数据查询必须调用可用 function，普通闲聊才不调用。"
                 + "用户只会提供姓名、姓氏、工号、业务单号等可见信息，不得要求或编造内部 ID。"
-                + "员工档案、完整度、变更、考勤或离职进度可填写 employeeQuery，系统会先按当前权限模糊搜索；多匹配由界面让用户选择。"
-                + "查询已有离职进度必须选择 transfer.instanceSummary，只有明确要求新建/起草离职时才调用离职草稿。"
+                + "员工档案、完整度、变更、考勤或离职进度可填写 employeeQuery，系统会先按当前权限模糊搜索；可用 employeeNo、departmentName、positionName 区分同名候选。"
+                + "必须结合最近对话理解代词和候选选择，例如‘总公司的，给他写离职申请’应保留上文姓名并填写 departmentName。"
+                + "明确要求发起、办理、起草、写离职申请时必须直接选择 flowora_draft_resignation；它会自行查询员工，禁止先选 employee.search 或 employee.summary。"
+                + "只有查询已有离职进度时选择 transfer.instanceSummary，绝不能因此新建离职草稿。"
                 + "草稿只预填，绝不提交、审批或生效。相对日期以用户消息中提供的运行时当前日期和 Asia/Shanghai 时区为准。";
     }
 }

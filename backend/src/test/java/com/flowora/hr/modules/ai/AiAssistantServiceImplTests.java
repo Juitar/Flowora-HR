@@ -267,6 +267,73 @@ class AiAssistantServiceImplTests {
     }
 
     @Test
+    void resolvesADuplicateEmployeeByVisibleDepartmentBeforeCreatingAResignationDraft() throws Exception {
+        prepareResignationStream(new AiIntentDecision(AiIntentType.RESIGNATION_DRAFT, 0.95D,
+                new com.fasterxml.jackson.databind.ObjectMapper().readTree("{\"operation\":\"CREATE\",\"employeeQuery\":\"林正远\",\"departmentName\":\"总公司\",\"detailReason\":\"跳槽\"}"), true));
+        when(tools.execute(any(), anyString(), eq("employee.search"), any(), any())).thenReturn(new BusinessTool.ToolResult("SUCCESS",
+                new com.fasterxml.jackson.databind.ObjectMapper().readTree("{\"count\":2,\"candidates\":["
+                        + "{\"employeeId\":88,\"employeeNo\":\"202601002\",\"name\":\"林正远\",\"departmentName\":\"总公司\",\"positionName\":\"CEO\"},"
+                        + "{\"employeeId\":99,\"employeeNo\":\"202607003\",\"name\":\"林正远\",\"departmentName\":\"测试中心\",\"positionName\":\"工程师\"}]}"), "employee:search:林正远", null));
+
+        service.stream(1L, "request-resign-dept", "client-resign-dept", "总公司的，给他写个离职申请，他要跳槽了", "/dashboard");
+
+        verify(drafts, timeout(TimeUnit.SECONDS.toMillis(1))).insert(org.mockito.ArgumentMatchers.<AiActionDraft>argThat(draft ->
+                draft.getBusinessPayload().contains("\"employeeId\":88")
+                        && draft.getBusinessPayload().contains("\"detailReason\":\"跳槽\"")
+                        && !draft.getBusinessPayload().contains("departmentName")));
+    }
+
+    @Test
+    void resolvesADuplicateEmployeeByVisiblePositionBeforeCreatingAResignationDraft() throws Exception {
+        prepareResignationStream(new AiIntentDecision(AiIntentType.RESIGNATION_DRAFT, 0.95D,
+                new com.fasterxml.jackson.databind.ObjectMapper().readTree("{\"operation\":\"CREATE\",\"employeeQuery\":\"林正远\",\"positionName\":\"CEO\"}"), true));
+        when(tools.execute(any(), anyString(), eq("employee.search"), any(), any())).thenReturn(new BusinessTool.ToolResult("SUCCESS",
+                new com.fasterxml.jackson.databind.ObjectMapper().readTree("{\"count\":2,\"candidates\":["
+                        + "{\"employeeId\":88,\"employeeNo\":\"202601002\",\"name\":\"林正远\",\"departmentName\":\"总公司\",\"positionName\":\"CEO\"},"
+                        + "{\"employeeId\":99,\"employeeNo\":\"202607003\",\"name\":\"林正远\",\"departmentName\":\"测试中心\",\"positionName\":\"工程师\"}]}"), "employee:search:林正远", null));
+
+        service.stream(1L, "request-resign-position", "client-resign-position", "给职位是 CEO 的林正远写离职申请", "/dashboard");
+
+        verify(drafts, timeout(TimeUnit.SECONDS.toMillis(1))).insert(org.mockito.ArgumentMatchers.<AiActionDraft>argThat(draft ->
+                draft.getBusinessPayload().contains("\"employeeId\":88")
+                        && !draft.getBusinessPayload().contains("positionName")));
+    }
+
+    @Test
+    void doesNotCreateAResignationDraftWhenTheVisibleDiscriminatorMatchesNoAuthorizedCandidate() throws Exception {
+        prepareResignationStream(new AiIntentDecision(AiIntentType.RESIGNATION_DRAFT, 0.95D,
+                new com.fasterxml.jackson.databind.ObjectMapper().readTree("{\"operation\":\"CREATE\",\"employeeQuery\":\"林正远\",\"positionName\":\"CEO\"}"), true));
+        when(tools.execute(any(), anyString(), eq("employee.search"), any(), any())).thenReturn(new BusinessTool.ToolResult("SUCCESS",
+                new com.fasterxml.jackson.databind.ObjectMapper().readTree("{\"count\":1,\"candidates\":["
+                        + "{\"employeeId\":99,\"employeeNo\":\"202607003\",\"name\":\"林正远\",\"departmentName\":\"测试中心\"}]}"), "employee:search:林正远", null));
+
+        service.stream(1L, "request-resign-no-match", "client-resign-no-match", "给职位是 CEO 的林正远写离职申请", "/dashboard");
+
+        verify(drafts, after(TimeUnit.SECONDS.toMillis(1)).never()).insert(any(AiActionDraft.class));
+    }
+
+    private void prepareResignationStream(AiIntentDecision decision) {
+        when(users.currentUser()).thenReturn(new CurrentUser(10L, 100L, "hr-10",
+                Set.of("emp:detail:view", "emp-flow:resignation:create")));
+        when(sessions.selectById(1L)).thenReturn(session(1L, 10L));
+        when(messages.selectOne(any())).thenReturn(null);
+        AtomicReference<AiMessage> assistant = new AtomicReference<>();
+        doAnswer(invocation -> {
+            AiMessage value = invocation.getArgument(0);
+            value.setId("USER".equals(value.getRole()) ? 11L : 12L);
+            if ("ASSISTANT".equals(value.getRole())) assistant.set(value);
+            return 1;
+        }).when(messages).insert(any(AiMessage.class));
+        when(messages.selectById(12L)).thenAnswer(invocation -> assistant.get());
+        doAnswer(invocation -> {
+            AiActionDraft value = invocation.getArgument(0);
+            value.setId(33L);
+            return 1;
+        }).when(drafts).insert(org.mockito.ArgumentMatchers.<AiActionDraft>any());
+        when(intents.classify(anyString(), anyString(), any())).thenReturn(decision);
+    }
+
+    @Test
     void rejectsDraftAdoptionWhenOptimisticLockUpdateMisses() {
         AiActionDraft active = draft(5L, "ACTIVE", LocalDateTime.now().plusMinutes(10), 0);
         active.setActionType("LEAVE_DRAFT");

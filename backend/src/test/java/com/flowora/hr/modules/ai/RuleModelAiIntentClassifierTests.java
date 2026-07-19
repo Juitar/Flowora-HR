@@ -1,5 +1,6 @@
 package com.flowora.hr.modules.ai;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.flowora.hr.common.security.CurrentUser;
 import com.flowora.hr.common.security.CurrentUserProvider;
@@ -74,6 +75,40 @@ class RuleModelAiIntentClassifierTests {
 
         assertEquals(AiIntentType.LEAVE_DRAFT, result.type());
         assertEquals("CREATE", result.slots().path("operation").asText());
+    }
+
+    @Test
+    void exposesVisibleEmployeeDiscriminatorsOnTheResignationDraftFunction() {
+        when(gateway.planTools(anyString(), anyString(), anyString(), anyList()))
+                .thenReturn(LlmGateway.ToolPlanningResult.noTool());
+
+        classifier().classify("r1", "给林正远起草离职申请，职位是 CEO", PageContext.legacy("/dashboard"));
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<LlmGateway.ToolSpec>> captor = ArgumentCaptor.forClass(List.class);
+        verify(gateway).planTools(anyString(), anyString(), anyString(), captor.capture());
+        LlmGateway.ToolSpec resignation = captor.getValue().stream()
+                .filter(tool -> tool.name().equals("flowora_draft_resignation")).findFirst().orElseThrow();
+        JsonNode properties = resignation.parameters().path("properties");
+        assertEquals("string", properties.path("employeeQuery").path("type").asText());
+        assertEquals("string", properties.path("employeeNo").path("type").asText());
+        assertEquals("string", properties.path("departmentName").path("type").asText());
+        assertEquals("string", properties.path("positionName").path("type").asText());
+    }
+
+    @Test
+    void preservesTheModelsVisibleEmployeeSelectionForDraftResolution() {
+        var arguments = json.createObjectNode().put("employeeQuery", "林正远")
+                .put("departmentName", "总公司").put("detailReason", "跳槽");
+        when(gateway.planTools(anyString(), anyString(), anyString(), anyList())).thenReturn(
+                LlmGateway.ToolPlanningResult.call(new LlmGateway.ToolCall("flowora_draft_resignation", arguments)));
+
+        var result = classifier().classify("r1", "总公司的，给他写个离职申请，他要跳槽了", PageContext.legacy("/dashboard"));
+
+        assertEquals(AiIntentType.RESIGNATION_DRAFT, result.type());
+        assertEquals("林正远", result.slots().path("employeeQuery").asText());
+        assertEquals("总公司", result.slots().path("departmentName").asText());
+        assertEquals("跳槽", result.slots().path("detailReason").asText());
     }
 
     @Test
