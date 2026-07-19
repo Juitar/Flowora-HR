@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -43,6 +44,18 @@ class OrganizationApprovalQueryServiceImplTests {
         assertThat(new OrganizationApprovalQueryServiceImpl(departments).departmentManagerHierarchy(20L))
                 .containsExactly(new OrganizationApprovalQueryService.DepartmentManagerRef(20L, null),
                         new OrganizationApprovalQueryService.DepartmentManagerRef(10L, 3001L));
+    }
+
+    @Test
+    void resolvesTheHumanResourcesManagerUsingTheCurrentTwoDigitDepartmentCode() {
+        DepartmentMapper departments = mock(DepartmentMapper.class);
+        Department humanResources = new Department();
+        humanResources.setId(5L);
+        humanResources.setManagerId(501L);
+        when(departments.selectOne(any())).thenReturn(humanResources);
+
+        assertThat(new OrganizationApprovalQueryServiceImpl(departments).humanResourcesManager())
+                .isEqualTo(new OrganizationApprovalQueryService.DepartmentManagerRef(5L, 501L));
     }
 
     private Department department(Long id, Long parentId, Long managerId) {

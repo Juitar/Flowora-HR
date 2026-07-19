@@ -15,6 +15,7 @@ import java.util.Set;
 
 @Service
 public class OrganizationApprovalQueryServiceImpl implements OrganizationApprovalQueryService {
+    private static final String HUMAN_RESOURCES_DEPARTMENT_CODE = "05";
     private final DepartmentMapper departments;
 
     public OrganizationApprovalQueryServiceImpl(DepartmentMapper departments) {
@@ -51,6 +52,10 @@ public class OrganizationApprovalQueryServiceImpl implements OrganizationApprova
             current = current.getParentId() == null ? null : departments.selectById(current.getParentId());
         }
         return List.copyOf(hierarchy);
+    }
+
+    public DepartmentManagerRef humanResourcesManager() {
+        return departmentManagerByCode(HUMAN_RESOURCES_DEPARTMENT_CODE);
     }
 
     private DepartmentManagerRef managerRef(Department department) {
