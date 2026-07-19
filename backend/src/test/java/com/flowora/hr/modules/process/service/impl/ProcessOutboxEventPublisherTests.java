@@ -24,8 +24,7 @@ class ProcessOutboxEventPublisherTests {
         ProcessOutboxEventMapper mapper = mock(ProcessOutboxEventMapper.class);
         ProcessCallbackEventMapper callbacks = mock(ProcessCallbackEventMapper.class);
         ProcessOutboxEventPublisher publisher = new ProcessOutboxEventPublisher(
-                mapper, callbacks, new ObjectMapper().findAndRegisterModules()
-                        .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS));
+                mapper, callbacks, integrity());
         LocalDateTime urgedAt = LocalDateTime.of(2026, 7, 15, 11, 30);
 
         publisher.publishTaskUrged(new ProcessTaskUrgedEvent(
@@ -49,8 +48,7 @@ class ProcessOutboxEventPublisherTests {
         ProcessOutboxEventMapper mapper = mock(ProcessOutboxEventMapper.class);
         ProcessCallbackEventMapper callbacks = mock(ProcessCallbackEventMapper.class);
         ProcessOutboxEventPublisher publisher = new ProcessOutboxEventPublisher(
-                mapper, callbacks, new ObjectMapper().findAndRegisterModules()
-                        .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS));
+                mapper, callbacks, integrity());
         LocalDateTime dueTime = LocalDateTime.of(2026, 7, 15, 14, 0);
         LocalDateTime escalatedAt = LocalDateTime.of(2026, 7, 15, 14, 30);
 
@@ -78,8 +76,7 @@ class ProcessOutboxEventPublisherTests {
         ProcessOutboxEventMapper outbox = mock(ProcessOutboxEventMapper.class);
         ProcessCallbackEventMapper callbacks = mock(ProcessCallbackEventMapper.class);
         ProcessOutboxEventPublisher publisher = new ProcessOutboxEventPublisher(
-                outbox, callbacks, new ObjectMapper().findAndRegisterModules()
-                        .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS));
+                outbox, callbacks, integrity());
 
         publisher.publishCompletion(new ProcessCallbackCompletedEvent(
                 "approval-01", 1, "approval-center", 1000L, "SALARY_BATCH_APPROVAL",
@@ -94,5 +91,10 @@ class ProcessOutboxEventPublisherTests {
         assertThat(callback.getValue().getPayloadJson())
                 .contains("\"eventId\":\"approval-01\"", "\"businessModule\":\"SALARY\"")
                 .doesNotContain("businessSummary");
+    }
+
+    private ProcessCallbackPayloadIntegrity integrity() {
+        return new ProcessCallbackPayloadIntegrity(new ObjectMapper().findAndRegisterModules()
+                .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS));
     }
 }
