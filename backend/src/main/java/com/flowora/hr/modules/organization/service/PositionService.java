@@ -13,5 +13,7 @@ public interface PositionService {
 
     void delete(Long id);
 
+    PositionVO get(Long id);
+
     List<PositionVO> list(String sequence, Long departmentId, String keyword);
 }

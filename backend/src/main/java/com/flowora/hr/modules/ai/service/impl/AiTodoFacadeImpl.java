@@ -13,6 +13,7 @@ import com.flowora.hr.modules.permission.service.PermissionApplicationService;
 import com.flowora.hr.modules.process.service.ProcessQueryService;
 import com.flowora.hr.modules.process.vo.ProcessTaskVO;
 import com.flowora.hr.modules.salary.service.SalaryQueryService;
+import com.flowora.hr.modules.notification.service.NotificationQueryService;
 import org.springframework.stereotype.Service;
 
 import java.time.OffsetDateTime;
@@ -30,16 +31,18 @@ public class AiTodoFacadeImpl implements AiTodoFacade {
     private final ProcessQueryService processes;
     private final AttendanceQueryService attendance;
     private final SalaryQueryService salary;
+    private final NotificationQueryService notifications;
 
     public AiTodoFacadeImpl(CurrentUserProvider users, UserIdentityQueryService identities,
                             PermissionApplicationService permissions, ProcessQueryService processes,
-                            AttendanceQueryService attendance, SalaryQueryService salary) {
+                            AttendanceQueryService attendance, SalaryQueryService salary, NotificationQueryService notifications) {
         this.users = users;
         this.identities = identities;
         this.permissions = permissions;
         this.processes = processes;
         this.attendance = attendance;
         this.salary = salary;
+        this.notifications = notifications;
     }
 
     @Override
@@ -50,13 +53,35 @@ public class AiTodoFacadeImpl implements AiTodoFacade {
         }
         List<String> warnings = new ArrayList<>();
         Map<String, Object> result = new LinkedHashMap<>();
-        result.put("approvals", approvals(user, warnings));
-        result.put("attendance", attendance(user, warnings));
-        result.put("payslips", payslips(user, warnings));
+        List<Map<String, Object>> approvals = user.hasAuthority("process:task:list") ? approvals(user, warnings) : List.of();
+        Map<String, Object> attendance = user.hasAuthority("profile:attendance:view") || user.hasAuthority("att:leave:apply")
+                || user.hasAuthority("report:personal:view") ? attendance(user, warnings) : Map.of("leaveRequests", List.of(), "leaveBalances", List.of());
+        List<Map<String, Object>> payslips = user.hasAuthority("salary:payslip:view") ? payslips(user, warnings) : List.of();
+        List<Map<String, Object>> items = new ArrayList<>();
+        approvals.forEach(value -> items.add(todo("APPROVAL", String.valueOf(value.get("taskId")), String.valueOf(value.get("title")), "/approvals", value.get("dueTime"), "process")));
+        ((List<?>) attendance.get("leaveRequests")).forEach(value -> items.add(todo("LEAVE", String.valueOf(value), "请假申请", "/profile/attendance", null, "attendance")));
+        payslips.stream().filter(value -> value.get("firstReadTime") == null).forEach(value -> items.add(todo("PAYSLIP", String.valueOf(value.get("payslipId")), value.get("salaryMonth") + " 工资条待查看", "/profile/payslips", null, "salary")));
+        if (user.hasAuthority("notify:message:view")) {
+            long unread = notifications.unreadCount(user.userId());
+            if (unread > 0) items.add(todo("NOTIFICATION", "unread", "有 " + unread + " 条未读通知", "/dashboard", null, "notification"));
+        }
+        result.put("items", items);
+        result.put("total", items.size());
+        result.put("partial", !warnings.isEmpty());
+        result.put("approvals", approvals);
+        result.put("attendance", attendance);
+        result.put("payslips", payslips);
         result.put("warnings", warnings);
-        result.put("evidence", List.of("process.myPending", "attendance.myLeaves/myBalances", "salary.myPayslips"));
+        result.put("evidence", List.of("process.myPending", "attendance.myLeaves/myBalances", "salary.myPayslips", "notification.myUnread"));
         result.put("generatedAt", OffsetDateTime.now().toString());
         return result;
+    }
+
+    private Map<String, Object> todo(String type, String id, String title, String route, Object dueTime, String sourceModule) {
+        Map<String, Object> value = new LinkedHashMap<>();
+        value.put("type", type); value.put("id", id); value.put("title", title); value.put("route", route);
+        value.put("dueTime", dueTime); value.put("sourceModule", sourceModule);
+        return value;
     }
 
     private List<Map<String, Object>> approvals(CurrentUser user, List<String> warnings) {

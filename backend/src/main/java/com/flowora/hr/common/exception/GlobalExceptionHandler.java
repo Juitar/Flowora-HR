@@ -1,8 +1,10 @@
 package com.flowora.hr.common.exception;
 
 import com.flowora.hr.common.result.Result;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
@@ -18,13 +20,15 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 @RestControllerAdvice
 public class GlobalExceptionHandler {
     @ExceptionHandler(BusinessException.class)
-    public ResponseEntity<Result<Object>> handleBusiness(BusinessException exception) {
+    public ResponseEntity<?> handleBusiness(BusinessException exception, HttpServletRequest request) {
+        if (isAiStream(request)) return streamFailure(exception.getStatus(), "AI_REQUEST_ERROR");
         return ResponseEntity.status(exception.getStatus())
                 .body(Result.fail(exception.getCode(), exception.getMessage(), exception.getData()));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
-    public ResponseEntity<Result<Void>> handleValidation(MethodArgumentNotValidException exception) {
+    public ResponseEntity<?> handleValidation(MethodArgumentNotValidException exception, HttpServletRequest request) {
+        if (isAiStream(request)) return streamFailure(HttpStatus.BAD_REQUEST, "AI_INVALID_REQUEST");
         String message = exception.getBindingResult().getFieldErrors().stream()
                 .findFirst()
                 .map(error -> error.getField() + "参数不合法")
@@ -33,27 +37,42 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler(AccessDeniedException.class)
-    public ResponseEntity<Result<Void>> handleAccessDenied(AccessDeniedException exception) {
+    public ResponseEntity<?> handleAccessDenied(AccessDeniedException exception, HttpServletRequest request) {
+        if (isAiStream(request)) return streamFailure(HttpStatus.FORBIDDEN, "AI_FORBIDDEN");
         return ResponseEntity.status(HttpStatus.FORBIDDEN)
                 .body(Result.fail(2_02_001, "无权访问该资源"));
     }
 
     @ExceptionHandler({HandlerMethodValidationException.class, BindException.class,
             ConstraintViolationException.class, HttpMessageNotReadableException.class})
-    @ResponseStatus(HttpStatus.BAD_REQUEST)
-    public Result<Void> handleInvalidRequest(Exception exception) {
-        return Result.fail(2_00_400, "请求参数不合法");
+    public ResponseEntity<?> handleInvalidRequest(Exception exception, HttpServletRequest request) {
+        if (isAiStream(request)) return streamFailure(HttpStatus.BAD_REQUEST, "AI_INVALID_REQUEST");
+        return ResponseEntity.badRequest().body(Result.fail(2_00_400, "请求参数不合法"));
     }
 
     @ExceptionHandler({ServletRequestBindingException.class, MethodArgumentTypeMismatchException.class})
-    @ResponseStatus(HttpStatus.BAD_REQUEST)
-    public Result<Void> handleInvalidBinding(Exception exception) {
-        return Result.fail(2_00_400, "请求参数不合法");
+    public ResponseEntity<?> handleInvalidBinding(Exception exception, HttpServletRequest request) {
+        if (isAiStream(request)) return streamFailure(HttpStatus.BAD_REQUEST, "AI_INVALID_REQUEST");
+        return ResponseEntity.badRequest().body(Result.fail(2_00_400, "请求参数不合法"));
     }
 
     @ExceptionHandler(Exception.class)
     @ResponseStatus(HttpStatus.INTERNAL_SERVER_ERROR)
-    public Result<Void> handleUnexpected(Exception exception) {
-        return Result.fail(2_00_500, "系统异常");
+    public ResponseEntity<?> handleUnexpected(Exception exception, HttpServletRequest request) {
+        if (isAiStream(request)) {
+            return streamFailure(HttpStatus.INTERNAL_SERVER_ERROR, "AI_REQUEST_ERROR");
+        }
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(Result.fail(2_00_500, "系统异常"));
+    }
+
+    private boolean isAiStream(HttpServletRequest request) {
+        String uri = request.getRequestURI();
+        return uri != null && uri.startsWith("/api/v1/ai/")
+                && (uri.endsWith("/stream") || uri.endsWith("/replay") || uri.endsWith("/reconnect"));
+    }
+
+    private ResponseEntity<String> streamFailure(HttpStatus status, String errorCode) {
+        return ResponseEntity.status(status).contentType(MediaType.TEXT_EVENT_STREAM)
+                .body("event: error\ndata: {\"errorCode\":\"" + errorCode + "\",\"status\":\"FAILED\",\"sequence\":0}\n\n");
     }
 }
