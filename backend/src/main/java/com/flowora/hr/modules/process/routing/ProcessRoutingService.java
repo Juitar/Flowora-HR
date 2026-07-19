@@ -29,24 +29,31 @@ public class ProcessRoutingService {
                 .allMatch(node -> resolvers.stream().anyMatch(item -> item.supports(node.approverSource())));
     }
 
-    public ResolvedApprovalActor resolve(ProcessInstance instance, ApprovalNodeDefinition node) {
+    public ResolvedApprovalRoute resolve(ProcessInstance instance, ApprovalNodeDefinition node) {
         ApprovalActorResolver resolver = resolvers.stream()
                 .filter(item -> item.supports(node.approverSource()))
                 .findFirst().orElseThrow(this::unavailable);
-        ResolvedApprovalActor actor = resolver.resolve(instance, node);
-        if (actor == null || actor.userId() == null || actor.employeeId() == null) {
+        List<ResolvedApprovalActor> candidates = resolver.resolveCandidates(instance, node).stream()
+                .filter(actor -> actor != null && actor.userId() != null && actor.employeeId() != null)
+                .filter(actor -> !actor.userId().equals(instance.getApplicantUserId()))
+                .distinct()
+                .toList();
+        if (candidates.isEmpty()) {
             throw new BusinessException(ProcessErrorCode.APPROVER_NOT_FOUND,
-                    "审批节点缺少有效审批人，请配置对应的部门主管、直属上级或角色账号：" + node.name(), HttpStatus.CONFLICT);
+                    "No eligible approver remains after applying role, scope, and self-review rules: "
+                            + node.name(), HttpStatus.CONFLICT);
         }
-        if (actor.userId().equals(instance.getApplicantUserId())) {
-            throw new BusinessException(ProcessErrorCode.OPERATION_FORBIDDEN,
-                    "申请人不能审批自己的申请", HttpStatus.CONFLICT);
-        }
-        return actor;
+        return new ResolvedApprovalRoute(resolver.requiresClaim(), candidates);
     }
 
     private BusinessException unavailable() {
         return new BusinessException(ProcessErrorCode.PROCESS_TYPE_UNAVAILABLE,
-                "流程依赖的审批人解析器尚未接入", HttpStatus.SERVICE_UNAVAILABLE);
+                "The required approval actor resolver is unavailable", HttpStatus.SERVICE_UNAVAILABLE);
+    }
+
+    public record ResolvedApprovalRoute(boolean requiresClaim, List<ResolvedApprovalActor> candidates) {
+        public ResolvedApprovalRoute {
+            candidates = List.copyOf(candidates);
+        }
     }
 }

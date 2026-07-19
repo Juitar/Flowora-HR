@@ -7,6 +7,7 @@ import com.flowora.hr.modules.process.event.ProcessTaskEscalatedEvent;
 import com.flowora.hr.modules.process.mapper.ProcessHistoryMapper;
 import com.flowora.hr.modules.process.mapper.ProcessInstanceMapper;
 import com.flowora.hr.modules.process.mapper.ProcessTaskMapper;
+import com.flowora.hr.modules.process.mapper.ProcessTaskCandidateMapper;
 import com.flowora.hr.modules.process.model.ProcessAction;
 import com.flowora.hr.modules.process.model.ProcessStatus;
 import com.flowora.hr.modules.process.model.TaskStatus;
@@ -16,6 +17,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 @Service
 public class ProcessTimeoutEscalationServiceImpl implements ProcessTimeoutEscalationService {
@@ -24,15 +26,18 @@ public class ProcessTimeoutEscalationServiceImpl implements ProcessTimeoutEscala
     static final String REQUEST_PREFIX = "TIMEOUT_ESCALATE:";
 
     private final ProcessTaskMapper taskMapper;
+    private final ProcessTaskCandidateMapper candidateMapper;
     private final ProcessInstanceMapper instanceMapper;
     private final ProcessHistoryMapper historyMapper;
     private final ProcessEventPublisher eventPublisher;
 
     public ProcessTimeoutEscalationServiceImpl(ProcessTaskMapper taskMapper,
+                                               ProcessTaskCandidateMapper candidateMapper,
                                                ProcessInstanceMapper instanceMapper,
                                                ProcessHistoryMapper historyMapper,
                                                ProcessEventPublisher eventPublisher) {
         this.taskMapper = taskMapper;
+        this.candidateMapper = candidateMapper;
         this.instanceMapper = instanceMapper;
         this.historyMapper = historyMapper;
         this.eventPublisher = eventPublisher;
@@ -57,11 +62,21 @@ public class ProcessTimeoutEscalationServiceImpl implements ProcessTimeoutEscala
 
         String eventId = REQUEST_PREFIX + taskId;
         historyMapper.insert(history(instance, task, eventId));
-        eventPublisher.publishTaskEscalated(new ProcessTaskEscalatedEvent(
-                eventId, instance.getId(), taskId, instance.getProcessType(), instance.getBusinessKey(),
-                instance.getTitle(), instance.getApplicantUserId(), task.getAssigneeUserId(),
-                task.getDueTime(), escalatedAt));
+        ProcessTaskEscalatedEvent event = task.getAssigneeUserId() == null
+                ? new ProcessTaskEscalatedEvent(eventId, instance.getId(), taskId,
+                instance.getProcessType(), instance.getBusinessKey(), instance.getTitle(),
+                instance.getApplicantUserId(), recipients(task), task.getDueTime(), escalatedAt)
+                : new ProcessTaskEscalatedEvent(eventId, instance.getId(), taskId,
+                instance.getProcessType(), instance.getBusinessKey(), instance.getTitle(),
+                instance.getApplicantUserId(), task.getAssigneeUserId(), task.getDueTime(), escalatedAt);
+        eventPublisher.publishTaskEscalated(event);
         return true;
+    }
+
+    private List<Long> recipients(ProcessTask task) {
+        return task.getAssigneeUserId() == null
+                ? candidateMapper.selectUserIdsByTaskId(task.getId())
+                : List.of(task.getAssigneeUserId());
     }
 
     private ProcessHistory history(ProcessInstance instance, ProcessTask task, String requestId) {

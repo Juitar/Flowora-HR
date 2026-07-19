@@ -17,6 +17,7 @@ class ProcessMapperAnnotationTests {
             Configuration configuration = new Configuration();
             configuration.addMapper(ProcessInstanceMapper.class);
             configuration.addMapper(ProcessTaskMapper.class);
+            configuration.addMapper(ProcessTaskCandidateMapper.class);
             configuration.addMapper(ProcessHistoryMapper.class);
             configuration.addMapper(ProcessOutboxEventMapper.class);
         }).doesNotThrowAnyException();

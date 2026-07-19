@@ -8,6 +8,8 @@ import com.flowora.hr.modules.process.port.ApprovalActorResolver;
 import com.flowora.hr.modules.transfer.service.TransferApprovalApplicationService;
 import org.springframework.stereotype.Component;
 
+import java.util.List;
+
 @Component
 public class DirectManagerApprovalActorResolver implements ApprovalActorResolver {
     private final EmployeeDirectoryService employeeDirectoryService;
@@ -25,14 +27,14 @@ public class DirectManagerApprovalActorResolver implements ApprovalActorResolver
     }
 
     @Override
-    public ResolvedApprovalActor resolve(ProcessInstance instance, ApprovalNodeDefinition node) {
+    public List<ResolvedApprovalActor> resolveCandidates(ProcessInstance instance, ApprovalNodeDefinition node) {
         Long subjectEmployeeId = instance.getApplicantEmployeeId();
         if ("EMP_FLOW".equals(instance.getBusinessModule()) && instance.getBusinessId() != null) {
             subjectEmployeeId = transfers.getApprovalContext(instance.getBusinessId()).targetEmployeeId();
         }
         EmployeeDirectoryService.ApprovalCandidate candidate =
                 employeeDirectoryService.resolveDirectManager(subjectEmployeeId);
-        return candidate == null ? null
-                : new ResolvedApprovalActor(candidate.userId(), candidate.employeeId(), candidate.displayName());
+        return candidate == null ? List.of() : List.of(
+                new ResolvedApprovalActor(candidate.userId(), candidate.employeeId(), candidate.displayName()));
     }
 }
