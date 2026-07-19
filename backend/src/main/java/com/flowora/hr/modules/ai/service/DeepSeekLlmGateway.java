@@ -141,9 +141,6 @@ final class DeepSeekLlmGateway implements LlmGateway {
         if (stream) {
             request.putObject("thinking").put("type", "enabled");
         } else {
-            // Planning is machine-to-machine. JSON mode prevents a prose answer from being
-            // mistaken for a tool decision and keeps its hidden reasoning out of the response.
-            request.putObject("response_format").put("type", "json_object");
             request.putObject("thinking").put("type", "disabled");
             request.put("temperature", 0.1D);
         }

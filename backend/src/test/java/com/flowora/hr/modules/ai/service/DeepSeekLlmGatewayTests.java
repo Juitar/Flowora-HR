@@ -1,5 +1,6 @@
 package com.flowora.hr.modules.ai.service;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
@@ -12,6 +13,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 class DeepSeekLlmGatewayTests {
     private final ObjectMapper json = new ObjectMapper();
@@ -46,6 +48,35 @@ class DeepSeekLlmGatewayTests {
             assertEquals("auto", sent.path("tool_choice").asText());
             assertEquals("flowora_employee_summary", sent.path("tools").path(0).path("function").path("name").asText());
             assertTrue(sent.path("response_format").isMissingNode());
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void allowsPlainTextForDraftFieldExpansion() throws Exception {
+        AtomicReference<String> requestBody = new AtomicReference<>();
+        HttpServer server = HttpServer.create(new InetSocketAddress(0), 0);
+        server.createContext("/chat/completions", exchange -> {
+            requestBody.set(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            byte[] response = "{\"choices\":[{\"message\":{\"content\":\"因个人职业规划调整，现申请办理离职手续。\"}}]}"
+                    .getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().set("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, response.length);
+            exchange.getResponseBody().write(response);
+            exchange.close();
+        });
+        server.start();
+        try {
+            DeepSeekLlmGateway gateway = new DeepSeekLlmGateway(
+                    "http://localhost:" + server.getAddress().getPort(), "test-key", "deepseek-chat", Duration.ofSeconds(3));
+
+            String result = gateway.complete("r2", "只输出润色文本", "跳槽").orElseThrow();
+
+            assertEquals("因个人职业规划调整，现申请办理离职手续。", result);
+            JsonNode sent = json.readTree(requestBody.get());
+            assertFalse(sent.has("response_format"));
+            assertEquals("disabled", sent.path("thinking").path("type").asText());
         } finally {
             server.stop(0);
         }

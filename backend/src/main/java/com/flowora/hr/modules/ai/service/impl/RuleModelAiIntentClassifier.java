@@ -109,6 +109,8 @@ public class RuleModelAiIntentClassifier implements AiIntentClassifier {
         resignationProperties.withObject("resignReason").putArray("enum").add("VOLUNTARY").add("INVOLUNTARY");
         resignationProperties.withObject("resignReason")
                 .put("description", "离职原因分类：员工主动提出为 VOLUNTARY，组织提出为 INVOLUNTARY；不确定时不填写");
+        resignationProperties.withObject("resignType")
+                .put("description", "用户明确说明的具体离职类型；不得填写 VOLUNTARY、INVOLUNTARY、主动离职或非自愿离职，不确定时不填写");
         resignationProperties.withObject("detailReason")
                 .put("description", "用户表达的具体原因，可先保留简短原意；服务端会在不添加事实的前提下润色");
         definitions.add(new LlmGateway.ToolSpec(RESIGNATION_DRAFT_FUNCTION,

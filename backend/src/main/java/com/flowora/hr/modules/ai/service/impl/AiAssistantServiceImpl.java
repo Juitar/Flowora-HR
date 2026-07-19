@@ -527,12 +527,30 @@ public class AiAssistantServiceImpl implements AiAssistantService {
                         : ((ObjectNode) decision.slots()).deepCopy(), decision.modelClassified());
         ObjectNode resolvedSlots = (ObjectNode) resolved.slots();
         resolvedSlots.put("employeeId", employeeId);
+        normalizeResignationFields(resolvedSlots);
         expandResignationReason(active.message.getRequestId(), resolvedSlots);
         AiActionDraft draft = createDraft(active.message.getSessionId(), active.message.getId(), "RESIGNATION_DRAFT",
                 "transfer", "MEDIUM", draftPayload(resolved, question));
         publishDraftAction(active, draft);
         return Orchestration.direct("已为 " + candidates.get(0).path("name").asText("该员工")
                 + " 创建离职申请草稿。采用后会打开原离职表单，请补全离职日期、类型、交接人和原因后再提交。", "SUCCESS");
+    }
+
+    private void normalizeResignationFields(ObjectNode slots) {
+        String category = normalizedResignationCategory(slots.path("resignReason").asText(""));
+        String type = slots.path("resignType").asText("").trim();
+        if (category == null) category = normalizedResignationCategory(type);
+        if (category == null) slots.remove("resignReason");
+        else slots.put("resignReason", category);
+        if (normalizedResignationCategory(type) != null) slots.remove("resignType");
+    }
+
+    private String normalizedResignationCategory(String value) {
+        return switch (Objects.toString(value, "").trim().toUpperCase(java.util.Locale.ROOT)) {
+            case "VOLUNTARY", "主动离职" -> "VOLUNTARY";
+            case "INVOLUNTARY", "非自愿离职" -> "INVOLUNTARY";
+            default -> null;
+        };
     }
 
     private void expandResignationReason(String requestId, ObjectNode slots) {

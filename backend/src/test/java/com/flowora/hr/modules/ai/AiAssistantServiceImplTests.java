@@ -269,7 +269,7 @@ class AiAssistantServiceImplTests {
     @Test
     void resolvesADuplicateEmployeeByVisibleDepartmentBeforeCreatingAResignationDraft() throws Exception {
         prepareResignationStream(new AiIntentDecision(AiIntentType.RESIGNATION_DRAFT, 0.95D,
-                new com.fasterxml.jackson.databind.ObjectMapper().readTree("{\"operation\":\"CREATE\",\"employeeQuery\":\"林正远\",\"departmentName\":\"总公司\",\"detailReason\":\"跳槽\"}"), true));
+                new com.fasterxml.jackson.databind.ObjectMapper().readTree("{\"operation\":\"CREATE\",\"employeeQuery\":\"林正远\",\"departmentName\":\"总公司\",\"resignType\":\"VOLUNTARY\",\"detailReason\":\"跳槽\"}"), true));
         when(tools.execute(any(), anyString(), eq("employee.search"), any(), any())).thenReturn(new BusinessTool.ToolResult("SUCCESS",
                 new com.fasterxml.jackson.databind.ObjectMapper().readTree("{\"count\":2,\"candidates\":["
                         + "{\"employeeId\":88,\"employeeNo\":\"202601002\",\"name\":\"林正远\",\"departmentName\":\"总公司\",\"positionName\":\"CEO\"},"
@@ -282,6 +282,8 @@ class AiAssistantServiceImplTests {
         verify(drafts, timeout(TimeUnit.SECONDS.toMillis(1))).insert(org.mockito.ArgumentMatchers.<AiActionDraft>argThat(draft ->
                 draft.getBusinessPayload().contains("\"employeeId\":88")
                         && draft.getBusinessPayload().contains("\"detailReason\":\"因个人职业发展规划调整，拟寻求新的发展机会，现申请办理主动离职。\"")
+                        && draft.getBusinessPayload().contains("\"resignReason\":\"VOLUNTARY\"")
+                        && !draft.getBusinessPayload().contains("resignType")
                         && !draft.getBusinessPayload().contains("departmentName")));
     }
 
