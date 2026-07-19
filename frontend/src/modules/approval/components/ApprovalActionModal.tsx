@@ -2,6 +2,7 @@ import { CheckCircleOutlined, CloseCircleOutlined, InboxOutlined, NotificationOu
 import { Alert, Button, Input, Modal, Upload, Typography } from 'antd'
 import { useEffect, useState } from 'react'
 import type { ProcessDetail } from '../types'
+import { approverFieldLabel, approverNames } from '../approverDisplay'
 
 export type ApprovalAction = 'APPROVE' | 'REJECT' | 'CANCEL' | 'URGE'
 
@@ -51,7 +52,7 @@ export function ApprovalActionModal({ action, detail, loading, onCancel, onConfi
 
     {action === 'URGE' ? <div className="urge-confirm-grid">
       <div><span>审批单号</span><strong>{detail?.businessKey || '-'}</strong></div>
-      <div><span>当前审批人</span><strong>{detail?.currentTask?.nodeName || '-'}</strong></div>
+      <div><span>{approverFieldLabel(detail?.currentApproval)}</span><strong>{approverNames(detail?.currentApproval)}</strong></div>
       <div><span>最近催办时间</span><strong>{urgePolicy?.lastUrgedAt ? new Date(urgePolicy.lastUrgedAt).toLocaleString('zh-CN', { hour12: false }) : '尚未催办'}</strong></div>
       <div><span>剩余催办次数</span><strong>{urgePolicy ? Math.max(0, urgePolicy.maxTimes - urgePolicy.usedTimes) : '-'}</strong></div>
     </div> : <div className="approval-modal-field">
