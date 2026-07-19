@@ -93,7 +93,7 @@ public class ToolRegistry {
         if (tool == null) return new BusinessTool.ToolResult("BLOCKED", null, null, "TOOL_UNKNOWN");
         if (!tool.authorized(user)) return new BusinessTool.ToolResult("BLOCKED", null, null, "TOOL_PERMISSION_DENIED");
         try {
-            var timeout = budget.reserveCall();
+            var timeout = budget.reserveCall(tool.timeout());
             CompletableFuture<BusinessTool.ToolResult> call = CompletableFuture.supplyAsync(() -> tool.execute(user, input), executor);
             try {
                 return call.get(timeout.toNanos(), TimeUnit.NANOSECONDS);

@@ -14,6 +14,7 @@ import org.springframework.security.task.DelegatingSecurityContextAsyncTaskExecu
 
 import java.util.List;
 import java.util.Set;
+import java.time.Duration;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -168,6 +169,17 @@ class ToolRegistryTests {
 
         assertEquals("BLOCKED", result.status());
         assertEquals("TOOL_DATA_UNAVAILABLE", result.warning());
+    }
+
+    @Test
+    void honorsADeclaredToolTimeoutWithoutExceedingTheTotalBudget() {
+        ToolExecutionBudget budget = new ToolExecutionBudget(1, 1, Duration.ofSeconds(3), Duration.ofSeconds(6));
+        budget.beginRound();
+
+        Duration timeout = budget.reserveCall(Duration.ofSeconds(6));
+
+        assertTrue(timeout.compareTo(Duration.ofSeconds(3)) > 0);
+        assertTrue(timeout.compareTo(Duration.ofSeconds(6)) <= 0);
     }
 
     private String exhaustBudget(ToolExecutionBudget budget) {

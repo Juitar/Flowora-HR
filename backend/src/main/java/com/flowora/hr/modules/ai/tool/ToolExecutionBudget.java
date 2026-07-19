@@ -31,10 +31,16 @@ public final class ToolExecutionBudget {
     }
 
     public synchronized Duration reserveCall() {
+        return reserveCall(perCallTimeout);
+    }
+
+    public synchronized Duration reserveCall(Duration requestedTimeout) {
         if (rounds == 0 || ++calls > maxCalls) throw new BudgetExceededException();
         long remaining = remainingNanos();
         if (remaining <= 0) throw new BudgetExceededException();
-        return Duration.ofNanos(Math.min(perCallTimeout.toNanos(), remaining));
+        Duration requested = requestedTimeout == null || requestedTimeout.isNegative() || requestedTimeout.isZero()
+                ? perCallTimeout : requestedTimeout;
+        return Duration.ofNanos(Math.min(requested.toNanos(), remaining));
     }
 
     private long remainingNanos() {
