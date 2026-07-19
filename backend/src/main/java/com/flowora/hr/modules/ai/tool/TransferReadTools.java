@@ -15,6 +15,13 @@ import java.util.Map;
 public final class TransferReadTools {
     private TransferReadTools() { }
     private static Long id(JsonNode input) { if (input == null || !input.path("processId").canConvertToLong()) return null; long id = input.path("processId").asLong(); return id > 0 ? id : null; }
+    private static Long resolveId(JsonNode input, TransferApplicationService transfers) {
+        Long id = id(input); if (id != null) return id;
+        String processNo = input == null ? "" : input.path("processNo").asText("").trim();
+        if (processNo.isBlank()) return null;
+        var page = transfers.page(new TransferListQuery(null, null, 1, 200, "updateTime", "DESC"));
+        return page.getRecords().stream().filter(item -> processNo.equalsIgnoreCase(item.processNo())).map(item -> item.processId()).findFirst().orElse(null);
+    }
     private static BusinessTool.ToolResult result(ObjectMapper json, Object data, String evidence, String route, String label) {
         return new BusinessTool.ToolResult("SUCCESS", json.valueToTree(data), evidence, null).withActions(List.of(Map.of("type", "NAVIGATE", "label", label, "route", route)));
     }
@@ -33,7 +40,8 @@ public final class TransferReadTools {
         @Override public String code() { return "transfer.instanceSummary"; }
         @Override public String requiredAuthority() { return "emp-flow:transfer:view"; }
         @Override public String description() { return "读取权限范围内入转调离流程摘要"; }
-        @Override public ToolResult execute(CurrentUser user, JsonNode input) { Long id = id(input); return id == null ? new ToolResult("BLOCKED", null, null, "TOOL_INPUT_REQUIRED") : result(json, transfers.detail(id), "transfer:instance:" + id, "/hr/flows/" + id, "查看异动流程"); }
+        @Override public String inputSchema() { return "{\"type\":\"object\",\"properties\":{\"processId\":{\"type\":\"integer\"},\"processNo\":{\"type\":\"string\"}}}"; }
+        @Override public ToolResult execute(CurrentUser user, JsonNode input) { Long id = resolveId(input, transfers); return id == null ? new ToolResult("BLOCKED", null, null, "TOOL_INPUT_REQUIRED") : result(json, transfers.detail(id), "transfer:instance:" + id, "/hr/flows/" + id, "查看异动流程"); }
     }
     @Component @RequiredArgsConstructor
     public static class StagnationSummaryTool implements BusinessTool {

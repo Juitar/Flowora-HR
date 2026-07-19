@@ -6,6 +6,7 @@ import com.flowora.hr.common.security.CurrentUser;
 import com.flowora.hr.modules.organization.dto.MergeDepartmentPreviewRequest;
 import com.flowora.hr.modules.organization.service.DepartmentService;
 import com.flowora.hr.modules.organization.service.OrganizationCommandService;
+import com.flowora.hr.modules.organization.service.OrganizationQueryService;
 import com.flowora.hr.modules.organization.service.PositionService;
 import com.flowora.hr.modules.organization.vo.DepartmentVO;
 import com.flowora.hr.modules.organization.vo.PositionVO;
@@ -15,6 +16,7 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.time.LocalDateTime;
 
 /** Read-only organization lookup and merge precheck tools. */
 public final class OrganizationReadTools {
@@ -26,6 +28,24 @@ public final class OrganizationReadTools {
         return value > 0 ? value : null;
     }
 
+    private static Long departmentId(JsonNode input, String idField, String nameField, OrganizationQueryService organizations) {
+        Long id = id(input, idField);
+        if (id != null) return id;
+        String name = input == null ? "" : input.path(nameField).asText("").trim();
+        if (name.isBlank()) return null;
+        List<com.flowora.hr.modules.organization.vo.DepartmentVO> matches = new java.util.ArrayList<>();
+        collect(organizations.departmentTree(LocalDateTime.now()), name, matches);
+        return matches.size() == 1 ? matches.getFirst().id() : null;
+    }
+
+    private static void collect(List<com.flowora.hr.modules.organization.vo.DepartmentVO> items, String name,
+                                List<com.flowora.hr.modules.organization.vo.DepartmentVO> matches) {
+        for (var item : items) {
+            if (name.equals(item.name()) || name.equalsIgnoreCase(item.code())) matches.add(item);
+            if (item.children() != null) collect(item.children(), name, matches);
+        }
+    }
+
     private static BusinessTool.ToolResult result(ObjectMapper json, Object data, String evidence, List<Map<String, Object>> actions) {
         return new BusinessTool.ToolResult("SUCCESS", json.valueToTree(data), evidence, null).withActions(actions);
     }
@@ -34,14 +54,15 @@ public final class OrganizationReadTools {
     @RequiredArgsConstructor
     public static class DepartmentSummaryTool implements BusinessTool {
         private final DepartmentService departments;
+        private final OrganizationQueryService organizations;
         private final ObjectMapper json;
         @Override public String code() { return "org.departmentSummary"; }
         @Override public String description() { return "读取部门摘要"; }
         @Override public String requiredAuthority() { return "org:dept:view"; }
         @Override public String dataScopePolicy() { return "ORIGINAL_ORGANIZATION_SCOPE"; }
-        @Override public String inputSchema() { return "{\"type\":\"object\",\"properties\":{\"departmentId\":{\"type\":\"integer\"}},\"required\":[\"departmentId\"]}"; }
+        @Override public String inputSchema() { return "{\"type\":\"object\",\"properties\":{\"departmentId\":{\"type\":\"integer\"},\"departmentName\":{\"type\":\"string\"}}}"; }
         @Override public ToolResult execute(CurrentUser user, JsonNode input) {
-            Long departmentId = id(input, "departmentId");
+            Long departmentId = departmentId(input, "departmentId", "departmentName", organizations);
             if (departmentId == null) return new ToolResult("BLOCKED", null, null, "TOOL_INPUT_REQUIRED");
             DepartmentVO value = departments.get(departmentId);
             Map<String, Object> data = new LinkedHashMap<>();
@@ -78,14 +99,15 @@ public final class OrganizationReadTools {
     @RequiredArgsConstructor
     public static class MergePreviewTool implements BusinessTool {
         private final OrganizationCommandService organization;
+        private final OrganizationQueryService organizations;
         private final ObjectMapper json;
         @Override public String code() { return "org.mergePreview"; }
         @Override public String description() { return "预检两个部门的合并影响，不执行合并"; }
         @Override public String requiredAuthority() { return "org:dept:merge"; }
         @Override public String riskLevel() { return "READ_ONLY_PRECHECK"; }
-        @Override public String inputSchema() { return "{\"type\":\"object\",\"properties\":{\"sourceId\":{\"type\":\"integer\"},\"targetId\":{\"type\":\"integer\"}},\"required\":[\"sourceId\",\"targetId\"]}"; }
+        @Override public String inputSchema() { return "{\"type\":\"object\",\"properties\":{\"sourceId\":{\"type\":\"integer\"},\"targetId\":{\"type\":\"integer\"},\"sourceName\":{\"type\":\"string\"},\"targetName\":{\"type\":\"string\"}}}"; }
         @Override public ToolResult execute(CurrentUser user, JsonNode input) {
-            Long sourceId = id(input, "sourceId"); Long targetId = id(input, "targetId");
+            Long sourceId = departmentId(input, "sourceId", "sourceName", organizations); Long targetId = departmentId(input, "targetId", "targetName", organizations);
             if (sourceId == null || targetId == null || sourceId.equals(targetId)) return new ToolResult("BLOCKED", null, null, "TOOL_INPUT_INVALID");
             var value = organization.previewMerge(new MergeDepartmentPreviewRequest(sourceId, targetId));
             return result(json, Map.of("sourceDepartmentId", sourceId, "targetDepartmentId", targetId,

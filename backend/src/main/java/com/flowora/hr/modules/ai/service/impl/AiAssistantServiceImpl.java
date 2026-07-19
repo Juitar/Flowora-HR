@@ -349,10 +349,13 @@ public class AiAssistantServiceImpl implements AiAssistantService {
         ToolExecutionBudget budget = new ToolExecutionBudget(settings.maxToolRounds(), settings.maxToolCalls(),
                 settings.toolCallTimeout(), settings.totalToolTimeout());
         budget.beginRound();
+        ObjectNode input = (ObjectNode) toolInput(active.context, decision, question);
+        Orchestration employeeResolution = resolveEmployeeReference(active, toolCode, decision, input, budget);
+        if (employeeResolution != null) return employeeResolution;
         publishTool(active, "tool.start", toolCode, "RUNNING", null);
         active.message.setToolCalls(objectMapper.writeValueAsString(List.of(toolCode)));
         BusinessTool.ToolResult result = tools.execute(users.currentUser(), active.context.route(), toolCode,
-                toolInput(active.context, decision, question), budget);
+                input, budget);
         publishTool(active, "tool.end", toolCode, result.status(), result.warning());
         if (!"SUCCESS".equals(result.status())) metrics.toolFailure(moduleOf(active.context.route()), toolCode, result.status());
         if (result.evidence() != null) {
@@ -371,13 +374,33 @@ public class AiAssistantServiceImpl implements AiAssistantService {
         if ("self.todos".equals(toolCode) && tools.availableTo(users.currentUser(), "notification.unreadSummary")) {
             publishTool(active, "tool.start", "notification.unreadSummary", "RUNNING", null);
             BusinessTool.ToolResult notification = tools.execute(users.currentUser(), active.context.route(),
-                    "notification.unreadSummary", toolInput(active.context, decision, question), budget);
+                    "notification.unreadSummary", input, budget);
             publishTool(active, "tool.end", "notification.unreadSummary", notification.status(), notification.warning());
             if (notification.evidence() != null) publish(active, "evidence", nextEvent(active, "STREAMING", null, null,
                     null, Map.of("source", notification.evidence()), null, null));
             publishToolActions(active, "notification.unreadSummary", notification);
         }
         return Orchestration.direct(toolResponse(toolCode, result.data()), "SUCCESS");
+    }
+
+    private Orchestration resolveEmployeeReference(ActiveStream active, String toolCode, AiIntentDecision decision,
+                                                   ObjectNode input, ToolExecutionBudget budget) throws Exception {
+        if (!Set.of("employee.summary", "employee.completeness", "employee.changeSummary").contains(toolCode)
+                || input.path("employeeId").canConvertToLong()) return null;
+        String query = decision.slots() == null ? "" : decision.slots().path("employeeQuery").asText("").trim();
+        if (query.isBlank()) return null;
+        publishTool(active, "tool.start", "employee.search", "RUNNING", null);
+        ObjectNode searchInput = objectMapper.createObjectNode().put("keyword", query.length() > 64 ? query.substring(0, 64) : query);
+        BusinessTool.ToolResult search = tools.execute(users.currentUser(), active.context.route(), "employee.search", searchInput, budget);
+        publishTool(active, "tool.end", "employee.search", search.status(), search.warning());
+        if (!"SUCCESS".equals(search.status())) return Orchestration.direct(toolUnavailableResponse("employee.search", search.status(), search.warning()), "PARTIAL_SUCCESS");
+        JsonNode candidates = search.data().path("candidates");
+        if (candidates.size() != 1 || !candidates.get(0).path("employeeId").canConvertToLong()) {
+            publishToolActions(active, "employee.search", search);
+            return Orchestration.direct(candidates.isEmpty() ? "在你当前可查看的数据范围内没有找到该员工。" : "找到多位匹配员工，请先选择要查看的员工。", "PARTIAL_SUCCESS");
+        }
+        input.put("employeeId", candidates.get(0).path("employeeId").asLong());
+        return null;
     }
 
     private void publishDraftAction(ActiveStream active, AiActionDraft draft) throws Exception {
@@ -564,7 +587,8 @@ public class AiAssistantServiceImpl implements AiAssistantService {
             return response.toString();
         }
         if ("employee.summary".equals(toolCode)) {
-            return "已读取该员工在你权限范围内的档案摘要。可通过下方操作进入原页面查看受控详情。";
+            return "员工档案摘要：" + data.path("name").asText("--") + "（" + data.path("employeeNo").asText("--") + "），账号状态 "
+                    + data.path("accountStatus").asText("--") + "，员工状态 " + data.path("status").asText("--") + "。";
         }
         if ("employee.completeness".equals(toolCode)) {
             JsonNode missing = data.path("missingFields");
@@ -598,6 +622,12 @@ public class AiAssistantServiceImpl implements AiAssistantService {
             int unread = data.path("unread").asInt(0);
             return unread == 0 ? "暂时没有未读通知。" : "你有 " + unread + " 条未读通知。";
         }
+        if ("auth.mySecuritySummary".equals(toolCode)) return "账号安全摘要：账号状态 " + data.path("accountStatus").asText("--") + "，员工状态 " + data.path("employeeStatus").asText("--") + "。";
+        if ("auth.myLoginSummary".equals(toolCode)) return data.path("count").asInt(0) == 0 ? "最近没有可展示的登录记录。" : "最近 " + data.path("count").asInt() + " 次登录均已按安全策略脱敏展示。";
+        if ("permission.myCapabilitySummary".equals(toolCode)) return "你当前有 " + data.path("permissionCount").asInt(0) + " 项权限，角色：" + data.path("roles").toString() + "，数据范围：" + data.path("dataScope").asText("--") + "。";
+        if ("org.departmentSummary".equals(toolCode)) return "部门摘要：" + data.path("name").asText("--") + "，负责人 " + data.path("managerName").asText("未设置") + "，员工 " + data.path("employeeCount").asLong(0) + " 人。";
+        if ("org.mergePreview".equals(toolCode)) return "合并预检：将影响 " + data.path("affectedEmployeeCount").asLong(0) + " 名员工和 " + data.path("childDepartmentCount").asLong(0) + " 个子部门；未执行任何合并。";
+        if ("transfer.instanceSummary".equals(toolCode)) return "已读取该人事流程摘要。可通过下方操作查看受控详情。";
         if ("profile.mySummary".equals(toolCode)) {
             return "已读取你的真实档案摘要。当前账号状态：" + data.path("accountStatus").asText("未知")
                     + "，员工状态：" + data.path("status").asText("未知") + "。";
@@ -660,6 +690,10 @@ public class AiAssistantServiceImpl implements AiAssistantService {
             if (slots.path("hours").canConvertToInt()) input.put("hours", Math.max(24, Math.min(168, slots.path("hours").asInt())));
             String key = slots.path("key").asText("").trim();
             if (key.matches("[A-Za-z][A-Za-z0-9_.-]{1,63}")) input.put("key", key);
+            for (String field : List.of("departmentName", "sourceName", "targetName", "processNo")) {
+                String value = slots.path(field).asText("").trim();
+                if (!value.isBlank() && value.length() <= 80) input.put(field, value);
+            }
         }
         if (slots != null && slots.path("employeeId").canConvertToLong() && slots.path("employeeId").asLong() > 0) {
             input.put("employeeId", slots.path("employeeId").asLong());
