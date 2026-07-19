@@ -62,7 +62,7 @@ class AlternativePermissionScopeTests {
         ReportController controller = new ReportController(mock(ReportDashboardService.class),
                 mock(ReportInteractiveQueryService.class), mock(ReportExportTaskService.class),
                 mock(ReportExportQueryService.class), mock(ReportDataQualityQueryService.class),
-                mock(ReportDataQualityIssueService.class), provider);
+                mock(ReportDataQualityIssueService.class), provider, mock(ObjectProvider.class));
 
         controller.salaryCost("2026-07", "ACTUAL", List.of(7L), 1, 20);
 

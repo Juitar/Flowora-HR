@@ -14,6 +14,7 @@ import com.flowora.hr.modules.report.integration.ReportEmployeeDimensionSource;
 import com.flowora.hr.modules.report.integration.ReportOrganizationGateway;
 import com.flowora.hr.modules.report.service.ReportDataQualityValidator;
 import com.flowora.hr.modules.report.service.ReportExportDataProvider;
+import com.flowora.hr.modules.report.service.ReportHistoricalEmployeePolicy;
 import com.flowora.hr.modules.report.service.ReportQueryParameterParser;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
@@ -59,19 +60,27 @@ public class AttendanceMonthlyExportDataProvider implements ReportExportDataProv
     @Override
     public ReportExportPayload load(ReportExportTask task, Map<String, Object> queryParams) {
         String month = parser.month(queryParams);
-        List<Long> employeeIds = parser.employeeIds(queryParams);
+        List<Long> authorizedEmployeeIds = parser.employeeIds(queryParams);
+        ReportEmployeeDimensionGateway employeeGateway = employeeGatewayProvider.getIfAvailable();
+        if (employeeGateway == null) throw new IllegalStateException("员工摘要查询契约尚未装配");
+        List<ReportEmployeeDimensionSource> dimensions = queryDimensions(
+                employeeGateway, authorizedEmployeeIds, month, task.getRequesterId());
+        List<DataQualityViolation> violations = new ArrayList<>();
+        Map<Long, ReportEmployeeDimensionSource> authorizedDimensions = indexDimensions(
+                dimensions, new HashSet<>(authorizedEmployeeIds), violations);
+        java.time.LocalDateTime effectiveTime = YearMonth.parse(month).atEndOfMonth().atTime(23, 59, 59);
+        List<Long> employeeIds = authorizedEmployeeIds.stream()
+                .filter(employeeId -> ReportHistoricalEmployeePolicy.eligibleAt(
+                        authorizedDimensions.get(employeeId), effectiveTime))
+                .toList();
+        Map<Long, ReportEmployeeDimensionSource> dimensionByEmployee = new LinkedHashMap<>();
+        employeeIds.forEach(employeeId -> dimensionByEmployee.put(
+                employeeId, authorizedDimensions.get(employeeId)));
         ConfirmedMonthlySummaryQuery query = new ConfirmedMonthlySummaryQuery();
         query.setSummaryMonth(month);
         query.setEmployeeIds(employeeIds);
         List<ConfirmedMonthlySummary> queriedSummaries = attendanceService.queryConfirmed(query);
         List<ConfirmedMonthlySummary> summaries = queriedSummaries == null ? List.of() : queriedSummaries;
-        ReportEmployeeDimensionGateway employeeGateway = employeeGatewayProvider.getIfAvailable();
-        if (employeeGateway == null) throw new IllegalStateException("员工摘要查询契约尚未装配");
-        List<ReportEmployeeDimensionSource> dimensions = queryDimensions(
-                employeeGateway, employeeIds, month, task.getRequesterId());
-        List<DataQualityViolation> violations = new ArrayList<>();
-        Map<Long, ReportEmployeeDimensionSource> dimensionByEmployee = indexDimensions(
-                dimensions, new HashSet<>(employeeIds), violations);
         Map<Long, ConfirmedMonthlySummary> summaryByEmployee = new HashMap<>();
         for (ConfirmedMonthlySummary summary : summaries) {
             if (summaryByEmployee.putIfAbsent(summary.getEmployeeId(), summary) != null) {
@@ -79,11 +88,13 @@ public class AttendanceMonthlyExportDataProvider implements ReportExportDataProv
                         "DUPLICATE_SOURCE", "员工存在重复考勤月报"));
             }
         }
-        for (Long employeeId : employeeIds) {
-            if (!dimensionByEmployee.containsKey(employeeId)) {
+        for (Long employeeId : authorizedEmployeeIds) {
+            if (!authorizedDimensions.containsKey(employeeId)) {
                 violations.add(new DataQualityViolation("EMPLOYEE", "EMPLOYEE_SUMMARY", employeeId,
                         null, "REQUIRED_ASSOCIATION", "ERROR", "员工摘要缺失"));
             }
+        }
+        for (Long employeeId : employeeIds) {
             if (!summaryByEmployee.containsKey(employeeId)) {
                 ReportEmployeeDimensionSource dimension = dimensionByEmployee.get(employeeId);
                 violations.add(new DataQualityViolation("ATTENDANCE", "ATT_MONTHLY_SUMMARY_MISSING", employeeId,

@@ -4,6 +4,7 @@ import com.flowora.hr.common.exception.BusinessException;
 import com.flowora.hr.common.result.Result;
 import com.flowora.hr.modules.report.dto.CreateReportExportCommand;
 import com.flowora.hr.modules.report.integration.ReportCurrentUserGateway;
+import com.flowora.hr.modules.report.integration.ReportExportAuthorizationGateway;
 import com.flowora.hr.modules.report.service.ReportDashboardService;
 import com.flowora.hr.modules.report.service.ReportDataQualityIssueService;
 import com.flowora.hr.modules.report.service.ReportDataQualityQueryService;
@@ -27,6 +28,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.LocalDateTime;
+import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -42,6 +44,7 @@ public class ReportController {
     private final ReportDataQualityQueryService qualityQueryService;
     private final ReportDataQualityIssueService qualityIssueService;
     private final ObjectProvider<ReportCurrentUserGateway> currentUserProvider;
+    private final ObjectProvider<ReportExportAuthorizationGateway> exportAuthorizationProvider;
 
     public ReportController(ReportDashboardService dashboardService,
                             ReportInteractiveQueryService interactiveQueryService,
@@ -49,7 +52,8 @@ public class ReportController {
                             ReportExportQueryService exportQueryService,
                             ReportDataQualityQueryService qualityQueryService,
                             ReportDataQualityIssueService qualityIssueService,
-                            ObjectProvider<ReportCurrentUserGateway> currentUserProvider) {
+                            ObjectProvider<ReportCurrentUserGateway> currentUserProvider,
+                            ObjectProvider<ReportExportAuthorizationGateway> exportAuthorizationProvider) {
         this.dashboardService = dashboardService;
         this.interactiveQueryService = interactiveQueryService;
         this.exportTaskService = exportTaskService;
@@ -57,6 +61,7 @@ public class ReportController {
         this.qualityQueryService = qualityQueryService;
         this.qualityIssueService = qualityIssueService;
         this.currentUserProvider = currentUserProvider;
+        this.exportAuthorizationProvider = exportAuthorizationProvider;
     }
 
     @GetMapping("/dashboard/hr")
@@ -169,8 +174,13 @@ public class ReportController {
         ReportCurrentUserGateway user = current();
         List<Long> requested = numbers(query.get("employeeIds"), "员工");
         List<Long> requestedDepartments = numbers(query.get("departmentIds"), "部门");
-        query.put("employeeIds", user.resolveEmployeeScope(permission, requested));
-        query.put("departmentIds", user.resolveDepartmentScope(permission, requestedDepartments));
+        LocalDateTime effectiveTime = reportEffectiveTime(query);
+        ReportExportAuthorizationGateway authorization = exportAuthorizationProvider.getIfAvailable();
+        if (authorization == null) throw new BusinessException(2_12_002, "报表导出权限复核契约尚未装配");
+        query.put("employeeIds", authorization.resolveEmployeeScope(user.currentUserId(), permission,
+                requested, effectiveTime, input.requestId() + ":CREATE_EMPLOYEE_SCOPE"));
+        query.put("departmentIds", authorization.resolveDepartmentScope(user.currentUserId(), permission,
+                requestedDepartments, effectiveTime, input.requestId() + ":CREATE_DEPARTMENT_SCOPE"));
         var task = exportTaskService.create(new CreateReportExportCommand(input.reportType(),
                 user.currentUserId(), input.requestId(), query));
         return Result.success(exportQueryService.get(task.getId()));
@@ -218,6 +228,17 @@ public class ReportController {
             case "HR_OVERVIEW" -> "report:hr:view";
             default -> "report:attendance:export";
         };
+    }
+
+    private LocalDateTime reportEffectiveTime(Map<String, Object> query) {
+        Object value = query.containsKey("summaryMonth") ? query.get("summaryMonth")
+                : query.get("salaryMonth");
+        if (value == null) value = query.get("month");
+        try {
+            return YearMonth.parse(String.valueOf(value)).atEndOfMonth().atTime(23, 59, 59);
+        } catch (RuntimeException exception) {
+            throw new BusinessException(2_12_002, "报表导出统计月份不合法");
+        }
     }
 
     private String grantedPermission(String... candidates) {
