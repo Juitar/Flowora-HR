@@ -23,7 +23,7 @@ import java.util.UUID;
 /** Salary-module contract: resolve salary permission before reading a minimal employee projection. */
 @Service
 public class SalaryEmployeeCandidateQueryServiceImpl implements SalaryEmployeeCandidateQueryService {
-    private static final String PERMISSION = "salary:batch:create";
+    private static final List<String> PERMISSIONS = List.of("salary:batch:create", "salary:account:manage");
     private static final Set<String> SUPPORTED_SCOPES = Set.of("ALL", "SALARY_RELATED", "DEPARTMENT", "DEPARTMENT_AND_DESCENDANTS");
 
     private final CurrentUserProvider currentUsers;
@@ -55,8 +55,12 @@ public class SalaryEmployeeCandidateQueryServiceImpl implements SalaryEmployeeCa
     private DataScopeContext salaryScope() {
         CurrentUser current = currentUsers.currentUser();
         if (current == null || current.userId() == null || current.employeeId() == null) throw forbidden();
+        String permission = PERMISSIONS.stream()
+                .filter(current::hasAuthority)
+                .findFirst()
+                .orElseThrow(this::forbidden);
         DataScopeContext scope = dataScopes.resolve(new DataScopeResolveRequest(
-                current.userId(), current.employeeId(), "SALARY", PERMISSION, null, null, null,
+                current.userId(), current.employeeId(), "SALARY", permission, null, null, null,
                 "salary-candidates-" + UUID.randomUUID()));
         if (!scope.allowed() || !SUPPORTED_SCOPES.contains(scope.scopeType())) throw forbidden();
         return scope;
