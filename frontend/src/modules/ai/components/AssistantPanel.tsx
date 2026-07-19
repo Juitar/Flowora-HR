@@ -10,6 +10,7 @@ import { aiApi, reconnectAiMessage, streamAiMessage, type AiCapabilities, type A
 import { createAiSendGate } from '../sendGate'
 import { acceptAiSequence } from '../streamSequence'
 import { buildAiPageContext } from '../pageContextRegistry'
+import { createAiSessionLoadGuard } from '../sessionLoadGuard'
 import { terminalState } from '../streamMachine'
 import { useAiAssistantStore, type AiStreamState } from '../store'
 
@@ -34,6 +35,7 @@ export function AssistantPanel({ open, onClose, onStateChange }: { open: boolean
   const [reportingMessageId, setReportingMessageId] = useState<string | null>(null)
   const [reportForm] = Form.useForm<{ reasonCode: string; comment?: string }>()
   const skipMessageLoadFor = useRef<string | null>(null)
+  const sessionLoadGuard = useRef(createAiSessionLoadGuard())
   const sendGate = useRef(createAiSendGate())
   const streamGeneration = useRef(0)
   const { activeSessionId, assistantMessageId: assistantId, streamState, drafts, pageContext,
@@ -47,8 +49,14 @@ export function AssistantPanel({ open, onClose, onStateChange }: { open: boolean
   ]
 
   const loadSessions = useCallback(async () => {
+    const loadToken = sessionLoadGuard.current.begin()
     setLoading(true); setError(null)
-    try { const next = await aiApi.sessions(); setSessions(next); if (activeSessionId && !next.some((item) => item.id === activeSessionId)) setActiveSessionId(null) }
+    try {
+      const next = await aiApi.sessions()
+      if (!sessionLoadGuard.current.isCurrent(loadToken)) return
+      setSessions(next)
+      if (activeSessionId && !next.some((item) => item.id === activeSessionId)) setActiveSessionId(null)
+    }
     catch (error) { setError(error instanceof Error ? error.message : 'AI 会话加载失败') } finally { setLoading(false) }
   }, [activeSessionId, setActiveSessionId])
   useEffect(() => { if (open) void loadSessions() }, [loadSessions, open])
@@ -113,6 +121,7 @@ export function AssistantPanel({ open, onClose, onStateChange }: { open: boolean
   }, [assistantId, open, setStream, streamState])
 
   const createSession = async (): Promise<AiSession | undefined> => {
+    sessionLoadGuard.current.invalidate()
     try { const created = await aiApi.createSession('新会话', location.pathname); skipMessageLoadFor.current = created.id; setSessions((current) => [created, ...current]); setActiveSessionId(created.id); setMessages([]); return created }
     catch (error) { setError(error instanceof Error ? error.message : '创建会话失败'); return undefined }
   }
