@@ -10,6 +10,7 @@ import com.flowora.hr.modules.process.entity.ProcessCallbackEvent;
 import com.flowora.hr.modules.process.event.ProcessCallbackCompletedEvent;
 import org.springframework.stereotype.Component;
 
+import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
@@ -40,12 +41,9 @@ public class ProcessCallbackPayloadIntegrity {
         try {
             JsonNode canonicalPayload = canonicalize(objectMapper.readTree(payloadJson));
             byte[] canonicalBytes = objectMapper.writeValueAsBytes(canonicalPayload);
-            return HexFormat.of().formatHex(
-                    MessageDigest.getInstance("SHA-256").digest(canonicalBytes));
+            return sha256(canonicalBytes);
         } catch (JsonProcessingException exception) {
             throw new IllegalStateException("审批完成事件载荷不是合法 JSON", exception);
-        } catch (NoSuchAlgorithmException exception) {
-            throw new IllegalStateException("缺少 SHA-256 算法", exception);
         }
     }
 
@@ -72,7 +70,20 @@ public class ProcessCallbackPayloadIntegrity {
                 || !"approval-center".equals(payload.producer())) {
             throw new IllegalStateException("审批完成事件载荷与不可变事件标识不一致");
         }
+        String reconstructedLegacyHash = sha256(
+                serialize(payload).getBytes(StandardCharsets.UTF_8));
+        if (!Objects.equals(event.getPayloadHash(), reconstructedLegacyHash)) {
+            throw new IllegalStateException("审批完成事件历史哈希不能由完整载荷重建");
+        }
         return hash(event.getPayloadJson());
+    }
+
+    private String sha256(byte[] value) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(value));
+        } catch (NoSuchAlgorithmException exception) {
+            throw new IllegalStateException("缺少 SHA-256 算法", exception);
+        }
     }
 
     private ProcessCallbackCompletedEvent deserialize(String payloadJson) {

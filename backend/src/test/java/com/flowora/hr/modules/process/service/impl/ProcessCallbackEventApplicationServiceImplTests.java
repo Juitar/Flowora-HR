@@ -3,12 +3,14 @@ package com.flowora.hr.modules.process.service.impl;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.flowora.hr.modules.process.entity.ProcessCallbackEvent;
 import com.flowora.hr.modules.process.entity.ProcessCallbackRetryAudit;
+import com.flowora.hr.modules.process.event.ProcessCallbackCompletedEvent;
 import com.flowora.hr.modules.process.mapper.ProcessCallbackEventMapper;
 import com.flowora.hr.modules.process.mapper.ProcessCallbackRetryAuditMapper;
 import org.junit.jupiter.api.Test;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.time.LocalDateTime;
 import java.util.HexFormat;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -189,6 +191,12 @@ class ProcessCallbackEventApplicationServiceImplTests {
     }
 
     private ProcessCallbackEvent trustedLegacyEvent() throws Exception {
+        ProcessCallbackPayloadIntegrity integrity = integrity();
+        ProcessCallbackCompletedEvent payload = new ProcessCallbackCompletedEvent(
+                "approval-1", 1, "approval-center", 100L,
+                "SALARY_BATCH_APPROVAL", "SALARY", 200L, "SAL-1",
+                "APPROVED", "salaryBatchCallback", null,
+                LocalDateTime.of(2026, 7, 19, 12, 0));
         ProcessCallbackEvent event = new ProcessCallbackEvent();
         event.setId(1L);
         event.setEventId("approval-1");
@@ -207,7 +215,7 @@ class ProcessCallbackEventApplicationServiceImplTests {
                  "occurredAt":"2026-07-19T12:00:00"}
                 """);
         event.setPayloadHash(HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
-                .digest(event.getPayloadJson().getBytes(StandardCharsets.UTF_8))));
+                .digest(integrity.serialize(payload).getBytes(StandardCharsets.UTF_8))));
         return event;
     }
 }
