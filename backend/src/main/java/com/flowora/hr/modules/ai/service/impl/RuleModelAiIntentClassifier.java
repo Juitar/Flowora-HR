@@ -2,79 +2,127 @@ package com.flowora.hr.modules.ai.service.impl;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.flowora.hr.common.security.CurrentUserProvider;
 import com.flowora.hr.modules.ai.service.AiIntentClassifier;
 import com.flowora.hr.modules.ai.service.AiIntentDecision;
 import com.flowora.hr.modules.ai.service.AiIntentType;
 import com.flowora.hr.modules.ai.service.LlmGateway;
 import com.flowora.hr.modules.ai.service.PageContext;
+import com.flowora.hr.modules.ai.tool.ToolRegistry;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
+
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 @Component
 @RequiredArgsConstructor
 public class RuleModelAiIntentClassifier implements AiIntentClassifier {
-    private static final double MODEL_CONFIDENCE_THRESHOLD = 0.70D;
+    private static final Set<String> EMPLOYEE_REFERENCE_TOOLS = Set.of(
+            "employee.summary", "employee.completeness", "employee.changeSummary",
+            "attendance.employeeSummary", "transfer.instanceSummary");
+    private static final String LEAVE_DRAFT_FUNCTION = "flowora_draft_leave";
+    private static final String OVERTIME_DRAFT_FUNCTION = "flowora_draft_overtime";
+    private static final String REPAIR_DRAFT_FUNCTION = "flowora_draft_repair";
+    private static final String RESIGNATION_DRAFT_FUNCTION = "flowora_draft_resignation";
+
     private final LlmGateway gateway;
     private final ObjectMapper objectMapper;
+    private final ToolRegistry tools;
+    private final CurrentUserProvider users;
 
     @Override
     public AiIntentDecision classify(String requestId, String content, PageContext context) {
-        return gateway.complete(requestId, intentPrompt(), content)
-                .flatMap(this::modelDecision)
-                .orElseGet(AiIntentDecision::general);
+        Map<String, String> functionCodes = new LinkedHashMap<>();
+        List<LlmGateway.ToolSpec> definitions = new java.util.ArrayList<>();
+        for (ToolRegistry.ToolDefinition definition : tools.available(users.currentUser(), context.route())) {
+            String functionName = functionName(definition.code());
+            functionCodes.put(functionName, definition.code());
+            definitions.add(new LlmGateway.ToolSpec(functionName, definition.description(), plannerSchema(definition)));
+        }
+        if (users.currentUser().hasAuthority("ai:assistant:draft:create")) addDraftFunctions(definitions);
+
+        LlmGateway.ToolPlanningResult result = gateway.planTools(requestId, plannerPrompt(), content, definitions);
+        if (result.status() == LlmGateway.ToolPlanningResult.Status.FAILED) {
+            return new AiIntentDecision(AiIntentType.PLANNER_FAILED, 0D, null, true);
+        }
+        if (result.status() == LlmGateway.ToolPlanningResult.Status.NO_TOOL || result.call() == null) {
+            return AiIntentDecision.general();
+        }
+        return decision(result.call(), functionCodes);
     }
 
-    private java.util.Optional<AiIntentDecision> modelDecision(String raw) {
+    private AiIntentDecision decision(LlmGateway.ToolCall call, Map<String, String> functionCodes) {
+        ObjectNode arguments = call.arguments() instanceof ObjectNode object
+                ? object.deepCopy() : objectMapper.createObjectNode();
+        AiIntentType draftType = switch (call.name()) {
+            case LEAVE_DRAFT_FUNCTION -> AiIntentType.LEAVE_DRAFT;
+            case OVERTIME_DRAFT_FUNCTION -> AiIntentType.OVERTIME_DRAFT;
+            case REPAIR_DRAFT_FUNCTION -> AiIntentType.REPAIR_DRAFT;
+            case RESIGNATION_DRAFT_FUNCTION -> AiIntentType.RESIGNATION_DRAFT;
+            default -> null;
+        };
+        if (draftType != null) {
+            arguments.put("operation", "CREATE");
+            return new AiIntentDecision(draftType, 1D, arguments, true);
+        }
+        String toolCode = functionCodes.get(call.name());
+        if (toolCode == null) return new AiIntentDecision(AiIntentType.PLANNER_FAILED, 0D, null, true);
+        arguments.put("toolCode", toolCode);
+        return new AiIntentDecision(AiIntentType.GENERAL_QA, 1D, arguments, true);
+    }
+
+    private JsonNode plannerSchema(ToolRegistry.ToolDefinition definition) {
         try {
-            JsonNode node = plannerJson(raw);
-            double confidence = node.path("confidence").asDouble(0D);
-            if (confidence < MODEL_CONFIDENCE_THRESHOLD) return java.util.Optional.empty();
-            String toolCode = node.path("toolCode").asText("").trim();
-            if (!toolCode.isBlank()) {
-                if (!toolCode.matches("[a-z]+(?:\\.[A-Za-z][A-Za-z0-9]*)+")) return java.util.Optional.empty();
-                var slots = node.path("slots").isObject() ? ((com.fasterxml.jackson.databind.node.ObjectNode) node.path("slots")).deepCopy() : objectMapper.createObjectNode();
-                slots.put("toolCode", toolCode);
-                return java.util.Optional.of(new AiIntentDecision(AiIntentType.GENERAL_QA, confidence, slots, true));
+            ObjectNode schema = (ObjectNode) objectMapper.readTree(definition.inputSchema());
+            schema.put("additionalProperties", false);
+            if (EMPLOYEE_REFERENCE_TOOLS.contains(definition.code())) {
+                ObjectNode properties = schema.withObject("properties");
+                properties.set("employeeQuery", objectMapper.createObjectNode()
+                        .put("type", "string").put("maxLength", 64)
+                        .put("description", "员工姓名、姓氏或工号；不要臆造内部 employeeId"));
+                schema.remove("required");
             }
-            AiIntentType type = AiIntentType.valueOf(node.path("intent").asText("GENERAL_QA"));
-            return java.util.Optional.of(new AiIntentDecision(type, confidence, node.path("slots"), true));
-        } catch (Exception ignored) {
-            return java.util.Optional.empty();
+            return schema;
+        } catch (Exception exception) {
+            throw new IllegalStateException("AI 工具 Schema 无法用于规划: " + definition.code(), exception);
         }
     }
 
-    private JsonNode plannerJson(String raw) throws Exception {
-        String value = raw == null ? "" : raw.trim();
-        if (value.startsWith("```")) {
-            int firstNewline = value.indexOf('\n');
-            int closingFence = value.lastIndexOf("```");
-            if (firstNewline >= 0 && closingFence > firstNewline) value = value.substring(firstNewline + 1, closingFence).trim();
-        }
-        try {
-            return objectMapper.readTree(value);
-        } catch (Exception ignored) {
-            int start = value.indexOf('{');
-            if (start < 0) throw ignored;
-            int depth = 0;
-            boolean quoted = false;
-            boolean escaped = false;
-            for (int index = start; index < value.length(); index++) {
-                char current = value.charAt(index);
-                if (quoted) {
-                    if (escaped) escaped = false;
-                    else if (current == '\\') escaped = true;
-                    else if (current == '"') quoted = false;
-                    continue;
-                }
-                if (current == '"') quoted = true;
-                else if (current == '{') depth++;
-                else if (current == '}' && --depth == 0) return objectMapper.readTree(value.substring(start, index + 1));
-            }
-            throw ignored;
-        }
+    private void addDraftFunctions(List<LlmGateway.ToolSpec> definitions) {
+        definitions.add(new LlmGateway.ToolSpec(LEAVE_DRAFT_FUNCTION, "创建请假预填草稿，不提交申请",
+                schema("leaveType", "startDate", "endDate", "durationHours", "reason")));
+        definitions.add(new LlmGateway.ToolSpec(OVERTIME_DRAFT_FUNCTION, "创建加班预填草稿，不提交申请",
+                schema("startTime", "endTime", "durationHours", "convertType", "reason")));
+        definitions.add(new LlmGateway.ToolSpec(REPAIR_DRAFT_FUNCTION, "创建补卡预填草稿，不提交申请",
+                schema("repairTime", "checkType", "reason")));
+        definitions.add(new LlmGateway.ToolSpec(RESIGNATION_DRAFT_FUNCTION, "为明确指定的员工创建离职预填草稿，不提交申请；查询离职进度时不要调用",
+                schema("employeeQuery", "resignDate", "resignType", "resignReason", "detailReason", "handoverNote")));
     }
 
-    private String intentPrompt() {
-        return "Return one JSON object only, with no Markdown and no prose. Choose exactly one authorized toolCode and slots. The runtime context gives the current date and timezone; use it for relative dates such as today and tomorrow. DATA REQUESTS MUST USE A TOOL, never a generic answer. For an employee's file, profile, archive, detail, change history, completeness, or any request to find an employee by name, surname, employee number, department, or pronoun, choose employee.summary with {employeeQuery:string}; do not choose profile.overview unless the user explicitly asks for their own profile. The system first runs authorized fuzzy employee search: one match opens the requested record, multiple matches return selectable candidates. A standalone lookup list may choose employee.search with {keyword:string}. Any creation of a draft must include operation CREATE: leave uses {\"intent\":\"LEAVE_DRAFT\",\"confidence\":number,\"slots\":{\"operation\":\"CREATE\",\"leaveType\":\"ANNUAL|SICK|PERSONAL|MARRIAGE|MATERNITY|BEREAVEMENT|COMP_TIME\",\"startDate\":\"yyyy-MM-dd\",\"endDate\":\"yyyy-MM-dd\",\"durationHours\":number,\"reason\":string}}. Select SICK for illness or fever. Overtime uses OVERTIME_DRAFT, repair uses REPAIR_DRAFT, and resignation uses {\"intent\":\"RESIGNATION_DRAFT\",\"confidence\":number,\"slots\":{\"operation\":\"CREATE\",\"employeeQuery\":string,\"resignType\":string,\"resignReason\":string,\"detailReason\":string,\"handoverNote\":string}}. Fill fields only from the user's stated facts; do not invent dates, a handover person, IDs, routes, permissions, actions, or unknown tools. When the conversation has an existing resignation draft and the user asks to write or improve its reason, detail, type, date, or handover note, return GENERAL_QA with only those changed fields in slots; the system will update only that draft, never submit it. A status question such as '沈晨的离职办得怎么样' is not a creation command: choose transfer.instanceSummary with employeeQuery 沈晨, never RESIGNATION_DRAFT. Pronouns refer to the most recently discussed employee. employee.completeness and employee.changeSummary accept employeeQuery for a name and the system will search the unique authorized employee before the requested read. org.departmentSummary accepts departmentName. org.mergePreview accepts sourceName and targetName. transfer.instanceSummary accepts a visible processNo or employeeQuery for resignation progress. For non-data conversation return {\"intent\":\"GENERAL_QA\",\"confidence\":number,\"slots\":{}}.";
+    private ObjectNode schema(String... fields) {
+        ObjectNode schema = objectMapper.createObjectNode().put("type", "object").put("additionalProperties", false);
+        ObjectNode properties = schema.putObject("properties");
+        for (String field : fields) {
+            ObjectNode property = properties.putObject(field);
+            if ("durationHours".equals(field)) property.put("type", "number");
+            else property.put("type", "string");
+        }
+        return schema;
+    }
+
+    private String functionName(String code) {
+        return "flowora_" + code.replace('.', '_');
+    }
+
+    private String plannerPrompt() {
+        return "你是 Flowora HR 工具规划器。根据对话自行选择最合适的一个 function；业务数据查询必须调用可用 function，普通闲聊才不调用。"
+                + "用户只会提供姓名、姓氏、工号、业务单号等可见信息，不得要求或编造内部 ID。"
+                + "员工档案、完整度、变更、考勤或离职进度可填写 employeeQuery，系统会先按当前权限模糊搜索；多匹配由界面让用户选择。"
+                + "查询已有离职进度必须选择 transfer.instanceSummary，只有明确要求新建/起草离职时才调用离职草稿。"
+                + "草稿只预填，绝不提交、审批或生效。相对日期以用户消息中提供的运行时当前日期和 Asia/Shanghai 时区为准。";
     }
 }

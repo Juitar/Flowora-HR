@@ -11,6 +11,7 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.function.Consumer;
 import java.util.Optional;
+import java.util.List;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -73,6 +74,58 @@ final class DeepSeekLlmGateway implements LlmGateway {
         } catch (Exception ignored) {
             return Optional.empty();
         }
+    }
+
+    @Override
+    public ToolPlanningResult planTools(String requestId, String systemPrompt, String userPrompt,
+                                        List<ToolSpec> tools) {
+        if (tools == null || tools.isEmpty()) return ToolPlanningResult.noTool();
+        try {
+            HttpResponse<String> response = client.send(toolRequest(systemPrompt, userPrompt, tools), HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() < 200 || response.statusCode() >= 300) {
+                return ToolPlanningResult.failed("TOOL_PLANNER_HTTP_" + response.statusCode());
+            }
+            JsonNode message = objectMapper.readTree(response.body()).path("choices").path(0).path("message");
+            JsonNode calls = message.path("tool_calls");
+            if (!calls.isArray() || calls.isEmpty()) return ToolPlanningResult.noTool();
+            JsonNode function = calls.path(0).path("function");
+            String name = function.path("name").asText("").trim();
+            String rawArguments = function.path("arguments").asText("{}");
+            JsonNode arguments = objectMapper.readTree(rawArguments);
+            if (name.isBlank() || !arguments.isObject()) return ToolPlanningResult.failed("TOOL_PLANNER_INVALID_CALL");
+            return ToolPlanningResult.call(new ToolCall(name, arguments));
+        } catch (Exception exception) {
+            return ToolPlanningResult.failed("TOOL_PLANNER_REQUEST_FAILED");
+        }
+    }
+
+    private HttpRequest toolRequest(String systemPrompt, String userPrompt, List<ToolSpec> tools) throws IOException {
+        var messages = objectMapper.createArrayNode();
+        messages.add(objectMapper.createObjectNode().put("role", "system").put("content", systemPrompt));
+        messages.add(objectMapper.createObjectNode().put("role", "user").put("content", userPrompt));
+        var definitions = objectMapper.createArrayNode();
+        for (ToolSpec tool : tools) {
+            var function = objectMapper.createObjectNode();
+            function.put("name", tool.name());
+            function.put("description", tool.description());
+            function.set("parameters", tool.parameters());
+            definitions.add(objectMapper.createObjectNode().put("type", "function").set("function", function));
+        }
+        var request = objectMapper.createObjectNode();
+        request.put("model", model);
+        request.put("stream", false);
+        request.put("tool_choice", "auto");
+        request.put("temperature", 0.1D);
+        request.putObject("thinking").put("type", "disabled");
+        request.set("messages", messages);
+        request.set("tools", definitions);
+        return HttpRequest.newBuilder(URI.create(endpoint))
+                .header("Authorization", "Bearer " + apiKey)
+                .header("Content-Type", "application/json")
+                .header("Accept", "application/json")
+                .timeout(timeout)
+                .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(request)))
+                .build();
     }
 
     private HttpRequest request(String systemPrompt, String userPrompt, boolean stream) throws IOException {

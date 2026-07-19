@@ -322,6 +322,9 @@ public class AiAssistantServiceImpl implements AiAssistantService {
         intentUpdate.setIntentType(active.message.getIntentType());
         messages.updateById(intentUpdate);
         publishAction(active, Map.of("type", "INTENT", "intent", decision.type().name(), "confidence", decision.confidence()));
+        if (decision.type() == AiIntentType.PLANNER_FAILED) {
+            return Orchestration.direct("AI 工具规划暂时不可用，请重试。本次没有查询业务数据。", "FAILED");
+        }
         if (decision.type() == AiIntentType.RESIGNATION_DRAFT) {
             if (!"CREATE".equalsIgnoreCase(decision.slots() == null ? "" : decision.slots().path("operation").asText())) {
                 return Orchestration.direct("我不会据此创建离职申请草稿。请明确说明需要发起离职；如需了解进度，我会只查询现有流程。", "PARTIAL_SUCCESS");
@@ -394,7 +397,7 @@ public class AiAssistantServiceImpl implements AiAssistantService {
 
     private Orchestration resolveEmployeeReference(ActiveStream active, String toolCode, AiIntentDecision decision,
                                                    ObjectNode input, ToolExecutionBudget budget) throws Exception {
-        if (!Set.of("employee.summary", "employee.completeness", "employee.changeSummary", "transfer.instanceSummary").contains(toolCode)
+        if (!Set.of("employee.summary", "employee.completeness", "employee.changeSummary", "attendance.employeeSummary", "transfer.instanceSummary").contains(toolCode)
                 || input.path("employeeId").canConvertToLong()) return null;
         String query = decision.slots() == null ? "" : decision.slots().path("employeeQuery").asText("").trim();
         if (query.isBlank()) return null;
