@@ -20,6 +20,19 @@ public class OrganizationApprovalQueryServiceImpl implements OrganizationApprova
     @Transactional(readOnly = true)
     public DepartmentManagerRef departmentManager(Long departmentId) {
         Department department = departmentId == null ? null : departments.selectById(departmentId);
+        return managerRef(department);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public DepartmentManagerRef departmentManagerByCode(String departmentCode) {
+        Department department = departmentCode == null || departmentCode.isBlank() ? null
+                : departments.selectOne(new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<Department>()
+                .eq(Department::getCode, departmentCode.trim().toUpperCase()));
+        return managerRef(department);
+    }
+
+    private DepartmentManagerRef managerRef(Department department) {
         if (department == null) {
             throw new BusinessException(OrganizationErrorCode.DEPARTMENT_NOT_FOUND, "审批部门不存在");
         }

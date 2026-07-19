@@ -2,7 +2,7 @@ import { DeleteOutlined, EditOutlined, MergeCellsOutlined, PlusOutlined, ReloadO
 import { Alert, Button, Drawer, Form, Input, InputNumber, Modal, Popconfirm, Select, Space, Tree, message } from 'antd'
 import type { DataNode } from 'antd/es/tree'
 import type { Key } from 'react'
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useAuthStore } from '../../auth/store'
 import { organizationApi } from '../api'
 import { OrganizationShell } from '../OrganizationShell'
@@ -40,6 +40,8 @@ export default function OrganizationTreePage() {
   const [mergeOpen, setMergeOpen] = useState(false)
   const [preview, setPreview] = useState<{ sourceDept: { id: string; name: string }; targetDept: { id: string; name: string }; affectedEmployeeCount: number; childDeptCount: number; warnings: string[] }>()
   const [saving, setSaving] = useState(false)
+  const [refreshing, setRefreshing] = useState(false)
+  const refreshSequence = useRef(0)
   const [managerCandidates, setManagerCandidates] = useState<DepartmentManagerCandidate[]>([])
   const [managerCandidatesLoading, setManagerCandidatesLoading] = useState(false)
   const [managerCandidatesMessage, setManagerCandidatesMessage] = useState<string>()
@@ -56,6 +58,9 @@ export default function OrganizationTreePage() {
   const activeOrganizationVersion = organizationVersion ?? treeQuery.state.data?.dataVersion
 
   const reload = async () => {
+    if (refreshing) return
+    const refreshId = ++refreshSequence.current
+    setRefreshing(true)
     const previousNodes = sourceNodes
     const requestedExpanded = new Set(expandedKeys.map(String))
     const previousSelectedId = selected?.nodeId
@@ -75,6 +80,7 @@ export default function OrganizationTreePage() {
         restored = replaceChildren(restored, current.nodeId, children.records)
         restoredKeys.push(current.nodeId)
       }
+      if (refreshId !== refreshSequence.current) return
       setNodes(restored)
       setDepartmentNodes(departmentTree)
       setOrganizationVersion(tree.dataVersion)
@@ -83,7 +89,7 @@ export default function OrganizationTreePage() {
       setSelected(previousSelectedId ? flattenNodes(restored).find((node) => node.nodeId === previousSelectedId) : undefined)
     } catch (error) {
       message.error(error instanceof Error ? error.message : '刷新组织树失败')
-    }
+    } finally { if (refreshId === refreshSequence.current) setRefreshing(false) }
   }
 
   const openDrawer = (type: 'create' | 'edit' | 'manager' | 'move') => {
