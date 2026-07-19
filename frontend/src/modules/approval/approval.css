@@ -260,6 +260,8 @@
 .approval-node--done strong { color: #2d3b51; }
 .approval-node--current i { color: #6076ef; filter: drop-shadow(0 0 5px rgba(96, 118, 239, .25)); }
 .approval-node--current strong { color: #536de6; }
+.approval-node--stopped i { color: #cc555b; }
+.approval-node--stopped strong { color: #9f474d; }
 .approval-history-panel { margin: 16px 24px 0; }
 .approval-history-panel .ant-timeline { padding: 18px 22px 2px; }
 .approval-history-item > div { display: flex; align-items: center; gap: 8px; }
@@ -312,6 +314,7 @@ body:has(.flowora-dark) .approval-business-detail dd,
 body:has(.flowora-dark) .approval-attachment-empty strong,
 body:has(.flowora-dark) .approval-node--done strong,
 body:has(.flowora-dark) .approval-history-item strong { color: #edf4fa; }
+body:has(.flowora-dark) .approval-node--stopped strong { color: #f08a90; }
 body:has(.flowora-dark) .approval-applicant-card,
 body:has(.flowora-dark) .urge-confirm-grid > div { border-color: rgba(174, 209, 255, .11); background: #091a2a; }
 body:has(.flowora-dark) .approval-business-detail dl > div,
