@@ -151,7 +151,9 @@ public class RuleModelAiIntentClassifier implements AiIntentClassifier {
 
     private AiIntentDecision employeeSearchDecision(String content) {
         String keyword = content.replaceAll("(?i)请|帮我|帮忙|查一下|查询|搜索|找一下|看看|员工|同事|档案|信息|资料|的|一下|找|查", "")
-                .replaceAll("[，。！？、,.!?\\s]", "").trim();
+                // Treat \"姓‘方’\" as the searchable name fragment, not the literal text \"姓方\".
+                .replaceAll("[，。！？、,.!?\\s“”‘’\\\"']", "")
+                .replaceFirst("^姓", "").trim();
         var slots = objectMapper.createObjectNode();
         if (!keyword.isBlank()) slots.put("keyword", keyword);
         return new AiIntentDecision(AiIntentType.EMPLOYEE_SEARCH, 1D, slots, false);

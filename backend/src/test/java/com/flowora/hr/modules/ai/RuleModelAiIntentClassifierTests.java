@@ -58,6 +58,17 @@ class RuleModelAiIntentClassifierTests {
     }
 
     @Test
+    void extractsSurnameFragmentsForScopedFuzzyEmployeeSearch() {
+        LlmGateway gateway = mock(LlmGateway.class);
+        RuleModelAiIntentClassifier classifier = new RuleModelAiIntentClassifier(gateway, new ObjectMapper());
+
+        var result = classifier.classify("r1", "帮我找一下姓“方”的员工的档案", PageContext.legacy("/dashboard"));
+
+        assertEquals(AiIntentType.EMPLOYEE_SEARCH, result.type());
+        assertEquals("方", result.slots().path("keyword").asText());
+    }
+
+    @Test
     void routesEveryCanonicalReadToolWithoutFallingBackToTheModel() {
         LlmGateway gateway = mock(LlmGateway.class);
         RuleModelAiIntentClassifier classifier = new RuleModelAiIntentClassifier(gateway, new ObjectMapper());
