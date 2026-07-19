@@ -318,14 +318,17 @@ class AiAssistantServiceImplTests {
         AiSession active = session(1L, 10L);
         AtomicReference<AiMessage> assistant = streamMessages(active);
         when(users.currentUser()).thenReturn(new CurrentUser(10L, 100L, "employee-10", Set.of("att:leave:apply")));
-        when(intents.classify(anyString(), anyString(), any())).thenReturn(new AiIntentDecision(AiIntentType.LEAVE_DRAFT, 1D, null, false));
+        var leaveSlots = new com.fasterxml.jackson.databind.ObjectMapper().createObjectNode().put("operation", "CREATE");
+        when(intents.classify(anyString(), anyString(), any())).thenReturn(new AiIntentDecision(AiIntentType.LEAVE_DRAFT, 1D, leaveSlots, false));
         doAnswer(invocation -> { invocation.getArgument(0, AiActionDraft.class).setId(22L); return 1; }).when(drafts).insert(any(AiActionDraft.class));
 
         service.stream(1L, "request-leave", "client-leave", "我要申请一个病假，为期两天，7/17开始", "/dashboard");
 
         verify(drafts, timeout(TimeUnit.SECONDS.toMillis(1))).insert(org.mockito.ArgumentMatchers.<AiActionDraft>argThat(draft ->
                 "LEAVE_DRAFT".equals(draft.getActionType()) && draft.getBusinessPayload().contains("SICK")
-                        && draft.getBusinessPayload().contains("2026-07-17") && draft.getBusinessPayload().contains("durationDays")));
+                        && draft.getBusinessPayload().contains("2026-07-17") && draft.getBusinessPayload().contains("durationDays")
+                        && draft.getBusinessPayload().contains("durationHours") && draft.getBusinessPayload().contains("startTime")
+                        && draft.getBusinessPayload().contains("endTime")));
         verify(gateway, after(TimeUnit.MILLISECONDS.toMillis(200)).never()).streamWithSystemEvents(any(), any(), any(), any(), any(), any());
         verify(messages, timeout(TimeUnit.SECONDS.toMillis(1))).finalizeMessage(eq(12L),
                 argThat(content -> content.contains("已创建病假申请草稿")), eq("SUCCESS"), anyInt(), any(), any());
@@ -344,7 +347,8 @@ class AiAssistantServiceImplTests {
         AiAssistantServiceImpl securedService = new AiAssistantServiceImpl(
                 securityContextUsers, sessions, messages, drafts, feedbacks, gateway,
                 audit, todoFacade, runtime, intents, tools, new com.fasterxml.jackson.databind.ObjectMapper(), settings, callLogs, metrics);
-        when(intents.classify(anyString(), anyString(), any())).thenReturn(new AiIntentDecision(AiIntentType.LEAVE_DRAFT, 1D, null, false));
+        var leaveSlots = new com.fasterxml.jackson.databind.ObjectMapper().createObjectNode().put("operation", "CREATE");
+        when(intents.classify(anyString(), anyString(), any())).thenReturn(new AiIntentDecision(AiIntentType.LEAVE_DRAFT, 1D, leaveSlots, false));
         doAnswer(invocation -> { invocation.getArgument(0, AiActionDraft.class).setId(22L); return 1; }).when(drafts).insert(any(AiActionDraft.class));
         AuthPrincipal principal = new AuthPrincipal(10L, 100L, "employee-10", "测试用户", 1, java.util.List.of(), Set.of("att:leave:apply"));
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(principal, null, java.util.List.of()));

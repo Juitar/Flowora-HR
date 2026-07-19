@@ -47,6 +47,9 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.LocalDateTime;
 import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -453,19 +456,36 @@ public class AiAssistantServiceImpl implements AiAssistantService {
     }
 
     private void applyLeaveDates(ObjectNode payload, String question) {
-        LocalDate today = LocalDate.now();
+        LocalDate today = LocalDate.now(ZoneId.of("Asia/Shanghai"));
         List<LocalDate> dates = mentionedDates(question);
-        LocalDate start = dates.isEmpty() ? null : dates.getFirst();
-        LocalDate end = dates.size() > 1 ? dates.get(1) : null;
+        LocalDate start = validDate(payload.path("startDate").asText(null));
+        LocalDate end = validDate(payload.path("endDate").asText(null));
+        if (start == null && !dates.isEmpty()) start = dates.getFirst();
+        if (end == null && dates.size() > 1) end = dates.get(1);
         if (start == null && question.contains("今天")) start = today;
         else if (start == null && question.contains("明天")) start = today.plusDays(1);
         if (end == null && question.contains("后天")) end = today.plusDays(2);
         else if (end == null && question.contains("明天") && question.contains("结束")) end = today.plusDays(1);
         Integer days = mentionedDurationDays(question);
+        if (start == null && days != null) start = today;
         if (end == null && start != null && days != null) end = start.plusDays(days - 1L);
+        if (days == null && start != null && end != null) days = Math.toIntExact(ChronoUnit.DAYS.between(start, end) + 1);
         if (start != null) payload.put("startDate", start.toString());
         if (end != null) payload.put("endDate", end.toString());
-        if (days != null) payload.put("durationDays", days);
+        if (days != null) {
+            payload.put("durationDays", days);
+            if (!payload.has("durationHours")) payload.put("durationHours", days * 8D);
+        }
+        // Date-only language is intentionally converted into an editable workday interval.
+        // The attendance form remains the final authority and asks the user to verify it.
+        if (start != null && !payload.hasNonNull("startTime")) payload.put("startTime", LocalDateTime.of(start, LocalTime.of(9, 0)).toString());
+        if (end != null && !payload.hasNonNull("endTime")) payload.put("endTime", LocalDateTime.of(end, LocalTime.of(18, 0)).toString());
+    }
+
+    private LocalDate validDate(String value) {
+        if (value == null || value.isBlank()) return null;
+        try { return LocalDate.parse(value); }
+        catch (RuntimeException ignored) { return null; }
     }
 
     private Orchestration createResignationDraft(ActiveStream active, AiIntentDecision decision, String question) throws Exception {
@@ -507,13 +527,16 @@ public class AiAssistantServiceImpl implements AiAssistantService {
         List<AiMessage> recent = messages.selectList(new LambdaQueryWrapper<AiMessage>()
                 .eq(AiMessage::getSessionId, active.message.getSessionId()).eq(AiMessage::getIsDeleted, 0)
                 .orderByDesc(AiMessage::getId).last("LIMIT 6"));
-        if (recent == null || recent.isEmpty()) return question;
-        StringBuilder context = new StringBuilder("Recent conversation:\n");
-        for (int index = recent.size() - 1; index >= 0; index--) {
-            AiMessage message = recent.get(index);
-            String content = Objects.toString(message.getContentSummary(), "").replaceAll("[\\r\\n]+", " ").trim();
-            if (!content.isBlank()) context.append("USER".equals(message.getRole()) ? "User: " : "Assistant: ")
-                    .append(content, 0, Math.min(content.length(), 300)).append('\n');
+        StringBuilder context = new StringBuilder("Runtime context: current date is ")
+                .append(LocalDate.now(ZoneId.of("Asia/Shanghai"))).append("; timezone is Asia/Shanghai.\n");
+        if (recent != null && !recent.isEmpty()) {
+            context.append("Recent conversation:\n");
+            for (int index = recent.size() - 1; index >= 0; index--) {
+                AiMessage message = recent.get(index);
+                String content = Objects.toString(message.getContentSummary(), "").replaceAll("[\\r\\n]+", " ").trim();
+                if (!content.isBlank()) context.append("USER".equals(message.getRole()) ? "User: " : "Assistant: ")
+                        .append(content, 0, Math.min(content.length(), 300)).append('\n');
+            }
         }
         return context.append("Current user request: ").append(question).toString();
     }
@@ -524,9 +547,9 @@ public class AiAssistantServiceImpl implements AiAssistantService {
         while (iso.find()) addDate(dates, iso.group(1), iso.group(2), iso.group(3));
         if (!dates.isEmpty()) return dates;
         java.util.regex.Matcher shortDate = java.util.regex.Pattern.compile("(?<!\\d)(\\d{1,2})[/.](\\d{1,2})(?!\\d)").matcher(question);
-        while (shortDate.find()) addDate(dates, String.valueOf(LocalDate.now().getYear()), shortDate.group(1), shortDate.group(2));
+        while (shortDate.find()) addDate(dates, String.valueOf(LocalDate.now(ZoneId.of("Asia/Shanghai")).getYear()), shortDate.group(1), shortDate.group(2));
         java.util.regex.Matcher chineseDate = java.util.regex.Pattern.compile("(?<!\\d)(\\d{1,2})月(\\d{1,2})日?").matcher(question);
-        while (chineseDate.find()) addDate(dates, String.valueOf(LocalDate.now().getYear()), chineseDate.group(1), chineseDate.group(2));
+        while (chineseDate.find()) addDate(dates, String.valueOf(LocalDate.now(ZoneId.of("Asia/Shanghai")).getYear()), chineseDate.group(1), chineseDate.group(2));
         return dates;
     }
 
@@ -748,7 +771,7 @@ public class AiAssistantServiceImpl implements AiAssistantService {
             if (email.find()) payload.put("email", email.group());
         }
         if (decision.type() == AiIntentType.LEAVE_DRAFT && !payload.has("leaveType")) {
-            Map<String, String> types = Map.of("年假", "ANNUAL", "病假", "SICK", "事假", "PERSONAL", "婚假", "MARRIAGE", "产假", "MATERNITY", "丧假", "BEREAVEMENT", "调休", "COMP_TIME");
+            Map<String, String> types = Map.of("年假", "ANNUAL", "病假", "SICK", "发烧", "SICK", "生病", "SICK", "事假", "PERSONAL", "婚假", "MARRIAGE", "产假", "MATERNITY", "丧假", "BEREAVEMENT", "调休", "COMP_TIME");
             types.forEach((label, code) -> { if (question.contains(label)) payload.put("leaveType", code); });
         }
         if (decision.type() == AiIntentType.LEAVE_DRAFT) applyLeaveDates(payload, question);
