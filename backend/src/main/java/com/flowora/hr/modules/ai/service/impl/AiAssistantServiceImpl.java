@@ -1025,6 +1025,7 @@ public class AiAssistantServiceImpl implements AiAssistantService {
         List<Map<String, Object>> suggestions = new java.util.ArrayList<>();
         if (route.startsWith("/dashboard")) suggestions.add(Map.of("type", "ASK", "text", "总结我今天需要处理的事项", "route", "/dashboard", "requiredPermission", "ai:assistant:todo:view"));
         else if (route.startsWith("/profile/attendance")) suggestions.add(Map.of("type", "ASK", "text", "总结我的考勤和假期余额", "route", "/profile/attendance", "requiredPermission", "profile:attendance:view"));
+        else if (route.startsWith("/attendance")) suggestions.add(Map.of("type", "ASK", "text", "总结我本月考勤、异常和请假情况", "route", route, "requiredPermission", "ai:assistant:use"));
         else if (route.startsWith("/profile/applications")) addApplicationDraftSuggestions(suggestions);
         else if (route.startsWith("/profile")) suggestions.add(Map.of("type", "ASK", "text", "帮我查看和整理个人资料", "route", "/profile/info", "requiredPermission", "profile:me:view"));
         else if (route.startsWith("/approvals")) suggestions.add(Map.of("type", "ASK", "text", "查看我的审批待办和申请进度", "route", "/approvals?tab=mine", "requiredPermission", "process:instance:view"));

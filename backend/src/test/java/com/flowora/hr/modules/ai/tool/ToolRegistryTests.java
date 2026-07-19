@@ -110,6 +110,7 @@ class ToolRegistryTests {
                 "/dashboard", "attendance.mySummary", null, budget);
 
         assertEquals("SUCCESS", result.status());
+        assertEquals("/attendance/my-monthly-summary", result.allowedActions().getFirst().get("route"));
         verify(attendance).myMonthlySummary(7L, java.time.YearMonth.now().toString());
     }
 

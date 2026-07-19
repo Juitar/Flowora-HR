@@ -57,7 +57,9 @@ public final class SelfServiceTools {
         @Override public Set<String> requiredAuthorities() { return Set.of("att:record:view", "report:personal:view"); }
         @Override public ToolResult execute(CurrentUser user, JsonNode input) {
             String month = month(input);
-            return result(json, attendance.myMonthlySummary(user.employeeId(), month), "attendance:monthly:" + month);
+            return result(json, attendance.myMonthlySummary(user.employeeId(), month), "attendance:monthly:" + month)
+                    .withActions(List.of(Map.of("type", "NAVIGATE", "label", "查看我的考勤月报",
+                            "route", "/attendance/my-monthly-summary")));
         }
     }
 

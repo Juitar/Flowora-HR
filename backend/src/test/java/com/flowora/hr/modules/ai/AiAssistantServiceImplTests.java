@@ -407,6 +407,17 @@ class AiAssistantServiceImplTests {
     }
 
     @Test
+    void returnsAnAttendanceSpecificSuggestionInsteadOfTheGenericFallback() {
+        Map<String, Object> response = service.pageSuggestions(new com.flowora.hr.modules.ai.service.PageContext(
+                "/attendance/my-monthly-summary", "attendance", null, null, null, Map.of(), 8));
+
+        @SuppressWarnings("unchecked")
+        Map<String, Object> suggestion = ((java.util.List<Map<String, Object>>) response.get("suggestions")).getFirst();
+        assertEquals("总结我本月考勤、异常和请假情况", suggestion.get("text"));
+        assertEquals("/attendance/my-monthly-summary", suggestion.get("route"));
+    }
+
+    @Test
     void persistsSuccessfulAssistantMessageWhenTheStreamEnds() {
         AiSession active = session(1L, 10L);
         when(sessions.selectById(1L)).thenReturn(active);
