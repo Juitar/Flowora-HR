@@ -198,7 +198,7 @@ export function AssistantPanel({ open, onClose, onStateChange }: { open: boolean
         setStream({ assistantMessageId: event.messageId, lastSequence: event.sequence, lastEventId: `${event.requestId ?? 'stream'}:${event.sequence}`, streamState: 'streaming' })
         if (name === 'message.start') { setMessages((current) => current.some((item) => item.id === event.messageId) ? current : [...current, { id: event.messageId, role: 'ASSISTANT', content: '', status: 'STREAMING', sequence: event.sequence }]); return }
         if (name === 'content.delta') setMessages((current) => current.map((item) => item.id === event.messageId ? event.deltaType === 'THINKING' ? { ...item, thinking: (item.thinking ?? '') + (event.delta ?? ''), sequence: event.sequence } : { ...item, content: item.content + (event.delta ?? ''), sequence: event.sequence } : item))
-        if (name === 'tool.start' || name === 'tool.end') setMessages((current) => current.map((item) => item.id === event.messageId ? { ...item, tools: appendTool(item.tools, asTool(event.action)), sequence: event.sequence } : item))
+        if (name === 'tool.start' || name === 'tool.end') setMessages((current) => current.map((item) => item.id === event.messageId ? { ...item, tools: appendTool(item.tools, asTool(event.action)), thinking: `${toolTrace(event.action)}${name === 'tool.end' ? '完成' : '中'}`, sequence: event.sequence } : item))
         if (name === 'evidence') setMessages((current) => current.map((item) => item.id === event.messageId ? { ...item, evidence: JSON.stringify(event.evidence), sequence: event.sequence } : item))
         if (name === 'action') {
           const actions = asActions(event.action)
@@ -381,6 +381,7 @@ function asActions(value: unknown): AssistantAction[] {
 function appendActions(current: AssistantAction[] | undefined, next: AssistantAction[]): AssistantAction[] { return [...(current ?? []), ...next.filter((action) => !(current ?? []).some((item) => item.type === action.type && item.route === action.route && item.draftId === action.draftId))] }
 function asTool(value: unknown): ToolState | undefined { return value && typeof value === 'object' ? value as ToolState : undefined }
 function appendTool(current: ToolState[] | undefined, next: ToolState | undefined): ToolState[] { if (!next?.toolCode) return current ?? []; return [...(current ?? []).filter((tool) => tool.toolCode !== next.toolCode), next] }
+function toolTrace(value: unknown): string { const code = asTool(value)?.toolCode; return ({ 'employee.search': '根据姓名检索员工', 'attendance.mySummary': '读取考勤摘要', 'self.todos': '汇总待办', 'process.myTodos': '查询审批待办' } as Record<string, string>)[code ?? ''] ?? '查询业务数据' }
 function streamStateLabel(state: AiStreamState): string { return ({ idle: '就绪', connecting: '连接中', streaming: '生成中', reconnecting: '恢复中', partial: '部分完成', cancelled: '已取消', failed: '失败' } as Record<AiStreamState, string>)[state] }
 function draftTitle(action: string): string { return ({ PROFILE_EDIT: '个人资料修改草稿', LEAVE_DRAFT: '请假申请草稿', OVERTIME_DRAFT: '加班申请草稿', REPAIR_DRAFT: '补卡申请草稿' } as Record<string, string>)[action] ?? '操作草稿' }
 function draftDescription(draft: AiDraft): string {
