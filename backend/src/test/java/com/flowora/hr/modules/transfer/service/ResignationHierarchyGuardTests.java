@@ -6,7 +6,9 @@ import com.flowora.hr.modules.employee.vo.EmployeeLifecycleSnapshot;
 import com.flowora.hr.modules.transfer.integration.TransferActorProvider;
 import org.junit.jupiter.api.Test;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -17,11 +19,29 @@ class ResignationHierarchyGuardTests {
     }
 
     @Test
-    void rejectsAColleagueWithTheSameDirectManager() {
-        assertForbidden(1L, 2L, employees -> {
-            when(employees.lifecycleSnapshot(1L)).thenReturn(snapshot(1L, 10L));
-            when(employees.lifecycleSnapshot(2L)).thenReturn(snapshot(2L, 10L));
-        });
+    void allowsAColleagueWithTheSameDirectManager() {
+        EmployeeQueryService employees = mock(EmployeeQueryService.class);
+        TransferActorProvider actor = mock(TransferActorProvider.class);
+        when(actor.employeeId()).thenReturn(1L);
+        when(employees.lifecycleSnapshot(1L)).thenReturn(snapshot(1L, 10L));
+        when(employees.lifecycleSnapshot(10L)).thenReturn(snapshot(10L, null));
+
+        assertThatCode(() -> new ResignationHierarchyGuard(employees, actor).assertAllowed(2L, "INVOLUNTARY"))
+                .doesNotThrowAnyException();
+    }
+
+    @Test
+    void candidateExclusionsContainRequesterAndEverySuperiorOnly() {
+        EmployeeQueryService employees = mock(EmployeeQueryService.class);
+        TransferActorProvider actor = mock(TransferActorProvider.class);
+        when(actor.employeeId()).thenReturn(1L);
+        when(employees.lifecycleSnapshot(1L)).thenReturn(snapshot(1L, 10L));
+        when(employees.lifecycleSnapshot(10L)).thenReturn(snapshot(10L, 20L));
+        when(employees.lifecycleSnapshot(20L)).thenReturn(snapshot(20L, null));
+
+        assertThat(new ResignationHierarchyGuard(employees, actor).involuntaryForbiddenEmployeeIds())
+                .containsExactlyInAnyOrder(1L, 10L, 20L)
+                .doesNotContain(2L);
     }
 
     @Test
@@ -39,6 +59,19 @@ class ResignationHierarchyGuardTests {
             when(employees.lifecycleSnapshot(10L)).thenReturn(snapshot(10L, 20L));
             when(employees.lifecycleSnapshot(20L)).thenReturn(snapshot(20L, null));
         });
+    }
+
+    @Test
+    void allowsAnInvoluntaryResignationForASubordinate() {
+        EmployeeQueryService employees = mock(EmployeeQueryService.class);
+        TransferActorProvider actor = mock(TransferActorProvider.class);
+        when(actor.employeeId()).thenReturn(1L);
+        when(employees.lifecycleSnapshot(1L)).thenReturn(snapshot(1L, 10L));
+        when(employees.lifecycleSnapshot(2L)).thenReturn(snapshot(2L, 1L));
+        when(employees.lifecycleSnapshot(10L)).thenReturn(snapshot(10L, null));
+
+        assertThatCode(() -> new ResignationHierarchyGuard(employees, actor).assertAllowed(2L, "INVOLUNTARY"))
+                .doesNotThrowAnyException();
     }
 
     private void assertForbidden(Long requesterId, Long targetId, java.util.function.Consumer<EmployeeQueryService> arrange) {

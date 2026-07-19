@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -30,5 +31,17 @@ class OrganizationApprovalQueryServiceImplTests {
 
         assertThatThrownBy(() -> new OrganizationApprovalQueryServiceImpl(departments).departmentManager(20L))
                 .isInstanceOf(BusinessException.class);
+    }
+
+    @Test
+    void resolvesTheHumanResourcesManagerUsingTheCurrentTwoDigitDepartmentCode() {
+        DepartmentMapper departments = mock(DepartmentMapper.class);
+        Department humanResources = new Department();
+        humanResources.setId(5L);
+        humanResources.setManagerId(501L);
+        when(departments.selectOne(any())).thenReturn(humanResources);
+
+        assertThat(new OrganizationApprovalQueryServiceImpl(departments).humanResourcesManager())
+                .isEqualTo(new OrganizationApprovalQueryService.DepartmentManagerRef(5L, 501L));
     }
 }

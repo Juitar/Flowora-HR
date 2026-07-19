@@ -1,9 +1,9 @@
 import { lazy, type ReactNode, Suspense } from 'react'
-import { Navigate, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { Navigate, Route, Routes, useNavigate } from 'react-router-dom'
 import { Button, Result, Spin } from 'antd'
 import { HomeOutlined, LeftOutlined } from '@ant-design/icons'
 import { AppLayout } from '../layouts/AppLayout'
-import { dynamicPages, pages } from './pageRegistry'
+import { pages } from './pageRegistry'
 import { ScaffoldPage } from '../shared/components/ScaffoldPage'
 import { AuthGuard } from '../modules/auth/components/AuthGuard'
 import { SessionActivityGuard } from '../modules/auth/components/SessionActivityGuard'
@@ -38,16 +38,6 @@ function PageRoute({ path }: { path: string }) {
   const menus = useAuthStore((state) => state.menus)
   if (!canAccess(path, menus)) return <PermissionDenied />
   return <ScaffoldPage page={pages[path]} />
-}
-
-function DynamicPageRoute({ type }: { type: keyof typeof dynamicPages }) {
-  const params = useParams()
-  const location = useLocation()
-  const menus = useAuthStore((state) => state.menus)
-  const page = dynamicPages[type]
-  const suffix = params.processId ?? params.accountId ?? params.batchId ?? params.roleId
-  if (!canAccess(location.pathname, menus)) return <PermissionDenied />
-  return <ScaffoldPage page={suffix ? { ...page, description: `${page.description} 当前预览对象：${suffix}` } : page} />
 }
 
 function MenuProtectedPage({ path, children }: { path: string; children: ReactNode }) {
@@ -148,7 +138,6 @@ export function AppRouter() {
             <Route path="/approvals" element={<ApprovalRoute />} />
             <Route path="/approvals/outbox" element={<ProcessOutboxManagementRoute />} />
             {Object.keys(pages).filter((path) => !['/dashboard', '/approvals', '/system', '/profile', '/reports'].includes(path) && !path.startsWith('/attendance') && !path.startsWith('/salary') && !path.startsWith('/organization') && !path.startsWith('/hr/flows') && path !== '/me/resignation-intents' && path !== '/hr/resignation-intents').map((path) => <Route key={path} path={path} element={<PageRoute path={path} />} />)}
-            <Route path="/hr/flows/:processId" element={<DynamicPageRoute type="flowDetail" />} />
             <Route path="/approval" element={<Navigate to="/approvals" replace />} />
             <Route path="/organization-employees" element={<Navigate to="/organization" replace />} />
           </Route>

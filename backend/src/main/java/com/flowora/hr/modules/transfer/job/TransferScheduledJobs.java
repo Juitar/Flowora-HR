@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.flowora.hr.modules.transfer.entity.TransferProcess;
 import com.flowora.hr.modules.transfer.enums.TransferStatus;
 import com.flowora.hr.modules.transfer.enums.TransferType;
+import com.flowora.hr.modules.transfer.integration.ApprovalGateway;
 import com.flowora.hr.modules.transfer.mapper.TransferProcessMapper;
 import com.flowora.hr.modules.transfer.service.TransferEffectService;
 import lombok.RequiredArgsConstructor;
@@ -21,6 +22,7 @@ public class TransferScheduledJobs {
     private final RedissonClient redisson;
     private final TransferEffectService effects;
     private final TransferProcessMapper processMapper;
+    private final ApprovalGateway approval;
 
     @Scheduled(cron="${transfer.jobs.daily-cron:0 10 0 * * *}")
     public void daily(){
@@ -34,7 +36,21 @@ public class TransferScheduledJobs {
     public void retry(){
         var lock=redisson.getLock("lock:transfer:effect-retry");
         if(!lock.tryLock())return;
-        try{effects.retryFailed();}finally{if(lock.isHeldByCurrentThread())lock.unlock();}
+        try{effects.retryFailed();reconcileCancelledApprovals();}finally{if(lock.isHeldByCurrentThread())lock.unlock();}
+    }
+
+    private void reconcileCancelledApprovals(){
+        for(TransferProcess p:processMapper.selectList(new LambdaQueryWrapper<TransferProcess>()
+                .eq(TransferProcess::getStatus,TransferStatus.PENDING_APPROVAL.code())
+                .isNotNull(TransferProcess::getProcessInstanceId))){
+            try{
+                if(!"CANCELLED".equalsIgnoreCase(approval.status(p.getProcessInstanceId(),p.getApplicantId())))continue;
+                p.setStatus(TransferStatus.WITHDRAWN.code());
+                p.setCloseReason("审批中心已撤回，自动同步人事流程状态");
+                p.setClosedTime(LocalDateTime.now());
+                processMapper.updateById(p);
+            }catch(RuntimeException ignored){ }
+        }
     }
 
     private void expireOnboarding(){
