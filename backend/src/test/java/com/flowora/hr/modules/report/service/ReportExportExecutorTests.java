@@ -80,6 +80,40 @@ class ReportExportExecutorTests {
         verify(fileGateway, never()).uploadAndBind(any(), any(), any(), any(), anyLong(), anyLong(), any());
     }
 
+    @Test
+    void revalidatesFrozenScopeAtTheReportMonthEnd() {
+        ReportExportDataProvider provider = mock(ReportExportDataProvider.class);
+        when(provider.supports("ATTENDANCE_MONTHLY")).thenReturn(true);
+        when(provider.load(any(), any())).thenReturn(new ReportExportPayload(
+                "a.xlsx", "a", List.of("A"), List.of(List.of("safe")), List.of()));
+        @SuppressWarnings("unchecked") ObjectProvider<ReportFileGateway> fileProvider = mock(ObjectProvider.class);
+        ReportFileGateway fileGateway = mock(ReportFileGateway.class);
+        when(fileProvider.getIfAvailable()).thenReturn(fileGateway);
+        when(fileGateway.uploadAndBind(any(), any(), any(), any(), anyLong(), anyLong(), any())).thenReturn(20L);
+        @SuppressWarnings("unchecked") ObjectProvider<ReportNotificationGateway> notificationProvider =
+                mock(ObjectProvider.class);
+        @SuppressWarnings("unchecked") ObjectProvider<ReportExportAuthorizationGateway> authorizationProvider =
+                mock(ObjectProvider.class);
+        ReportExportAuthorizationGateway authorization = mock(ReportExportAuthorizationGateway.class);
+        when(authorizationProvider.getIfAvailable()).thenReturn(authorization);
+        LocalDateTime monthEnd = LocalDateTime.of(2026, 7, 31, 23, 59, 59);
+        when(authorization.resolveEmployeeScope(anyLong(), any(), any(), eq(monthEnd), any()))
+                .thenReturn(List.of(9L));
+        when(authorization.resolveDepartmentScope(anyLong(), any(), any(), eq(monthEnd), any()))
+                .thenReturn(List.of(3L));
+        ReportExportExecutor executor = new ReportExportExecutor(mock(ReportExportTaskMapper.class),
+                mock(ReportExportTaskService.class), List.of(provider), fileProvider, notificationProvider,
+                authorizationProvider, mock(ReportDataQualityIssueService.class),
+                new XlsxReportWriter(), new ObjectMapper());
+
+        executor.executeClaimed(task());
+
+        verify(authorization).resolveEmployeeScope(eq(7L), eq("report:attendance:export"),
+                eq(List.of(9L)), eq(monthEnd), any());
+        verify(authorization).resolveDepartmentScope(eq(7L), eq("report:attendance:export"),
+                eq(List.of(3L)), eq(monthEnd), any());
+    }
+
     private ReportExportExecutor executor(ReportExportTaskService taskService, ReportFileGateway fileGateway,
                                           ReportExportPayload payload) {
         return executor(taskService, fileGateway, payload, List.of(9L));
@@ -103,9 +137,9 @@ class ReportExportExecutorTests {
                 mock(ObjectProvider.class);
         ReportExportAuthorizationGateway authorizationGateway = mock(ReportExportAuthorizationGateway.class);
         when(authorizationProvider.getIfAvailable()).thenReturn(authorizationGateway);
-        when(authorizationGateway.resolveEmployeeScope(anyLong(), any(), any(), any()))
+        when(authorizationGateway.resolveEmployeeScope(anyLong(), any(), any(), any(), any()))
                 .thenReturn(authorizedScope);
-        when(authorizationGateway.resolveDepartmentScope(anyLong(), any(), any(), any()))
+        when(authorizationGateway.resolveDepartmentScope(anyLong(), any(), any(), any(), any()))
                 .thenReturn(List.of(3L));
         return new ReportExportExecutor(mapper, taskService, List.of(provider),
                 fileProvider, notificationProvider, authorizationProvider,

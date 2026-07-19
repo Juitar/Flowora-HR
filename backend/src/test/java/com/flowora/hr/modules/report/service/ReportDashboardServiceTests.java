@@ -95,6 +95,24 @@ class ReportDashboardServiceTests {
     }
 
     @Test
+    void excludesEmployeesWhoseEntryDateIsAfterTheReportMonthEnd() {
+        when(employeeGateway.query(any())).thenReturn(List.of(
+                employee(1L, 10L, "REGULAR", LocalDate.of(2025, 1, 1)),
+                employee(2L, 10L, "REGULAR", LocalDate.of(2026, 7, 19))));
+        when(attendanceService.queryConfirmed(any())).thenReturn(List.of(
+                attendanceForMonth(1L, "2026-06")));
+        when(departureGateway.query(any())).thenReturn(
+                new ReportDepartureStatisticsResult(0, LocalDateTime.now()));
+        when(approvalGateway.countPending(anyLong(), any())).thenReturn(0);
+        when(issueMapper.selectCount(any())).thenReturn(0L);
+
+        var result = service(true).hr("2026-06", List.of(1L, 2L), List.of(10L), 9L);
+
+        assertEquals("VALID", result.dataQualityStatus());
+        assertEquals(new BigDecimal("1"), result.data().metrics().get("ACTIVE_EMPLOYEE_COUNT"));
+    }
+
+    @Test
     void returnsUnavailableInsteadOfUsingAnUnscopedGlobalSnapshotWhenDependencyIsMissing() {
         when(issueMapper.selectCount(any())).thenReturn(0L);
 
@@ -202,6 +220,12 @@ class ReportDashboardServiceTests {
         return ConfirmedMonthlySummary.builder().sourceId(employeeId).employeeId(employeeId)
                 .summaryMonth("2026-07").status(status).lateCount(late).earlyLeaveCount(early)
                 .absenceDays(new BigDecimal(absenceDays)).build();
+    }
+
+    private ConfirmedMonthlySummary attendanceForMonth(Long employeeId, String month) {
+        return ConfirmedMonthlySummary.builder().sourceId(employeeId).employeeId(employeeId)
+                .summaryMonth(month).status("CONFIRMED").lateCount(0).earlyLeaveCount(0)
+                .absenceDays(BigDecimal.ZERO).build();
     }
 
     private ConfirmedMonthlySummary departmentAttendance(Long employeeId, int late, String leaveDays,

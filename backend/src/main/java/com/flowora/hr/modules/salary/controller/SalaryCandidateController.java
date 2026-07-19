@@ -1,7 +1,7 @@
 package com.flowora.hr.modules.salary.controller;
 
 import com.flowora.hr.common.result.Result;
-import com.flowora.hr.modules.employee.service.EmployeeQueryService;
+import com.flowora.hr.modules.employee.service.SalaryEmployeeCandidateQueryService;
 import com.flowora.hr.modules.organization.service.OrganizationQueryService;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -14,11 +14,12 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/salary/candidates")
 public class SalaryCandidateController {
-    private final EmployeeQueryService employees;
+    private final SalaryEmployeeCandidateQueryService salaryEmployeeCandidates;
     private final OrganizationQueryService organizations;
 
-    public SalaryCandidateController(EmployeeQueryService employees, OrganizationQueryService organizations) {
-        this.employees = employees;
+    public SalaryCandidateController(SalaryEmployeeCandidateQueryService salaryEmployeeCandidates,
+                                     OrganizationQueryService organizations) {
+        this.salaryEmployeeCandidates = salaryEmployeeCandidates;
         this.organizations = organizations;
     }
 
@@ -28,7 +29,7 @@ public class SalaryCandidateController {
                                @RequestParam(required = false) List<Long> departmentIds,
                                @RequestParam(defaultValue = "1") long page,
                                @RequestParam(defaultValue = "20") long pageSize) {
-        return Result.success(employees.attendanceCandidates(keyword,
+        return Result.success(salaryEmployeeCandidates.salaryCandidates(keyword,
                 departmentIds == null ? List.of() : departmentIds, page, pageSize));
     }
 
