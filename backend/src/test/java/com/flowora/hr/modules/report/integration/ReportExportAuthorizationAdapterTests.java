@@ -25,19 +25,20 @@ class ReportExportAuthorizationAdapterTests {
         UserIdentityQueryService identities = mock(UserIdentityQueryService.class);
         DataScopeApplicationService dataScopes = mock(DataScopeApplicationService.class);
         EmployeeScopeProjectionService employees = mock(EmployeeScopeProjectionService.class);
+        ReportEmployeeDimensionGateway employeeDimensions = mock(ReportEmployeeDimensionGateway.class);
         LocalDateTime monthEnd = LocalDateTime.of(2026, 6, 30, 23, 59, 59);
         when(identities.findActiveByUserId(7L)).thenReturn(Optional.of(
                 new UserIdentityQueryService.UserIdentity(7L, 70L, "HR")));
         when(dataScopes.resolve(org.mockito.ArgumentMatchers.any())).thenReturn(
                 new DataScopeContext(true, "ALL", Set.of(), Set.of(), 3, null));
-        when(employees.find(9L, monthEnd)).thenReturn(Optional.of(
-                new EmployeeScopeProjectionService.EmployeeScopeProjection(9L, 90L, "REGULAR")));
+        when(employeeDimensions.query(org.mockito.ArgumentMatchers.any())).thenReturn(List.of(
+                employee(9L, 90L, "REGULAR", java.time.LocalDate.of(2025, 1, 1))));
 
-        var adapter = new ReportExportAuthorizationAdapter(identities, dataScopes, employees);
+        var adapter = new ReportExportAuthorizationAdapter(
+                identities, dataScopes, employees, employeeDimensions);
 
         assertEquals(List.of(9L), adapter.resolveEmployeeScope(7L, "report:salary:export",
                 List.of(9L), monthEnd, "auth-request"));
-        verify(employees).find(9L, monthEnd);
         ArgumentCaptor<DataScopeResolveRequest> request = ArgumentCaptor.forClass(DataScopeResolveRequest.class);
         verify(dataScopes).resolve(request.capture());
         assertEquals(monthEnd, request.getValue().effectiveTime());
@@ -48,20 +49,27 @@ class ReportExportAuthorizationAdapterTests {
         UserIdentityQueryService identities = mock(UserIdentityQueryService.class);
         DataScopeApplicationService dataScopes = mock(DataScopeApplicationService.class);
         EmployeeScopeProjectionService employees = mock(EmployeeScopeProjectionService.class);
+        ReportEmployeeDimensionGateway employeeDimensions = mock(ReportEmployeeDimensionGateway.class);
         LocalDateTime monthEnd = LocalDateTime.of(2026, 6, 30, 23, 59, 59);
         when(identities.findActiveByUserId(7L)).thenReturn(Optional.of(
                 new UserIdentityQueryService.UserIdentity(7L, 70L, "HR")));
         when(dataScopes.resolve(org.mockito.ArgumentMatchers.any())).thenReturn(
                 new DataScopeContext(true, "ALL", Set.of(), Set.of(), 3, null));
         when(employees.findEmployeeIds()).thenReturn(List.of(9L, 10L));
-        when(employees.find(9L, monthEnd)).thenReturn(Optional.of(
-                new EmployeeScopeProjectionService.EmployeeScopeProjection(9L, 90L, "REGULAR")));
-        when(employees.find(10L, monthEnd)).thenReturn(Optional.of(
-                new EmployeeScopeProjectionService.EmployeeScopeProjection(10L, 90L, "NOT_STARTED")));
+        when(employeeDimensions.query(org.mockito.ArgumentMatchers.any())).thenReturn(List.of(
+                employee(9L, 90L, "REGULAR", java.time.LocalDate.of(2025, 1, 1)),
+                employee(10L, 90L, "REGULAR", java.time.LocalDate.of(2026, 7, 19))));
 
-        var adapter = new ReportExportAuthorizationAdapter(identities, dataScopes, employees);
+        var adapter = new ReportExportAuthorizationAdapter(
+                identities, dataScopes, employees, employeeDimensions);
 
         assertEquals(List.of(9L), adapter.resolveEmployeeScope(7L, "report:salary:export",
                 List.of(), monthEnd, "create-request"));
+    }
+
+    private ReportEmployeeDimensionSource employee(Long id, Long departmentId, String status,
+                                                     java.time.LocalDate entryDate) {
+        return new ReportEmployeeDimensionSource(id, "E" + id, "员工" + id, departmentId,
+                status, entryDate, 1L);
     }
 }
