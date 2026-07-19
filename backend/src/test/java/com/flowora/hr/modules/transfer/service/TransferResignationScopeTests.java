@@ -29,6 +29,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -83,6 +84,26 @@ class TransferResignationScopeTests {
 
         verify(dataScope).allowed("emp-flow:resignation:create", 2L, Set.of(20L));
         verify(processMapper, never()).insert(org.mockito.ArgumentMatchers
+                .<com.flowora.hr.modules.transfer.entity.TransferProcess>any());
+    }
+
+    @Test
+    void createsRegularizationFailureResignationWithoutARequestScopedActor() throws Exception {
+        when(employeeQueryService.lifecycleSnapshot(2L)).thenReturn(snapshot(2L, 20L));
+        when(processMapper.selectCount(any())).thenReturn(0L);
+        when(numberService.nextTransferNo()).thenReturn("TR-RESIGN-001");
+        when(processMapper.insert(org.mockito.ArgumentMatchers
+                .<com.flowora.hr.modules.transfer.entity.TransferProcess>any())).thenAnswer(invocation -> {
+            invocation.getArgument(0, com.flowora.hr.modules.transfer.entity.TransferProcess.class).setId(88L);
+            return 1;
+        });
+        when(objectMapper.writeValueAsString(any())).thenReturn("{}");
+
+        service.createResignationFromRegularization(77L, 2L, LocalDate.now(), 3L, null,
+                "regularization-failure-resignation");
+
+        verifyNoInteractions(dataScope);
+        verify(processMapper).insert(org.mockito.ArgumentMatchers
                 .<com.flowora.hr.modules.transfer.entity.TransferProcess>any());
     }
 
