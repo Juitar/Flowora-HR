@@ -232,6 +232,41 @@ class AiAssistantServiceImplTests {
     }
 
     @Test
+    void createsResignationDraftOnlyAfterAnAuthorizedSingleEmployeeMatch() throws Exception {
+        when(users.currentUser()).thenReturn(new CurrentUser(10L, 100L, "hr-10",
+                Set.of("emp:detail:view", "emp-flow:resignation:create")));
+        when(sessions.selectById(1L)).thenReturn(session(1L, 10L));
+        when(messages.selectOne(any())).thenReturn(null);
+        AtomicReference<AiMessage> assistant = new AtomicReference<>();
+        doAnswer(invocation -> {
+            AiMessage value = invocation.getArgument(0);
+            value.setId("USER".equals(value.getRole()) ? 11L : 12L);
+            if ("ASSISTANT".equals(value.getRole())) assistant.set(value);
+            return 1;
+        }).when(messages).insert(any(AiMessage.class));
+        when(messages.selectById(12L)).thenAnswer(invocation -> assistant.get());
+        doAnswer(invocation -> {
+            AiActionDraft value = invocation.getArgument(0);
+            value.setId(33L);
+            return 1;
+        }).when(drafts).insert(org.mockito.ArgumentMatchers.<AiActionDraft>any());
+        when(intents.classify(anyString(), anyString(), any())).thenReturn(new AiIntentDecision(AiIntentType.RESIGNATION_DRAFT, 0.95D,
+                new com.fasterxml.jackson.databind.ObjectMapper().readTree("{\"employeeQuery\":\"陆川\"}"), true));
+        when(tools.execute(any(), anyString(), eq("employee.search"), any(), any())).thenReturn(new BusinessTool.ToolResult("SUCCESS",
+                new com.fasterxml.jackson.databind.ObjectMapper().readTree("{\"count\":1,\"candidates\":[{\"employeeId\":88,\"name\":\"陆川\"}]}"), "employee:88", null));
+
+        service.stream(1L, "request-resign", "client-resign", "给他起草离职申请", "/dashboard");
+
+        verify(drafts, timeout(TimeUnit.SECONDS.toMillis(1))).insert(org.mockito.ArgumentMatchers.<AiActionDraft>argThat(draft ->
+                "RESIGNATION_DRAFT".equals(draft.getActionType())
+                        && "transfer".equals(draft.getTargetModule())
+                        && draft.getBusinessPayload().contains("\"employeeId\":88")));
+        verify(tools, timeout(TimeUnit.SECONDS.toMillis(1))).execute(any(), anyString(), eq("employee.search"),
+                argThat(input -> input.path("keyword").asText().equals("陆川")), any());
+        verify(gateway, never()).streamWithSystemEvents(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
     void rejectsDraftAdoptionWhenOptimisticLockUpdateMisses() {
         AiActionDraft active = draft(5L, "ACTIVE", LocalDateTime.now().plusMinutes(10), 0);
         active.setActionType("LEAVE_DRAFT");

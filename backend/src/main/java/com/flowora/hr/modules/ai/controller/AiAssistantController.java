@@ -32,7 +32,7 @@ import static com.flowora.hr.modules.ai.controller.AiApiModels.*;
 @RequiredArgsConstructor
 public class AiAssistantController {
     private static final List<String> SAFE_ROUTES = List.of("/dashboard", "/profile", "/approvals", "/me/attendance", "/attendance",
-            "/salary", "/reports", "/organization", "/system");
+            "/salary", "/reports", "/organization", "/system", "/hr/flows");
     private final AiAssistantService ai;
     private final ToolRegistry tools;
     private final PermissionGuard permissions;

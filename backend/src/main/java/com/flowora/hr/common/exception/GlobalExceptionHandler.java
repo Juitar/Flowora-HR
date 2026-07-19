@@ -1,8 +1,10 @@
 package com.flowora.hr.common.exception;
 
 import com.flowora.hr.common.result.Result;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
@@ -53,7 +55,18 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     @ResponseStatus(HttpStatus.INTERNAL_SERVER_ERROR)
-    public Result<Void> handleUnexpected(Exception exception) {
-        return Result.fail(2_00_500, "系统异常");
+    public ResponseEntity<?> handleUnexpected(Exception exception, HttpServletRequest request) {
+        if (isAiStream(request)) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .contentType(MediaType.TEXT_EVENT_STREAM)
+                    .body("event: error\ndata: {\"errorCode\":\"AI_REQUEST_ERROR\",\"status\":\"FAILED\",\"sequence\":0}\n\n");
+        }
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(Result.fail(2_00_500, "系统异常"));
+    }
+
+    private boolean isAiStream(HttpServletRequest request) {
+        String uri = request.getRequestURI();
+        return uri != null && uri.startsWith("/api/v1/ai/")
+                && (uri.endsWith("/stream") || uri.endsWith("/replay") || uri.endsWith("/reconnect"));
     }
 }

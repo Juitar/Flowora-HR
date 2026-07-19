@@ -319,6 +319,9 @@ public class AiAssistantServiceImpl implements AiAssistantService {
         intentUpdate.setIntentType(active.message.getIntentType());
         messages.updateById(intentUpdate);
         publishAction(active, Map.of("type", "INTENT", "intent", decision.type().name(), "confidence", decision.confidence()));
+        if (decision.type() == AiIntentType.RESIGNATION_DRAFT) {
+            return createResignationDraft(active, decision, question);
+        }
         if (isDraftIntent(decision.type())) {
             AiActionDraft draft = createDraft(active.message.getSessionId(), active.message.getId(), draftAction(decision.type()),
                     draftModule(decision.type()), "MEDIUM", draftPayload(decision, question));
@@ -428,6 +431,41 @@ public class AiAssistantServiceImpl implements AiAssistantService {
         if (start != null) payload.put("startDate", start.toString());
         if (end != null) payload.put("endDate", end.toString());
         if (days != null) payload.put("durationDays", days);
+    }
+
+    private Orchestration createResignationDraft(ActiveStream active, AiIntentDecision decision, String question) throws Exception {
+        String employeeQuery = decision.slots() == null ? "" : decision.slots().path("employeeQuery").asText("").trim();
+        if (employeeQuery.isBlank()) {
+            return Orchestration.direct("请先告诉我需要办理离职的员工姓名或工号。", "PARTIAL_SUCCESS");
+        }
+        ToolExecutionBudget budget = new ToolExecutionBudget(settings.maxToolRounds(), settings.maxToolCalls(),
+                settings.toolCallTimeout(), settings.totalToolTimeout());
+        budget.beginRound();
+        publishTool(active, "tool.start", "employee.search", "RUNNING", null);
+        ObjectNode input = objectMapper.createObjectNode();
+        input.put("keyword", employeeQuery.length() > 64 ? employeeQuery.substring(0, 64) : employeeQuery);
+        BusinessTool.ToolResult search = tools.execute(users.currentUser(), active.context.route(), "employee.search", input, budget);
+        publishTool(active, "tool.end", "employee.search", search.status(), search.warning());
+        if (!"SUCCESS".equals(search.status())) {
+            return Orchestration.direct(toolUnavailableResponse("employee.search", search.status(), search.warning()), "PARTIAL_SUCCESS");
+        }
+        JsonNode candidates = search.data().path("candidates");
+        if (candidates.size() != 1 || !candidates.get(0).path("employeeId").canConvertToLong()) {
+            publishToolActions(active, "employee.search", search);
+            return Orchestration.direct(candidates.isEmpty()
+                    ? "在你当前可查看的数据范围内没有找到该员工，无法起草离职申请。"
+                    : "找到多位匹配员工，请先选择要办理离职的员工。", "PARTIAL_SUCCESS");
+        }
+        long employeeId = candidates.get(0).path("employeeId").asLong();
+        AiIntentDecision resolved = new AiIntentDecision(decision.type(), decision.confidence(),
+                decision.slots() == null || !decision.slots().isObject() ? objectMapper.createObjectNode()
+                        : ((ObjectNode) decision.slots()).deepCopy(), decision.modelClassified());
+        ((ObjectNode) resolved.slots()).put("employeeId", employeeId);
+        AiActionDraft draft = createDraft(active.message.getSessionId(), active.message.getId(), "RESIGNATION_DRAFT",
+                "transfer", "MEDIUM", draftPayload(resolved, question));
+        publishDraftAction(active, draft);
+        return Orchestration.direct("已为 " + candidates.get(0).path("name").asText("该员工")
+                + " 创建离职申请草稿。采用后会打开原离职表单，请补全离职日期、类型、交接人和原因后再提交。", "SUCCESS");
     }
 
     private String plannerConversation(ActiveStream active, String question) {
@@ -659,6 +697,7 @@ public class AiAssistantServiceImpl implements AiAssistantService {
             types.forEach((label, code) -> { if (question.contains(label)) payload.put("leaveType", code); });
         }
         if (decision.type() == AiIntentType.LEAVE_DRAFT) applyLeaveDates(payload, question);
+        if (decision.type() == AiIntentType.RESIGNATION_DRAFT) payload.remove("employeeQuery");
         try { return objectMapper.writeValueAsString(payload); }
         catch (Exception exception) { throw new BusinessException(ErrorCodes.INVALID_REQUEST, "草稿字段格式非法"); }
     }
@@ -1091,6 +1130,7 @@ public class AiAssistantServiceImpl implements AiAssistantService {
             case "OVERTIME_DRAFT" -> "/me/attendance/overtimes/new";
             case "REPAIR_DRAFT" -> "/me/attendance/repairs/new";
             case "PROFILE_EDIT" -> "/profile";
+            case "RESIGNATION_DRAFT" -> "/hr/flows/resignation/new";
             default -> throw new BusinessException(ErrorCodes.INVALID_REQUEST, "不支持的草稿动作");
         };
     }
@@ -1099,6 +1139,7 @@ public class AiAssistantServiceImpl implements AiAssistantService {
         return switch (Objects.toString(action, "")) {
             case "LEAVE_DRAFT", "OVERTIME_DRAFT", "REPAIR_DRAFT" -> "attendance";
             case "PROFILE_EDIT" -> "profile";
+            case "RESIGNATION_DRAFT" -> "transfer";
             default -> throw new BusinessException(ErrorCodes.INVALID_REQUEST, "不支持的草稿动作");
         };
     }
@@ -1109,6 +1150,7 @@ public class AiAssistantServiceImpl implements AiAssistantService {
             case "OVERTIME_DRAFT" -> "att:overtime:apply";
             case "REPAIR_DRAFT" -> "att:repair:apply";
             case "PROFILE_EDIT" -> "profile:me:update";
+            case "RESIGNATION_DRAFT" -> "emp-flow:resignation:create";
             default -> "ai:assistant:draft:create";
         };
         if (!users.currentUser().hasAuthority(permission)) throw new BusinessException(ErrorCodes.FORBIDDEN, "当前账号无草稿目标权限");

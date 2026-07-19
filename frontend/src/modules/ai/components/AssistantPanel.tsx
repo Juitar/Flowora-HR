@@ -383,7 +383,7 @@ function asTool(value: unknown): ToolState | undefined { return value && typeof 
 function appendTool(current: ToolState[] | undefined, next: ToolState | undefined): ToolState[] { if (!next?.toolCode) return current ?? []; return [...(current ?? []).filter((tool) => tool.toolCode !== next.toolCode), next] }
 function toolTrace(value: unknown): string { const code = asTool(value)?.toolCode; return ({ 'employee.search': '根据姓名检索员工', 'attendance.mySummary': '读取考勤摘要', 'self.todos': '汇总待办', 'process.myTodos': '查询审批待办' } as Record<string, string>)[code ?? ''] ?? '查询业务数据' }
 function streamStateLabel(state: AiStreamState): string { return ({ idle: '就绪', connecting: '连接中', streaming: '生成中', reconnecting: '恢复中', partial: '部分完成', cancelled: '已取消', failed: '失败' } as Record<AiStreamState, string>)[state] }
-function draftTitle(action: string): string { return ({ PROFILE_EDIT: '个人资料修改草稿', LEAVE_DRAFT: '请假申请草稿', OVERTIME_DRAFT: '加班申请草稿', REPAIR_DRAFT: '补卡申请草稿' } as Record<string, string>)[action] ?? '操作草稿' }
+function draftTitle(action: string): string { return ({ PROFILE_EDIT: '个人资料修改草稿', LEAVE_DRAFT: '请假申请草稿', OVERTIME_DRAFT: '加班申请草稿', REPAIR_DRAFT: '补卡申请草稿', RESIGNATION_DRAFT: '离职申请草稿' } as Record<string, string>)[action] ?? '操作草稿' }
 function draftDescription(draft: AiDraft): string {
   try {
     const payload = JSON.parse(draft.businessPayload) as Record<string, unknown>
