@@ -1,8 +1,9 @@
 import { DeleteOutlined, EditOutlined, MergeCellsOutlined, PlusOutlined, ReloadOutlined, RetweetOutlined, UserSwitchOutlined } from '@ant-design/icons'
-import { Alert, Button, Drawer, Form, Input, InputNumber, Modal, Popconfirm, Select, Space, Tree, message } from 'antd'
+import { Alert, Button, Descriptions, Drawer, Form, Input, InputNumber, Modal, Popconfirm, Select, Space, Tree, message } from 'antd'
 import type { DataNode } from 'antd/es/tree'
 import type { Key } from 'react'
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { useAuthStore } from '../../auth/store'
 import { organizationApi } from '../api'
 import { OrganizationShell } from '../OrganizationShell'
@@ -25,6 +26,7 @@ const replaceChildren = (items: OrganizationNode[], key: string, children: Organ
 
 export default function OrganizationTreePage() {
   const permissions = useAuthStore((state) => state.permissions)
+  const [searchParams, setSearchParams] = useSearchParams()
   const canManageDepartments = permissions.includes('org:dept:manage')
   const canMoveDepartments = permissions.includes('org:department:move')
   const canMergeDepartments = permissions.includes('org:dept:merge')
@@ -54,8 +56,47 @@ export default function OrganizationTreePage() {
   const pageStatus: RemoteStatus = [treeQuery.state.status, departmentsQuery.state.status].some((status) => status === 'idle' || status === 'loading') ? 'loading' : !ready ? (treeQuery.state.status !== 'success' ? treeQuery.state.status : departmentsQuery.state.status) : 'success'
   const pageMessage = treeQuery.state.status !== 'success' ? treeQuery.state.message : departmentsQuery.state.message
   const isDepartmentSelected = selected?.nodeType === 'DEPARTMENT'
+  const requestedDepartmentId = searchParams.get('departmentId')
   const departmentOptions = departments.map((item) => ({ value: item.id, label: `${item.path} (${item.code})` }))
   const activeOrganizationVersion = organizationVersion ?? treeQuery.state.data?.dataVersion
+
+  const closeLinkedDepartment = () => {
+    if (!searchParams.has('departmentId')) return
+    const next = new URLSearchParams(searchParams)
+    next.delete('departmentId')
+    setSearchParams(next, { replace: true })
+  }
+
+  useEffect(() => {
+    if (!requestedDepartmentId) return
+    if (!/^\d{1,20}$/.test(requestedDepartmentId) || requestedDepartmentId === '0') {
+      message.error('部门详情链接无效')
+      closeLinkedDepartment()
+      return
+    }
+    let disposed = false
+    let closeModal: (() => void) | undefined
+    organizationApi.department(requestedDepartmentId)
+      .then((department) => {
+        if (disposed) return
+        const modal = Modal.info({
+          title: '部门详情',
+          width: 520,
+          content: <Descriptions bordered size="small" column={1} items={[
+            { key: 'name', label: '部门名称', children: department.name },
+            { key: 'code', label: '部门编码', children: department.code },
+            { key: 'parent', label: '上级部门', children: department.parentName ?? '--' },
+            { key: 'manager', label: '负责人', children: department.managerName ?? '--' },
+            { key: 'count', label: '员工数', children: department.employeeCount },
+            { key: 'description', label: '说明', children: department.description ?? '--' },
+          ]} />,
+          onOk: closeLinkedDepartment,
+        })
+        closeModal = modal.destroy
+      })
+      .catch((error) => { if (!disposed) message.error(error instanceof Error ? error.message : '无法读取部门详情') })
+    return () => { disposed = true; closeModal?.() }
+  }, [requestedDepartmentId])
 
   const reload = async () => {
     if (refreshing) return

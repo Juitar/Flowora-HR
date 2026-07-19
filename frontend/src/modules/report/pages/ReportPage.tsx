@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Alert, Button, Card, DatePicker, Empty, Segmented, Select, Space, Statistic, Table, Tag } from 'antd'
+import { Alert, Button, Card, DatePicker, Segmented, Select, Space, Statistic, Table, Tag } from 'antd'
 import { BarChartOutlined, DownloadOutlined, EyeOutlined, ReloadOutlined, SafetyCertificateOutlined } from '@ant-design/icons'
 import dayjs from 'dayjs'
 import { useSearchParams } from 'react-router-dom'
@@ -11,6 +11,7 @@ import { DynamicReportTable } from '../components/DynamicReportTable'
 import { TrendChart } from '../components/TrendChart'
 import { QualityDrawer } from '../components/QualityDrawer'
 import { ExportDrawer } from '../components/ExportDrawer'
+import { FloworaEmptyState } from '../../../shared/components/FloworaEmptyState'
 import { availableReportOptions } from '../components/exportOptions'
 import { reportApi } from '../api/reportApi'
 import { useReportQuery } from '../hooks/useReportQuery'
@@ -46,7 +47,7 @@ function HrView({ month }: { month: string }) {
 function InvalidData<T>({ response }: { response: QualityResponse<T> }) {
   const scopeMissing = response.qualityMessage?.includes('授权部门范围')
   if (scopeMissing) return <div className="report-invalid"><Alert showIcon type="warning" message="授权部门范围尚未就绪" description="当前账号已进入报表模块，但组织数据范围尚未返回可统计部门。系统未读取全公司数据，也不会用模拟指标补齐。" /></div>
-  return <div className="report-invalid"><Empty description={response.qualityMessage || '当前报表数据不可信，未返回聚合结果'} /></div>
+  return <div className="report-invalid"><FloworaEmptyState title="报表暂不可用" description={response.qualityMessage || '当前报表数据不可信，未返回聚合结果'} /></div>
 }
 
 function DepartmentTable({ rows }: { rows: DepartmentRow[] }) {

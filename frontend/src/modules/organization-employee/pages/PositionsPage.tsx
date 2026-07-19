@@ -1,6 +1,7 @@
 import { DeleteOutlined, EditOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/icons'
-import { Button, Drawer, Form, Input, InputNumber, Popconfirm, Select, Space, Table, message } from 'antd'
-import { useMemo, useState } from 'react'
+import { Button, Descriptions, Drawer, Form, Input, InputNumber, Modal, Popconfirm, Select, Space, Table, message } from 'antd'
+import { useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { organizationApi } from '../api'
 import { OrganizationShell } from '../OrganizationShell'
 import { OrganizationState } from '../OrganizationState'
@@ -14,6 +15,7 @@ const flattenDepartments = (items: Department[], prefix = ''): Array<Department 
 const emptyPosition = (): Partial<Position> => ({ name: '', sequence: 'P', levelRange: '', defaultProbation: 3, description: '' })
 
 export default function PositionsPage() {
+  const [searchParams, setSearchParams] = useSearchParams()
   const [keyword, setKeyword] = useState('')
   const [submitted, setSubmitted] = useState('')
   const [editing, setEditing] = useState<Position>()
@@ -23,6 +25,41 @@ export default function PositionsPage() {
   const query = useOrganizationQuery((signal) => organizationApi.positions({ keyword: submitted || undefined }, signal), [submitted])
   const departmentsQuery = useOrganizationQuery((signal) => organizationApi.departments(signal), [])
   const departments = useMemo(() => flattenDepartments(departmentsQuery.state.data ?? []), [departmentsQuery.state.data])
+  const requestedPositionId = searchParams.get('positionId')
+  const closeLinkedPosition = () => {
+    if (!searchParams.has('positionId')) return
+    const next = new URLSearchParams(searchParams)
+    next.delete('positionId')
+    setSearchParams(next, { replace: true })
+  }
+  useEffect(() => {
+    if (!requestedPositionId || query.state.status !== 'success') return
+    if (!/^\d{1,20}$/.test(requestedPositionId) || requestedPositionId === '0') {
+      message.error('职位详情链接无效')
+      closeLinkedPosition()
+      return
+    }
+    const position = (query.state.data ?? []).find((item) => item.id === requestedPositionId)
+    if (!position) {
+      message.error('职位不存在或当前无权查看')
+      closeLinkedPosition()
+      return
+    }
+    const modal = Modal.info({
+      title: '职位详情',
+      width: 520,
+      content: <Descriptions bordered size="small" column={1} items={[
+        { key: 'name', label: '职位名称', children: position.name },
+        { key: 'sequence', label: '职位序列', children: position.sequence },
+        { key: 'department', label: '所属部门', children: position.departmentName ?? '总公司' },
+        { key: 'level', label: '职级范围', children: position.levelRange },
+        { key: 'probation', label: '默认试用期', children: `${position.defaultProbation} 个月` },
+        { key: 'description', label: '说明', children: position.description ?? '--' },
+      ]} />,
+      onOk: closeLinkedPosition,
+    })
+    return () => modal.destroy()
+  }, [query.state.data, query.state.status, requestedPositionId])
   const openForm = (position?: Position) => { form.resetFields(); setEditing(position); form.setFieldsValue(position ?? emptyPosition()); setOpen(true) }
   const closeForm = () => { form.resetFields(); setEditing(undefined); setOpen(false) }
   const save = async () => {

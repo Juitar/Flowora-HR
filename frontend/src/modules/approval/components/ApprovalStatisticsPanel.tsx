@@ -1,7 +1,8 @@
 import { useEffect, useRef } from 'react'
 import { Chart } from '@antv/g2'
-import { Alert, Card, Col, Divider, Empty, Row, Select, Skeleton, Space, Statistic, Tag, Typography } from 'antd'
+import { Alert, Card, Col, Divider, Row, Select, Skeleton, Space, Statistic, Tag, Typography } from 'antd'
 import type { ProcessStatisticsSummary, ProcessStatisticsTrend } from '../types'
+import { FloworaEmptyState } from '../../../shared/components/FloworaEmptyState'
 
 interface ApprovalStatisticsPanelProps {
   days: number
@@ -104,7 +105,7 @@ export function ApprovalStatisticsPanel({ days, summary, trend, loading, error, 
         <Col xs={24} lg={16}>
           <Typography.Title level={5}>活动趋势</Typography.Title>
           {trend && trend.points.length > 0 ? <ApprovalTrendChart trend={trend} />
-            : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无趋势数据" />}
+            : <FloworaEmptyState title="暂无趋势数据" />}
         </Col>
         <Col xs={24} lg={8}>
           <Space direction="vertical" size="large" style={{ width: '100%' }}>

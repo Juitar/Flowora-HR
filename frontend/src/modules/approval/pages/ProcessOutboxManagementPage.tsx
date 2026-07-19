@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Alert, Button, Card, Empty, Input, Modal, Select, Space, Table, Tag, Typography, message } from 'antd'
+import { Alert, Button, Card, Input, Modal, Select, Space, Table, Tag, Typography, message } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { ApiError } from '../../../shared/http/client'
@@ -135,7 +135,6 @@ export default function ProcessOutboxManagementPage() {
       {error && <Alert type="error" showIcon message="审批投递事件加载失败" description={error}
         action={<Button onClick={() => void load()}>重试</Button>} style={{ marginBottom: 16 }} />}
       <Table rowKey="id" columns={columns} dataSource={rows} loading={loading} scroll={{ x: 1450 }}
-        locale={{ emptyText: <Empty description="暂无投递事件" /> }}
         pagination={{ current: page, pageSize: PAGE_SIZE, total, showSizeChanger: false,
           onChange: (next) => updateQuery({ page: String(next) }) }} />
     </Card>
