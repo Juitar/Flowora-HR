@@ -10,6 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class OrganizationApprovalQueryServiceImpl implements OrganizationApprovalQueryService {
+    private static final String HUMAN_RESOURCES_DEPARTMENT_CODE = "05";
     private final DepartmentMapper departments;
 
     public OrganizationApprovalQueryServiceImpl(DepartmentMapper departments) {
@@ -20,6 +21,25 @@ public class OrganizationApprovalQueryServiceImpl implements OrganizationApprova
     @Transactional(readOnly = true)
     public DepartmentManagerRef departmentManager(Long departmentId) {
         Department department = departmentId == null ? null : departments.selectById(departmentId);
+        return managerRef(department);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public DepartmentManagerRef departmentManagerByCode(String departmentCode) {
+        Department department = departmentCode == null || departmentCode.isBlank() ? null
+                : departments.selectOne(new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<Department>()
+                .eq(Department::getCode, departmentCode.trim().toUpperCase()));
+        return managerRef(department);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public DepartmentManagerRef humanResourcesManager() {
+        return departmentManagerByCode(HUMAN_RESOURCES_DEPARTMENT_CODE);
+    }
+
+    private DepartmentManagerRef managerRef(Department department) {
         if (department == null) {
             throw new BusinessException(OrganizationErrorCode.DEPARTMENT_NOT_FOUND, "审批部门不存在");
         }

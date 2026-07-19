@@ -27,6 +27,10 @@ public interface ApprovalGateway {
 
     ApprovalRuntime runtime(Long processInstanceId);
 
+    default String status(Long processInstanceId, Long applicantId) {
+        return null;
+    }
+
     default ApprovalRuntime runtime(Long processInstanceId, Long applicantId) {
         return runtime(processInstanceId);
     }

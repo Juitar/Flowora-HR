@@ -22,19 +22,31 @@ public class ResignationHierarchyGuard {
         Long current = actor.employeeId();
         if (current == null) throw forbidden("无法确认发起人的员工归属，不能发起非自愿离职");
         if (Objects.equals(current, targetEmployeeId)) throw forbidden("不能对本人发起非自愿离职");
-        var requester = employees.lifecycleSnapshot(current);
-        var target = employees.lifecycleSnapshot(targetEmployeeId);
-        if (Objects.equals(requester.directReportId(), target.directReportId())) {
-            throw forbidden("不能对同级员工发起非自愿离职");
-        }
         Set<Long> visited = new HashSet<>();
-        Long superior = requester.directReportId();
         while (current != null) {
             if (!visited.add(current)) throw forbidden("组织汇报关系存在循环，不能发起非自愿离职");
-            if (Objects.equals(superior, targetEmployeeId)) throw forbidden("不能对本人直属或上级发起非自愿离职");
+            var snapshot = employees.lifecycleSnapshot(current);
+            if (snapshot == null) throw forbidden("无法读取发起人的汇报关系，不能发起非自愿离职");
+            Long superior = snapshot.directReportId();
+            if (Objects.equals(superior, targetEmployeeId)) throw forbidden("不能对本人上级发起非自愿离职");
             current = superior;
-            if (current != null) superior = employees.lifecycleSnapshot(current).directReportId();
         }
+    }
+
+    /** Shared by the candidate lookup and the create-time protection. */
+    public Set<Long> involuntaryForbiddenEmployeeIds() {
+        Long current = actor.employeeId();
+        if (current == null) throw forbidden("无法确认发起人的员工归属，不能发起非自愿离职");
+        Set<Long> visited = new HashSet<>();
+        Set<Long> forbidden = new HashSet<>();
+        while (current != null) {
+            if (!visited.add(current)) throw forbidden("组织汇报关系存在循环，不能发起非自愿离职");
+            forbidden.add(current);
+            var snapshot = employees.lifecycleSnapshot(current);
+            if (snapshot == null) throw forbidden("无法读取发起人的汇报关系，不能发起非自愿离职");
+            current = snapshot.directReportId();
+        }
+        return Set.copyOf(forbidden);
     }
 
     private BusinessException forbidden(String message) {
