@@ -17,6 +17,7 @@ import com.flowora.hr.modules.ai.service.LlmGateway;
 import com.flowora.hr.modules.ai.service.FloraSystemPrompt;
 import com.flowora.hr.modules.ai.service.AiTodoFacade;
 import com.flowora.hr.modules.ai.service.AiRuntimeStore;
+import com.flowora.hr.modules.ai.service.AiStreamEvent;
 import com.flowora.hr.modules.ai.service.AiIntentClassifier;
 import com.flowora.hr.modules.ai.service.AiIntentDecision;
 import com.flowora.hr.modules.ai.service.AiIntentType;
@@ -40,6 +41,10 @@ import java.security.MessageDigest;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
@@ -580,6 +585,54 @@ class AiAssistantServiceImplTests {
         verify(messages, never()).finalizeMessage(anyLong(), any(), anyString(), anyInt(), any(), any());
         onComplete.get().run();
         verify(messages).finalizeMessage(eq(12L), eq("异步内容"), eq("SUCCESS"), anyInt(), any(), any());
+    }
+
+    @Test
+    void replaysCachedEventsBeforePublishingAConcurrentLiveDelta() throws Exception {
+        AiSession active = session(1L, 10L);
+        AtomicReference<AiMessage> assistant = new AtomicReference<>();
+        CountDownLatch generationReady = new CountDownLatch(1);
+        CountDownLatch allowDelta = new CountDownLatch(1);
+        CountDownLatch replayStarted = new CountDownLatch(1);
+        CountDownLatch releaseReplay = new CountDownLatch(1);
+        when(sessions.selectById(1L)).thenReturn(active);
+        when(messages.selectOne(any())).thenReturn(null);
+        doAnswer(invocation -> {
+            AiMessage value = invocation.getArgument(0);
+            value.setId("USER".equals(value.getRole()) ? 11L : 12L);
+            if ("ASSISTANT".equals(value.getRole())) assistant.set(value);
+            return 1;
+        }).when(messages).insert(any(AiMessage.class));
+        when(messages.selectById(12L)).thenAnswer(invocation -> assistant.get());
+        doAnswer(invocation -> {
+            @SuppressWarnings("unchecked") Consumer<LlmGateway.Delta> onDelta = invocation.getArgument(3);
+            generationReady.countDown();
+            allowDelta.await(2, TimeUnit.SECONDS);
+            onDelta.accept(new LlmGateway.Delta("并发内容", LlmGateway.Delta.Type.ANSWER));
+            return null;
+        }).when(gateway).streamWithSystemEvents(any(), any(), any(), any(), any(), any());
+
+        service.stream(1L, "request-reconnect-order", "client-reconnect-order", "请继续", "/dashboard");
+        assertTrue(generationReady.await(1, TimeUnit.SECONDS));
+        AiStreamEvent cached = new AiStreamEvent(12L, 11L, 1L, "request-reconnect-order", 1,
+                "STREAMING", "历史内容", "ANSWER", null, null, null, null);
+        when(runtime.eventsAfter(12L, 0)).thenAnswer(invocation -> {
+            replayStarted.countDown();
+            assertTrue(releaseReplay.await(2, TimeUnit.SECONDS));
+            return java.util.List.of(new AiRuntimeStore.CachedStreamEvent("content.delta", cached));
+        });
+        clearInvocations(runtime);
+
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        Future<?> reconnect = executor.submit(() -> service.reconnect(12L, 0));
+        assertTrue(replayStarted.await(1, TimeUnit.SECONDS));
+        allowDelta.countDown();
+        Thread.sleep(100);
+        verify(runtime, never()).cacheEvent(eq(12L), eq("content.delta"), any());
+        releaseReplay.countDown();
+        reconnect.get(2, TimeUnit.SECONDS);
+        verify(runtime, timeout(1000)).cacheEvent(eq(12L), eq("content.delta"), any());
+        executor.shutdownNow();
     }
 
     @Test
