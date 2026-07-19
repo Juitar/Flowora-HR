@@ -10,6 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class OrganizationApprovalQueryServiceImpl implements OrganizationApprovalQueryService {
+    private static final String HUMAN_RESOURCES_DEPARTMENT_CODE = "05";
     private final DepartmentMapper departments;
 
     public OrganizationApprovalQueryServiceImpl(DepartmentMapper departments) {
@@ -30,6 +31,12 @@ public class OrganizationApprovalQueryServiceImpl implements OrganizationApprova
                 : departments.selectOne(new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<Department>()
                 .eq(Department::getCode, departmentCode.trim().toUpperCase()));
         return managerRef(department);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public DepartmentManagerRef humanResourcesManager() {
+        return departmentManagerByCode(HUMAN_RESOURCES_DEPARTMENT_CODE);
     }
 
     private DepartmentManagerRef managerRef(Department department) {
