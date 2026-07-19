@@ -57,6 +57,7 @@ class TransferResignationScopeTests {
     @Mock private TransferAuditGateway audit;
     @Mock private TransferEffectService effectService;
     @Mock private TransferExportWorker exportWorker;
+    @Mock private JobTransferReportResolver jobTransferReportResolver;
     @Mock private ObjectMapper objectMapper;
     @InjectMocks private TransferApplicationServiceImpl service;
 
@@ -105,6 +106,16 @@ class TransferResignationScopeTests {
         verifyNoInteractions(dataScope);
         verify(processMapper).insert(org.mockito.ArgumentMatchers
                 .<com.flowora.hr.modules.transfer.entity.TransferProcess>any());
+    }
+
+    @Test
+    void rejectsJobTransferReportCandidateOutsideTheDataScope() {
+        when(dataScope.allowed("emp-flow:job-transfer:create", 2L, Set.of(20L))).thenReturn(false);
+
+        assertThatThrownBy(() -> service.jobTransferReportCandidate(20L, 2L))
+                .isInstanceOf(BusinessException.class);
+
+        verifyNoInteractions(jobTransferReportResolver);
     }
 
     private EmployeeLifecycleSnapshot snapshot(Long employeeId, Long departmentId) {
