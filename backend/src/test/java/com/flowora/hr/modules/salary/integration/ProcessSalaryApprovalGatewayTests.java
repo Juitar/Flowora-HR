@@ -26,7 +26,7 @@ class ProcessSalaryApprovalGatewayTests {
                 new UserIdentityQueryService.UserIdentity(9L, 100L, "申请人")));
         when(processes.start(any(StartProcessCommand.class), any())).thenReturn(new ProcessDetailVO(
                 "1000", "SALARY_BATCH_APPROVAL", "SAL-1", "薪资审批", null, "申请人", "RUNNING", 2,
-                null, null, null, List.of(), List.of()));
+                null, null, null, null, List.of(), List.of()));
         ProcessSalaryApprovalGateway gateway = new ProcessSalaryApprovalGateway(processes, identities);
 
         SalaryApprovalStartResult result = gateway.start(new SalaryApprovalStartRequest(

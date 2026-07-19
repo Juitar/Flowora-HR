@@ -55,10 +55,22 @@ export interface ProcessHistory {
   operatedAt: string
 }
 
+export interface ProcessApprovalActor {
+  userId: string
+  employeeId: string
+  displayName: string
+}
+
+export interface ProcessCurrentApproval {
+  mode: 'ASSIGNED' | 'CANDIDATE_POOL'
+  approvers: ProcessApprovalActor[]
+}
+
 export interface ProcessDetail extends ProcessInstance {
   businessSummary?: string
   applicantSummary: string
   currentTask?: ProcessTask
+  currentApproval?: ProcessCurrentApproval | null
   history: ProcessHistory[]
 }
 

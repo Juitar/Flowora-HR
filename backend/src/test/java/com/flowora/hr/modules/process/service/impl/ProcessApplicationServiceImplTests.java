@@ -567,6 +567,69 @@ class ProcessApplicationServiceImplTests {
     }
 
     @Test
+    void detailShowsAssignedApproverForDirectTask() {
+        ProcessInstance running = instance(ProcessStatus.RUNNING.name(), 0);
+        ProcessTask pending = task(TaskStatus.PENDING.name(), 0);
+        AuthPrincipal applicant = principal(10L, 100L, Set.of("process:task:list"));
+        when(instanceMapper.selectById(1000L)).thenReturn(running);
+        when(taskMapper.selectCurrentByInstance(1000L)).thenReturn(pending);
+        when(historyMapper.selectByInstanceId(1000L)).thenReturn(List.of());
+        identity(10L, "申请人");
+        identity(20L, "直属主管");
+
+        var result = service().detail(1000L, applicant);
+
+        assertThat(result.currentApproval().mode()).isEqualTo("ASSIGNED");
+        assertThat(result.currentApproval().approvers()).singleElement().satisfies(approver -> {
+            assertThat(approver.userId()).isEqualTo("20");
+            assertThat(approver.employeeId()).isEqualTo("200");
+            assertThat(approver.displayName()).isEqualTo("直属主管");
+        });
+        verify(candidateMapper, never()).selectByTaskId(any());
+    }
+
+    @Test
+    void detailShowsPersistedCandidatePoolForUnclaimedRoleTask() {
+        ProcessInstance running = instance(ProcessStatus.RUNNING.name(), 0);
+        ProcessTask pending = task(TaskStatus.PENDING.name(), 0);
+        pending.setAssigneeUserId(null);
+        pending.setAssigneeEmployeeId(null);
+        ProcessTaskCandidate first = candidate(20L, 200L);
+        ProcessTaskCandidate second = candidate(30L, 300L);
+        AuthPrincipal applicant = principal(10L, 100L, Set.of("process:task:list"));
+        when(instanceMapper.selectById(1000L)).thenReturn(running);
+        when(taskMapper.selectCurrentByInstance(1000L)).thenReturn(pending);
+        when(candidateMapper.selectByTaskId(2000L)).thenReturn(List.of(first, second));
+        when(historyMapper.selectByInstanceId(1000L)).thenReturn(List.of());
+        identity(10L, "申请人");
+        identity(20L, "HR甲");
+        identity(30L, "HR乙");
+
+        var result = service().detail(1000L, applicant);
+
+        assertThat(result.currentApproval().mode()).isEqualTo("CANDIDATE_POOL");
+        assertThat(result.currentApproval().approvers())
+                .extracting(approver -> approver.displayName())
+                .containsExactly("HR甲", "HR乙");
+    }
+
+    @Test
+    void detailDoesNotExposeCurrentApproversAfterProcessCompletes() {
+        ProcessInstance approved = instance(ProcessStatus.APPROVED.name(), 1);
+        ProcessTask completed = task(TaskStatus.APPROVED.name(), 1);
+        AuthPrincipal applicant = principal(10L, 100L, Set.of("process:task:list"));
+        when(instanceMapper.selectById(1000L)).thenReturn(approved);
+        when(taskMapper.selectCurrentByInstance(1000L)).thenReturn(completed);
+        when(historyMapper.selectByInstanceId(1000L)).thenReturn(List.of());
+        identity(10L, "申请人");
+
+        var result = service().detail(1000L, applicant);
+
+        assertThat(result.currentApproval()).isNull();
+        verify(userIdentityQueryService, never()).findByUserId(20L);
+    }
+
+    @Test
     void nonParticipantCannotViewProcessOutsideResolvedDataScope() {
         ProcessInstance running = instance(ProcessStatus.RUNNING.name(), 0);
         ProcessTask pending = task(TaskStatus.PENDING.name(), 0);
@@ -666,6 +729,14 @@ class ProcessApplicationServiceImplTests {
     private ProcessDefinition attendanceDefinition() {
         return new ProcessDefinition("ATTENDANCE_CORRECTION", "补卡审批", List.of(
                 new ApprovalNodeDefinition("DIRECT_MANAGER", "直属上级审批", ApproverSource.DIRECT_MANAGER)), false);
+    }
+
+    private ProcessTaskCandidate candidate(Long userId, Long employeeId) {
+        ProcessTaskCandidate candidate = new ProcessTaskCandidate();
+        candidate.setTaskId(2000L);
+        candidate.setCandidateUserId(userId);
+        candidate.setCandidateEmployeeId(employeeId);
+        return candidate;
     }
 
     private void identity(Long userId, String name) {

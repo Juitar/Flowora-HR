@@ -68,6 +68,6 @@ class ProcessTransferApprovalGatewayTests {
     private ProcessDetailVO detail(String id, String status, int version, ProcessTaskVO task,
                                    List<ProcessHistoryVO> history) {
         return new ProcessDetailVO(id, "TRANSFER_APPROVAL", "EMP_FLOW:12", "调岗审批", null, "申请人",
-                status, version, null, null, task, history, List.of());
+                status, version, null, null, task, null, history, List.of());
     }
 }

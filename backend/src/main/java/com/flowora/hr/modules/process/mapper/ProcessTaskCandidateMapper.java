@@ -15,4 +15,7 @@ public interface ProcessTaskCandidateMapper extends BaseMapper<ProcessTaskCandid
 
     @Select("SELECT candidate_user_id FROM process_task_candidate WHERE task_id=#{taskId} ORDER BY id")
     List<Long> selectUserIdsByTaskId(@Param("taskId") Long taskId);
+
+    @Select("SELECT * FROM process_task_candidate WHERE task_id=#{taskId} ORDER BY id")
+    List<ProcessTaskCandidate> selectByTaskId(@Param("taskId") Long taskId);
 }
