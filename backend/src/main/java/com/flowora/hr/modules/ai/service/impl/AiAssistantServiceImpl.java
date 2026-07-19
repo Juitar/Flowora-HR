@@ -487,14 +487,13 @@ public class AiAssistantServiceImpl implements AiAssistantService {
     }
 
     private String toolUnavailableResponse(String toolCode, String status, String warning) {
-        String reason = switch (Objects.toString(warning, "")) {
-            case "TOOL_PERMISSION_DENIED" -> "当前账号没有这项数据的访问权限";
-            case "TOOL_UNKNOWN" -> "系统未登记这项数据工具";
-            case "TOOL_INPUT_REQUIRED", "TOOL_INPUT_INVALID" -> "还需要补充查询对象或条件";
-            case "TOOL_DATA_UNAVAILABLE" -> "当前账号尚未关联可读取的业务档案或对象";
-            default -> "BLOCKED".equals(status) ? "数据访问被阻止" : "数据读取失败";
+        return switch (Objects.toString(warning, "")) {
+            case "TOOL_PERMISSION_DENIED" -> "工具无权访问。当前账号没有该业务数据的访问权限。";
+            case "TOOL_INPUT_REQUIRED", "TOOL_INPUT_INVALID" -> "请补充查询对象或条件。";
+            case "TOOL_DATA_UNAVAILABLE" -> "暂时没有可读取的数据。";
+            case "TOOL_UNKNOWN" -> "暂时无法使用此查询。";
+            default -> "BLOCKED".equals(status) ? "当前无法访问这项数据。" : "暂时无法读取该数据，请稍后再试。";
         };
-        return "未能读取“" + toolCode + "”的真实数据：" + reason + (warning == null ? "。" : "（" + warning + "）。");
     }
 
     private String toolResponse(String toolCode, JsonNode data) throws Exception {
@@ -524,13 +523,16 @@ public class AiAssistantServiceImpl implements AiAssistantService {
         }
         if ("self.todos".equals(toolCode)) {
             int total = data.path("total").asInt(0);
-            StringBuilder response = new StringBuilder("已读取你的真实待办，共 ").append(total).append(" 项。");
+            StringBuilder response = total == 0
+                    ? new StringBuilder("暂时无待办。")
+                    : new StringBuilder("你有 ").append(total).append(" 项待办：");
             JsonNode items = data.path("items");
             for (int index = 0; index < Math.min(5, items.size()); index++) response.append("\n- ").append(items.get(index).path("title").asText("待办事项"));
-            if (data.path("partial").asBoolean(false)) response.append("\n部分来源暂不可用，已在工具状态中标明。");
+            if (data.path("partial").asBoolean(false)) response.append("\n部分待办来源暂不可用。");
             return response.toString();
         }
-        if ("salary.myPayslips".equals(toolCode)) {
+        if ("salary.myPayslipStatus".equals(toolCode) || "salary.myPayslips".equals(toolCode)) {
+            if (data.isEmpty()) return "暂无可查看工资条。";
             StringBuilder response = new StringBuilder("已读取你的真实工资条状态，共 ").append(data.size()).append(" 条。");
             for (int index = 0; index < Math.min(5, data.size()); index++) {
                 JsonNode item = data.get(index);
@@ -540,7 +542,8 @@ public class AiAssistantServiceImpl implements AiAssistantService {
             return response.toString();
         }
         if ("notification.myUnread".equals(toolCode)) {
-            return "已读取你的真实通知状态，当前未读 " + data.path("unread").asInt(0) + " 条。";
+            int unread = data.path("unread").asInt(0);
+            return unread == 0 ? "暂时没有未读通知。" : "你有 " + unread + " 条未读通知。";
         }
         if ("profile.mySummary".equals(toolCode)) {
             return "已读取你的真实档案摘要。当前账号状态：" + data.path("accountStatus").asText("未知")

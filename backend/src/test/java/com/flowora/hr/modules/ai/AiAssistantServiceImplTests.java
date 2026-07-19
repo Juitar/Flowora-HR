@@ -359,7 +359,7 @@ class AiAssistantServiceImplTests {
 
         verify(gateway, after(TimeUnit.MILLISECONDS.toMillis(200)).never()).streamWithSystemEvents(any(), any(), any(), any(), any(), any());
         verify(messages, timeout(TimeUnit.SECONDS.toMillis(1))).finalizeMessage(eq(12L),
-                argThat(content -> content.contains("没有这项数据的访问权限")), eq("PARTIAL_SUCCESS"), anyInt(), any(), any());
+                argThat(content -> content.contains("工具无权访问") && !content.contains("TOOL_")), eq("PARTIAL_SUCCESS"), anyInt(), any(), any());
     }
 
     @Test
@@ -392,7 +392,7 @@ class AiAssistantServiceImplTests {
 
         verify(tools, timeout(TimeUnit.SECONDS.toMillis(1))).execute(any(), any(), eq("self.todos"), any(), any());
         verify(tools, timeout(TimeUnit.SECONDS.toMillis(1))).execute(any(), any(), eq("notification.unreadSummary"), any(), any());
-        verify(messages, timeout(TimeUnit.SECONDS.toMillis(1))).finalizeMessage(eq(12L), anyString(), eq("SUCCESS"), anyInt(), any(), any());
+        verify(messages, timeout(TimeUnit.SECONDS.toMillis(1))).finalizeMessage(eq(12L), eq("暂时无待办。"), eq("SUCCESS"), anyInt(), any(), any());
     }
 
     @Test
