@@ -1,8 +1,9 @@
 import { ApartmentOutlined, ArrowRightOutlined, IdcardOutlined, TeamOutlined } from '@ant-design/icons'
-import { Alert, Button, Empty, Skeleton } from 'antd'
+import { Alert, Button, Skeleton } from 'antd'
 import { useNavigate } from 'react-router-dom'
 import { organizationApi } from '../api'
 import { OrganizationBanner } from '../OrganizationBanner'
+import { FloworaEmptyState } from '../../../shared/components/FloworaEmptyState'
 import { useOrganizationQuery } from '../useOrganizationQuery'
 import type { Department, OrganizationNode } from '../types'
 
@@ -49,7 +50,7 @@ export default function OrganizationHomePage() {
         </article>
         <article className="organization-insight-card organization-directory-card">
           <div className="organization-card-heading"><div><h2>最新入职员工 <small>按入职日期排序</small></h2><p>来自当前数据范围内的员工名录。</p></div><IdcardOutlined /></div>
-          {employeesQuery.state.status === 'success' ? <div className="organization-directory-list">{employeesQuery.state.data?.records.length ? employeesQuery.state.data.records.map((employee, index) => <div className="organization-directory-row" key={employee.id}><span className={`organization-avatar avatar-${index % 4}`}>{employee.name.slice(0, 1)}</span><div><b>{employee.name}</b><small>{employee.positionName || '未设置职位'}</small></div><span className="organization-directory-department">{employee.departmentName || '未分配部门'}</span><span className="organization-presence">在册</span></div>) : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无可展示的员工记录" />} </div> : <DataIssue message={employeesQuery.state.message} onRetry={employeesQuery.retry} />}
+          {employeesQuery.state.status === 'success' ? <div className="organization-directory-list">{employeesQuery.state.data?.records.length ? employeesQuery.state.data.records.map((employee, index) => <div className="organization-directory-row" key={employee.id}><span className={`organization-avatar avatar-${index % 4}`}>{employee.name.slice(0, 1)}</span><div><b>{employee.name}</b><small>{employee.positionName || '未设置职位'}</small></div><span className="organization-directory-department">{employee.departmentName || '未分配部门'}</span><span className="organization-presence">在册</span></div>) : <FloworaEmptyState title="暂无可展示的员工记录" variant="records" />} </div> : <DataIssue message={employeesQuery.state.message} onRetry={employeesQuery.retry} />}
           <Button className="organization-card-link" type="link" icon={<ArrowRightOutlined />} iconPosition="end" onClick={() => navigate('/organization/employees')}>查看员工名录</Button>
         </article>
       </section>

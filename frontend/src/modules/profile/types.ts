@@ -30,6 +30,21 @@ export type AttendanceData = {
   month: string
   records: AttendanceRecord[]
   leaveBalances: Array<{ leaveType: string; totalHours?: number; usedHours?: number; remainingHours?: number }>
+  monthlySummary: MonthlyAttendanceSummary | null
+}
+
+export type MonthlyAttendanceSummary = {
+  scheduledWorkDays?: number
+  actualWorkDays?: number
+  lateCount?: number
+  lateMinutes?: number
+  earlyLeaveCount?: number
+  earlyLeaveMinutes?: number
+  leaveDays?: number
+  overtimeHours?: number
+  absenceDays?: number
+  compTimeHours?: number
+  status?: string
 }
 
 export type Payslip = {

@@ -1,5 +1,5 @@
-import { ArrowRightOutlined, BellOutlined, LogoutOutlined, MenuFoldOutlined, MenuUnfoldOutlined, MoonOutlined, SafetyCertificateOutlined, SearchOutlined, SunOutlined } from '@ant-design/icons'
-import { Avatar, Badge, Button, ConfigProvider, Empty, Input, Layout, Menu, Tooltip, Typography, theme } from 'antd'
+import { ArrowRightOutlined, BellOutlined, LogoutOutlined, MenuFoldOutlined, MenuUnfoldOutlined, MoonOutlined, SearchOutlined, SunOutlined } from '@ant-design/icons'
+import { Avatar, Badge, Button, ConfigProvider, Input, Layout, Menu, Tooltip, Typography, theme } from 'antd'
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useState, useEffect, useMemo, useRef } from 'react'
 import { navigationGroups, pages } from '../app/pageRegistry'
@@ -17,6 +17,7 @@ import { NotificationDrawer } from '../modules/notification/components/Notificat
 import { useNotifications } from '../modules/notification/hooks/useNotifications'
 import { AssistantPanel } from '../modules/ai/components/AssistantPanel'
 import { aiApi, type AiPageSuggestion, type AiTodos } from '../modules/ai/api'
+import { resetAiAssistantState, useAiAssistantStore } from '../modules/ai/store'
 import { AppErrorBoundary } from '../shared/components/AppErrorBoundary'
 import { FloworaEmptyState, renderFloworaEmpty } from '../shared/components/FloworaEmptyState'
 
@@ -73,31 +74,13 @@ const darkTheme = {
   },
 }
 
-// 权限匹配规则
-function getPermissionBadgeText(pathname: string): string | null {
-  if (pathname.startsWith('/organization')) {
-    return '管理视图 / 普通员工不可见'
-  }
-  if (pathname.startsWith('/hr/flows')) {
-    return '仅 HR 可见'
-  }
-  if (pathname.startsWith('/attendance')) {
-    return '授权管理视图 / 普通员工不可见'
-  }
-  if (pathname.startsWith('/reports')) {
-    return '洞察视图 / 普通员工不可见'
-  }
-  if (pathname.startsWith('/system')) {
-    return '仅系统管理员可见'
-  }
-  return null
-}
-
 export function AppLayout() {
   const [collapsed, setCollapsed] = useState(false)
   const { themeMode, toggleTheme } = useThemeStore()
   const { menus, user, roles, permissions, logout } = useAuthStore()
-  const [floraOpen, setFloraOpen] = useState(false)
+  const floraOpen = useAiAssistantStore((state) => state.panelOpen)
+  const openFloraPanel = useAiAssistantStore((state) => state.openPanel)
+  const closeFloraPanel = useAiAssistantStore((state) => state.closePanel)
   const [notificationOpen, setNotificationOpen] = useState(false)
   const notifications = useNotifications(true)
   const [floraState, setFloraState] = useState<FloraState>('idle')
@@ -122,7 +105,7 @@ export function AppLayout() {
 
   useEffect(() => {
     const handleTriggerFlora = () => {
-      setFloraOpen(true)
+      openFloraPanel()
       setFloraState('listening')
     }
 
@@ -130,7 +113,9 @@ export function AppLayout() {
     return () => {
       window.removeEventListener('trigger-flora', handleTriggerFlora)
     }
-  }, [])
+  }, [openFloraPanel])
+
+  useEffect(() => () => resetAiAssistantState(), [])
 
   useEffect(() => {
     if (!user) return
@@ -176,10 +161,9 @@ export function AppLayout() {
   )
 
   const currentTitle = pages[location.pathname]?.title ?? (selectedKey ? pages[selectedKey]?.title : undefined) ?? 'Flowora HR'
-  const permissionBadge = getPermissionBadgeText(location.pathname)
   const floraTodoCount = floraTodos?.total ?? floraTodos?.items?.length ?? 0
   const firstFloraTodo = floraTodos?.items?.find((item) => isInternalRoute(item.route))
-  const openFlora = () => { setFloraOpen(true); setFloraState('listening') }
+  const openFlora = () => { openFloraPanel(); setFloraState('listening') }
   const onFloraPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
     const rect = event.currentTarget.getBoundingClientRect()
     floraDrag.current = { startX: event.clientX, startY: event.clientY, left: rect.left, top: rect.top, moved: false }
@@ -244,12 +228,6 @@ export function AppLayout() {
                 />
               </div>
             ))}
-            {!collapsed && location.pathname.startsWith('/organization') && (
-              <div className="organization-sidebar-note">
-                <div><SafetyCertificateOutlined /><strong>管理视图</strong></div>
-                <span>普通员工不可见</span>
-              </div>
-            )}
             {!collapsed && (
               <div className="sidebar-footer-decor">
                 {themeMode === 'light' ? (
@@ -267,10 +245,7 @@ export function AppLayout() {
           <Layout className="app-main-layout">
             <Header className="topbar">
               <Button className="collapse-button" type="text" icon={collapsed ? <MenuUnfoldOutlined /> : <MenuFoldOutlined />} onClick={() => setCollapsed(!collapsed)} />
-              <Typography.Title level={3} className="topbar-title">
-                {currentTitle}
-                {permissionBadge && <span className="permission-badge">{permissionBadge}</span>}
-              </Typography.Title>
+              <Typography.Title level={3} className="topbar-title">{currentTitle}</Typography.Title>
               <Input className="global-search" prefix={<SearchOutlined />}
                 placeholder={location.pathname.startsWith('/approvals')
                   ? '搜索成员、审批单号、流程名称或业务数据'
@@ -298,6 +273,7 @@ export function AppLayout() {
                     icon={<LogoutOutlined />}
                     aria-label="退出登录"
                     onClick={async () => {
+                      resetAiAssistantState()
                       await logout()
                       navigate('/login', { replace: true })
                     }}
@@ -337,7 +313,7 @@ export function AppLayout() {
           </div> : <div className="flora-hover-bubble">需要我帮你处理工作吗？</div>}
         </div>}
 
-        <AssistantPanel open={floraOpen} onClose={() => { setFloraOpen(false); setFloraState('idle') }} onStateChange={setFloraState} />
+        <AssistantPanel open={floraOpen} onClose={() => { closeFloraPanel(); setFloraState('idle') }} onStateChange={setFloraState} />
       </div>
     </ConfigProvider>
   )
