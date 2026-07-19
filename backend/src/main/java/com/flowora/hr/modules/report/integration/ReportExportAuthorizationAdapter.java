@@ -71,6 +71,12 @@ public class ReportExportAuthorizationAdapter implements ReportExportAuthorizati
     }
 
     private List<Long> allEmployees(List<Long> requested, LocalDateTime effectiveTime) {
+        if (requested.isEmpty()) {
+            return employees.findEmployeeIds().stream()
+                    .filter(employeeId -> employees.find(employeeId, effectiveTime)
+                            .map(EmployeeScopeProjectionService.EmployeeScopeProjection::active).orElse(false))
+                    .toList();
+        }
         boolean allowed = requested.stream().allMatch(employeeId -> employees.find(employeeId, effectiveTime)
                 .map(EmployeeScopeProjectionService.EmployeeScopeProjection::active).orElse(false));
         if (!allowed) throw expired();
@@ -84,6 +90,14 @@ public class ReportExportAuthorizationAdapter implements ReportExportAuthorizati
 
     private List<Long> departmentEmployees(DataScopeContext scope, List<Long> requested,
                                            LocalDateTime effectiveTime) {
+        if (requested.isEmpty()) {
+            return employees.findEmployeeIds().stream()
+                    .filter(employeeId -> employees.find(employeeId, effectiveTime)
+                            .filter(EmployeeScopeProjectionService.EmployeeScopeProjection::active)
+                            .map(EmployeeScopeProjectionService.EmployeeScopeProjection::departmentId)
+                            .filter(scope.departmentIds()::contains).isPresent())
+                    .toList();
+        }
         boolean allowed = requested.stream().allMatch(employeeId -> employees.find(employeeId, effectiveTime)
                 .filter(EmployeeScopeProjectionService.EmployeeScopeProjection::active)
                 .map(EmployeeScopeProjectionService.EmployeeScopeProjection::departmentId)
