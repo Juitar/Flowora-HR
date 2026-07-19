@@ -8,6 +8,11 @@ import com.flowora.hr.modules.organization.service.OrganizationApprovalQueryServ
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
 @Service
 public class OrganizationApprovalQueryServiceImpl implements OrganizationApprovalQueryService {
     private static final String HUMAN_RESOURCES_DEPARTMENT_CODE = "05";
@@ -37,6 +42,22 @@ public class OrganizationApprovalQueryServiceImpl implements OrganizationApprova
     @Transactional(readOnly = true)
     public DepartmentManagerRef humanResourcesManager() {
         return departmentManagerByCode(HUMAN_RESOURCES_DEPARTMENT_CODE);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<DepartmentManagerRef> departmentManagerHierarchy(Long departmentId) {
+        Department current = departmentId == null ? null : departments.selectById(departmentId);
+        if (current == null) {
+            throw new BusinessException(OrganizationErrorCode.DEPARTMENT_NOT_FOUND, "审批部门不存在");
+        }
+        List<DepartmentManagerRef> hierarchy = new ArrayList<>();
+        Set<Long> visited = new HashSet<>();
+        while (current != null && visited.add(current.getId())) {
+            hierarchy.add(managerRef(current));
+            current = current.getParentId() == null ? null : departments.selectById(current.getParentId());
+        }
+        return List.copyOf(hierarchy);
     }
 
     private DepartmentManagerRef managerRef(Department department) {

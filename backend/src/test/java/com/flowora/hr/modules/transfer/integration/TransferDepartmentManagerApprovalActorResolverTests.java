@@ -9,6 +9,7 @@ import com.flowora.hr.modules.transfer.service.TransferApprovalApplicationServic
 import com.flowora.hr.modules.transfer.vo.ApprovalContextVO;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -45,5 +46,53 @@ class TransferDepartmentManagerApprovalActorResolverTests {
                 "TARGET_MANAGER", "新部门主管审批", ApproverSource.TARGET_DEPARTMENT_MANAGER)))
                 .isEqualTo(new com.flowora.hr.modules.process.port.ApprovalActorResolver.ResolvedApprovalActor(
                         1002L, 102L, "新部门主管"));
+    }
+
+    @Test
+    void onboardingFallsBackToNearestActiveAncestorManager() {
+        TransferApprovalApplicationService transfers = mock(TransferApprovalApplicationService.class);
+        OrganizationApprovalQueryService organizations = mock(OrganizationApprovalQueryService.class);
+        UserIdentityQueryService identities = mock(UserIdentityQueryService.class);
+        when(transfers.getApprovalContext(20L)).thenReturn(new ApprovalContextVO(
+                20L, "ONB-20", "ONBOARDING", null, 8L, null, null, null, 9L, 4));
+        when(organizations.departmentManagerHierarchy(8L)).thenReturn(List.of(
+                new OrganizationApprovalQueryService.DepartmentManagerRef(8L, null),
+                new OrganizationApprovalQueryService.DepartmentManagerRef(3L, 301L)));
+        when(identities.findActiveByEmployeeId(301L)).thenReturn(Optional.of(
+                new UserIdentityQueryService.UserIdentity(3001L, 301L, "根部门负责人")));
+        ProcessInstance instance = new ProcessInstance();
+        instance.setBusinessModule("EMP_FLOW");
+        instance.setBusinessId(20L);
+        instance.setProcessType("ONBOARD_APPROVAL");
+
+        assertThat(new TransferDepartmentManagerApprovalActorResolver(transfers, organizations, identities)
+                .resolve(instance, new ApprovalNodeDefinition("DEPARTMENT_MANAGER", "用人部门主管审批",
+                        ApproverSource.TARGET_DEPARTMENT_MANAGER)))
+                .isEqualTo(new com.flowora.hr.modules.process.port.ApprovalActorResolver.ResolvedApprovalActor(
+                        3001L, 301L, "根部门负责人"));
+    }
+
+    @Test
+    void onboardingPrefersItsOwnDepartmentManagerOverAncestors() {
+        TransferApprovalApplicationService transfers = mock(TransferApprovalApplicationService.class);
+        OrganizationApprovalQueryService organizations = mock(OrganizationApprovalQueryService.class);
+        UserIdentityQueryService identities = mock(UserIdentityQueryService.class);
+        when(transfers.getApprovalContext(20L)).thenReturn(new ApprovalContextVO(
+                20L, "ONB-20", "ONBOARDING", null, 8L, null, null, null, 9L, 4));
+        when(organizations.departmentManagerHierarchy(8L)).thenReturn(List.of(
+                new OrganizationApprovalQueryService.DepartmentManagerRef(8L, 801L),
+                new OrganizationApprovalQueryService.DepartmentManagerRef(3L, 301L)));
+        when(identities.findActiveByEmployeeId(801L)).thenReturn(Optional.of(
+                new UserIdentityQueryService.UserIdentity(8001L, 801L, "目标部门负责人")));
+        ProcessInstance instance = new ProcessInstance();
+        instance.setBusinessModule("EMP_FLOW");
+        instance.setBusinessId(20L);
+        instance.setProcessType("ONBOARD_APPROVAL");
+
+        assertThat(new TransferDepartmentManagerApprovalActorResolver(transfers, organizations, identities)
+                .resolve(instance, new ApprovalNodeDefinition("DEPARTMENT_MANAGER", "用人部门主管审批",
+                        ApproverSource.TARGET_DEPARTMENT_MANAGER)))
+                .isEqualTo(new com.flowora.hr.modules.process.port.ApprovalActorResolver.ResolvedApprovalActor(
+                        8001L, 801L, "目标部门负责人"));
     }
 }

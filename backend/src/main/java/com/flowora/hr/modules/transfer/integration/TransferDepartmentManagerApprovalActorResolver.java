@@ -39,11 +39,27 @@ public class TransferDepartmentManagerApprovalActorResolver implements ApprovalA
         Long departmentId = node.approverSource() == ApproverSource.CURRENT_DEPARTMENT_MANAGER
                 ? context.oldDepartmentId() : context.targetDepartmentId();
         if (departmentId == null) return List.of();
+        if (isOnboardingTargetManager(instance, node)) {
+            return organizations.departmentManagerHierarchy(departmentId).stream()
+                    .map(OrganizationApprovalQueryService.DepartmentManagerRef::managerEmployeeId)
+                    .filter(java.util.Objects::nonNull)
+                    .map(identities::findActiveByEmployeeId)
+                    .flatMap(java.util.Optional::stream)
+                    .findFirst()
+                    .map(identity -> List.of(new ResolvedApprovalActor(
+                            identity.userId(), identity.employeeId(), identity.displayName())))
+                    .orElseGet(List::of);
+        }
         Long managerEmployeeId = organizations.departmentManager(departmentId).managerEmployeeId();
         if (managerEmployeeId == null) return List.of();
         return identities.findActiveByEmployeeId(managerEmployeeId)
                 .map(identity -> List.of(new ResolvedApprovalActor(
                         identity.userId(), identity.employeeId(), identity.displayName())))
                 .orElseGet(List::of);
+    }
+
+    private boolean isOnboardingTargetManager(ProcessInstance instance, ApprovalNodeDefinition node) {
+        return "ONBOARD_APPROVAL".equals(instance.getProcessType())
+                && node.approverSource() == ApproverSource.TARGET_DEPARTMENT_MANAGER;
     }
 }
