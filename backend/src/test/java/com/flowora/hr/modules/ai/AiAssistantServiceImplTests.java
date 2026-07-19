@@ -459,7 +459,7 @@ class AiAssistantServiceImplTests {
 
         verify(drafts, timeout(TimeUnit.SECONDS.toMillis(1))).updateById(pending);
         assertTrue(pending.getBusinessPayload().contains("家庭事务"));
-        assertTrue(pending.getBusinessPayload().contains(LocalDateTime.now().toLocalDate().toString()));
+        assertTrue(pending.getBusinessPayload().contains(java.time.LocalDate.now(java.time.ZoneId.of("Asia/Shanghai")).toString()));
         verify(gateway, after(TimeUnit.MILLISECONDS.toMillis(200)).never()).streamWithSystemEvents(any(), any(), any(), any(), any(), any());
         verify(messages, timeout(TimeUnit.SECONDS.toMillis(1))).finalizeMessage(eq(12L),
                 argThat(content -> content.contains("已更新年假申请草稿")), eq("SUCCESS"), anyInt(), any(), any());
