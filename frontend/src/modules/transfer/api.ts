@@ -1,13 +1,14 @@
 import axios from 'axios'
 import { ApiBusinessError, httpClient } from '../../shared/http/client'
 import type { Result } from '../../shared/types/api'
-import type { ExportTask, Id, JobTransferRequest, OnboardingRequest, PageResult, RegularizationCandidate, RegularizationRequest, ResignationCandidate, ResignationIntent, ResignationRequest, TransferAction, TransferActionResult, TransferCreateResult, TransferDetail, TransferListItem, TransferQuery } from './types'
+import type { ExportTask, Id, JobTransferReportCandidate, JobTransferRequest, OnboardingRequest, PageResult, RegularizationCandidate, RegularizationRequest, ResignationCandidate, ResignationIntent, ResignationRequest, TransferAction, TransferActionResult, TransferCreateResult, TransferDetail, TransferListItem, TransferQuery } from './types'
 export class TransferApiError extends Error { constructor(message: string, public readonly kind: 'forbidden' | 'conflict' | 'unavailable' | 'business') { super(message) } }
 async function unwrap<T>(request: Promise<{ data: Result<T> }>): Promise<T> { try { return (await request).data.data } catch (error) { if (axios.isCancel(error)) throw error; if (error instanceof ApiBusinessError) throw new TransferApiError(error.message, /冲突|版本/.test(error.message) ? 'conflict' : 'business'); if (axios.isAxiosError(error)) { const status = error.response?.status; const message = (error.response?.data as Partial<Result<unknown>> | undefined)?.message ?? `请求失败${status ? `（${status}）` : ''}`; throw new TransferApiError(message, status === 401 || status === 403 ? 'forbidden' : status === 409 ? 'conflict' : !error.response || [502, 503, 504].includes(status ?? 0) ? 'unavailable' : 'business') } throw error } }
 const requestId = () => crypto.randomUUID()
 export const transferApi = {
   onboardingDepartments: () => unwrap(httpClient.get<Result<Array<{ departmentId: string; departmentName: string; status: string }>>>('/v1/transfers/references/departments')),
   jobTransferDepartments: () => unwrap(httpClient.get<Result<Array<{ departmentId: string; departmentName: string; status: string }>>>('/v1/transfers/references/job-transfer-departments')),
+  jobTransferReportCandidate: (departmentId: Id, employeeId: Id, signal?: AbortSignal) => unwrap(httpClient.get<Result<JobTransferReportCandidate>>('/v1/transfers/references/job-transfer-report', { params: { departmentId, employeeId }, signal })),
   list: (params: TransferQuery, signal?: AbortSignal) => unwrap(httpClient.get<Result<PageResult<TransferListItem>>>('/v1/transfers', { params, signal })),
   detail: (id: Id, signal?: AbortSignal) => unwrap(httpClient.get<Result<TransferDetail>>(`/v1/transfers/${id}`, { signal })),
   timeline: (id: Id, signal?: AbortSignal) => unwrap(httpClient.get<Result<TransferDetail['timeline']>>(`/v1/transfers/${id}/timeline`, { signal })),
