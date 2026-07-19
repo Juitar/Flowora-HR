@@ -1,7 +1,8 @@
-import { Alert, Button, Empty, Skeleton } from 'antd'
+import { Alert, Button, Skeleton } from 'antd'
 import { ReloadOutlined, SafetyCertificateOutlined } from '@ant-design/icons'
 import type { ReactNode } from 'react'
 import type { RemoteStatus } from '../types/attendance'
+import { FloworaEmptyState } from '../../../shared/components/FloworaEmptyState'
 
 export function AttendanceState({
   status,
@@ -18,7 +19,7 @@ export function AttendanceState({
     return <div className="attendance-state"><Skeleton active paragraph={{ rows: 5 }} /></div>
   }
   if (status === 'empty') {
-    return <div className="attendance-state"><Empty description="当前筛选条件下暂无数据" /></div>
+    return <div className="attendance-state"><FloworaEmptyState title="当前筛选条件下暂无数据" variant="data" /></div>
   }
   if (status === 'forbidden') {
     return <Alert showIcon icon={<SafetyCertificateOutlined />} type="warning" message="无权访问" description={message ?? '请联系管理员确认考勤数据权限。'} />

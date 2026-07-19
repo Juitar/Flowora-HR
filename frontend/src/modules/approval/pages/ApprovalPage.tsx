@@ -307,7 +307,7 @@ export default function ApprovalPage() {
   const columns: ColumnsType<Row> = [
     {
       title: tab === 'mine' ? '流程标题' : '审批标题', dataIndex: 'title', width: 250,
-      render: (value: string, row) => <button className="approval-title-link" onClick={() => void openDetail(row.instanceId)}><span>{value}</span><small>{row.instanceId}</small></button>,
+      render: (value: string, row) => <button className="approval-title-link" onClick={() => void openDetail(row.instanceId)}><span>{value}</span><small>流程 ID · {row.instanceId}</small></button>,
     },
     { title: tab === 'mine' ? '申请类型' : '业务类型', dataIndex: 'processType', width: 132, render: (value: string) => typeName(value) },
     ...(tab === 'mine' ? [

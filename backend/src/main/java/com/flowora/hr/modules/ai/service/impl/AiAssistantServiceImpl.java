@@ -267,17 +267,22 @@ public class AiAssistantServiceImpl implements AiAssistantService {
         AiMessage stored = message(messageId);
         if (!"ASSISTANT".equals(stored.getRole())) throw new BusinessException(ErrorCodes.INVALID_REQUEST, "仅助手消息可恢复");
         int sequence = Math.max(0, Objects.requireNonNullElse(afterSequence, 0));
-        List<AiRuntimeStore.CachedStreamEvent> events = runtime.eventsAfter(messageId, sequence);
         ActiveStream active = activeStreams.get(messageId);
-        if (events.isEmpty() && sequence < Objects.requireNonNullElse(stored.getLastSequence(), 0) && active != null) {
-            throw new BusinessException(ErrorCodes.CONFLICT, "AI-03-004 流缓存已过期");
-        }
         metrics.reconnect(moduleOf(stored.getContextSnapshot()));
         SseEmitter emitter = new SseEmitter(emitterTimeoutMillis());
-        if (active != null) bindEmitter(active, emitter);
         try {
-            for (AiRuntimeStore.CachedStreamEvent cached : events) sendEvent(emitter, cached.eventName(), cached.event());
-            if (active == null) {
+            if (active != null) {
+                synchronized (active.emitterLock) {
+                    List<AiRuntimeStore.CachedStreamEvent> events = runtime.eventsAfter(messageId, sequence);
+                    if (events.isEmpty() && sequence < Objects.requireNonNullElse(stored.getLastSequence(), 0)) {
+                        throw new BusinessException(ErrorCodes.CONFLICT, "AI-03-004 流缓存已过期");
+                    }
+                    bindEmitterLocked(active, emitter);
+                    for (AiRuntimeStore.CachedStreamEvent cached : events) sendEvent(emitter, cached.eventName(), cached.event());
+                }
+            } else {
+                List<AiRuntimeStore.CachedStreamEvent> events = runtime.eventsAfter(messageId, sequence);
+                for (AiRuntimeStore.CachedStreamEvent cached : events) sendEvent(emitter, cached.eventName(), cached.event());
                 if (events.isEmpty()) sendEvent(emitter, "message.end", terminalEvent(stored));
                 emitter.complete();
             }
@@ -1039,13 +1044,21 @@ public class AiAssistantServiceImpl implements AiAssistantService {
     }
 
     private void publish(ActiveStream active, String name, AiStreamEvent event) throws Exception {
-        try { runtime.cacheEvent(active.message.getId(), name, event); }
-        catch (RuntimeException exception) { log.warn("AI stream cache unavailable, messageId={}", active.message.getId()); }
-        SseEmitter emitter = active.emitter;
-        if (emitter != null) sendEvent(emitter, name, event);
+        synchronized (active.emitterLock) {
+            try { runtime.cacheEvent(active.message.getId(), name, event); }
+            catch (RuntimeException exception) { log.warn("AI stream cache unavailable, messageId={}", active.message.getId()); }
+            SseEmitter emitter = active.emitter;
+            if (emitter != null) sendEvent(emitter, name, event);
+        }
     }
 
     private void bindEmitter(ActiveStream active, SseEmitter emitter) {
+        synchronized (active.emitterLock) {
+            bindEmitterLocked(active, emitter);
+        }
+    }
+
+    private void bindEmitterLocked(ActiveStream active, SseEmitter emitter) {
         SseEmitter previous = active.emitter;
         active.emitter = emitter;
         runtime.markStreamAttached(active.message.getId(), active.message.getRequestId());
@@ -1111,6 +1124,7 @@ public class AiAssistantServiceImpl implements AiAssistantService {
 
     private static final class ActiveStream {
         private volatile SseEmitter emitter;
+        private final Object emitterLock = new Object();
         private final AiMessage message;
         private final String lockToken;
         private final StringBuilder content = new StringBuilder();
