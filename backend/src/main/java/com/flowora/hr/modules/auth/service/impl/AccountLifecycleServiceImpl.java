@@ -94,17 +94,17 @@ public class AccountLifecycleServiceImpl implements AccountLifecycleService {
         String employeeNo = command.employeeNo().trim();
         SysUser byEmployee = userMapper.selectByEmployeeIdForUpdate(command.employeeId());
         SysUser byNumber = userMapper.selectByEmployeeNoForUpdate(employeeNo);
+        if (archivedBinding(byEmployee, employeeNo)) {
+            return result(byEmployee, command.employeeId(), employeeNo, true, byEmployee.getUpdateTime());
+        }
         SysUser user = sameBinding(byEmployee, byNumber, command.employeeId(), employeeNo);
         if (user == null || Boolean.TRUE.equals(user.getIsDeleted())) {
             throw new BusinessException(AuthErrorCode.USER_NOT_FOUND,
                     "账号不存在", HttpStatus.NOT_FOUND);
         }
-        if (AccountStatus.DISABLED.name().equals(user.getStatus())) {
-            return result(user, true, user.getUpdateTime());
-        }
-
         LocalDateTime now = LocalDateTime.now();
         user.setStatus(AccountStatus.DISABLED.name());
+        user.setEmployeeNo(archivedEmployeeNo(user.getId(), employeeNo));
         user.setTokenVersion(value(user.getTokenVersion()) + 1);
         user.setUpdaterId(0L);
         user.setUpdateTime(now);
@@ -113,7 +113,21 @@ public class AccountLifecycleServiceImpl implements AccountLifecycleService {
                     "账号禁用失败", HttpStatus.CONFLICT);
         }
         revokeSessionsAfterCommit(user.getId());
-        return result(user, false, now);
+        return result(user, command.employeeId(), employeeNo, false, now);
+    }
+
+    private boolean archivedBinding(SysUser user, String employeeNo) {
+        return user != null
+                && !Boolean.TRUE.equals(user.getIsDeleted())
+                && AccountStatus.DISABLED.name().equals(user.getStatus())
+                && Objects.equals(user.getEmployeeNo(), archivedEmployeeNo(user.getId(), employeeNo));
+    }
+
+    private String archivedEmployeeNo(Long userId, String employeeNo) {
+        String bindingHash = UUID.nameUUIDFromBytes(
+                employeeNo.getBytes(java.nio.charset.StandardCharsets.UTF_8))
+                .toString().substring(0, 8);
+        return "R" + bindingHash + "_" + userId;
     }
 
     private SysUser sameBinding(SysUser byEmployee, SysUser byNumber, Long employeeId, String employeeNo) {
@@ -184,6 +198,12 @@ public class AccountLifecycleServiceImpl implements AccountLifecycleService {
 
     private AccountLifecycleResult result(SysUser user, boolean replay, LocalDateTime processedAt) {
         return new AccountLifecycleResult(user.getId(), user.getEmployeeId(), user.getEmployeeNo(),
+                user.getStatus(), value(user.getTokenVersion()), true, replay, processedAt, null);
+    }
+
+    private AccountLifecycleResult result(SysUser user, Long employeeId, String employeeNo,
+                                          boolean replay, LocalDateTime processedAt) {
+        return new AccountLifecycleResult(user.getId(), employeeId, employeeNo,
                 user.getStatus(), value(user.getTokenVersion()), true, replay, processedAt, null);
     }
 

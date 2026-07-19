@@ -44,4 +44,25 @@ class OrganizationApprovalQueryServiceImplTests {
         assertThat(new OrganizationApprovalQueryServiceImpl(departments).humanResourcesManager())
                 .isEqualTo(new OrganizationApprovalQueryService.DepartmentManagerRef(5L, 501L));
     }
+
+    @Test
+    void returnsManagerHierarchyFromDepartmentToRoot() {
+        DepartmentMapper departments = mock(DepartmentMapper.class);
+        Department child = department(20L, 10L, null);
+        Department parent = department(10L, null, 3001L);
+        when(departments.selectById(20L)).thenReturn(child);
+        when(departments.selectById(10L)).thenReturn(parent);
+
+        assertThat(new OrganizationApprovalQueryServiceImpl(departments).departmentManagerHierarchy(20L))
+                .containsExactly(new OrganizationApprovalQueryService.DepartmentManagerRef(20L, null),
+                        new OrganizationApprovalQueryService.DepartmentManagerRef(10L, 3001L));
+    }
+
+    private Department department(Long id, Long parentId, Long managerId) {
+        Department department = new Department();
+        department.setId(id);
+        department.setParentId(parentId);
+        department.setManagerId(managerId);
+        return department;
+    }
 }
