@@ -260,14 +260,7 @@ export function ScaffoldPage({ page }: { page: PageDefinition }) {
       <section className="page-hero">
         <div className="hero-copy">
           <span className="page-eyebrow">{page.eyebrow}</span>
-          <Typography.Title level={1}>
-            {heading} 
-            {isSystem && (
-              <span style={{ fontSize: '11.5px', fontWeight: 'normal', opacity: 0.75, marginLeft: '8px', border: '1px solid rgba(104, 123, 255, 0.4)', padding: '2px 8px', borderRadius: '12px', background: 'rgba(104, 123, 255, 0.08)' }}>
-                <SettingOutlined /> 仅系统管理员可见
-              </span>
-            )}
-          </Typography.Title>
+          <Typography.Title level={1}>{heading}</Typography.Title>
           <Typography.Paragraph style={{ marginBottom: '16px', fontSize: '13.5px', lineHeight: 1.6, opacity: 0.9 }}>
             {isSystem 
               ? '安全、可控、灵活的系统管理。在这里，您可以全面管理系统配置、权限、集成与安全，确保组织高效运营。' 
