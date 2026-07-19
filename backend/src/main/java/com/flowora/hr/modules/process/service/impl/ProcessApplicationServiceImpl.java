@@ -35,6 +35,8 @@ import com.flowora.hr.modules.process.port.ApprovalActorResolver.ResolvedApprova
 import com.flowora.hr.modules.process.port.ProcessEventPublisher;
 import com.flowora.hr.modules.process.vo.PageVO;
 import com.flowora.hr.modules.process.vo.ProcessConflictVO;
+import com.flowora.hr.modules.process.vo.ProcessApprovalActorVO;
+import com.flowora.hr.modules.process.vo.ProcessCurrentApprovalVO;
 import com.flowora.hr.modules.process.vo.ProcessDetailVO;
 import com.flowora.hr.modules.process.vo.ProcessHistoryVO;
 import com.flowora.hr.modules.process.vo.ProcessInstanceVO;
@@ -364,7 +366,26 @@ public class ProcessApplicationServiceImpl implements ProcessApplicationService,
         return new ProcessDetailVO(instance.getId().toString(), instance.getProcessType(), instance.getBusinessKey(),
                 instance.getTitle(), instance.getBusinessSummary(), userName(instance.getApplicantUserId()),
                 instance.getStatus(), instance.getVersion(), instance.getSubmittedAt(), instance.getCompletedAt(),
-                task == null ? null : taskView(task, instance, principal), history, actions(instance, task, principal));
+                task == null ? null : taskView(task, instance, principal),
+                currentApproval(instance, task), history, actions(instance, task, principal));
+    }
+
+    private ProcessCurrentApprovalVO currentApproval(ProcessInstance instance, ProcessTask task) {
+        if (!ProcessStatus.RUNNING.name().equals(instance.getStatus()) || !isActive(task)) return null;
+        if (task.getAssigneeUserId() != null) {
+            return new ProcessCurrentApprovalVO("ASSIGNED", List.of(actor(
+                    task.getAssigneeUserId(), task.getAssigneeEmployeeId())));
+        }
+        List<ProcessTaskCandidate> candidates = candidateMapper.selectByTaskId(task.getId());
+        List<ProcessApprovalActorVO> approvers = (candidates == null ? List.<ProcessTaskCandidate>of() : candidates)
+                .stream()
+                .map(candidate -> actor(candidate.getCandidateUserId(), candidate.getCandidateEmployeeId()))
+                .toList();
+        return new ProcessCurrentApprovalVO("CANDIDATE_POOL", approvers);
+    }
+
+    private ProcessApprovalActorVO actor(Long userId, Long employeeId) {
+        return new ProcessApprovalActorVO(id(userId), id(employeeId), userName(userId));
     }
 
     private ProcessTaskVO taskView(ProcessTask task, ProcessInstance instance, AuthPrincipal principal) {

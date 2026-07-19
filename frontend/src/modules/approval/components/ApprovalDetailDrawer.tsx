@@ -4,6 +4,7 @@ import type { ProcessDefinition, ProcessDetail } from '../types'
 import type { ApprovalAction } from './ApprovalActionModal'
 import { AttachmentList } from '../../../shared/files/AttachmentList'
 import { useAuthStore } from '../../auth/store'
+import { approverFieldLabel, approverSummary, approverTimelineSummary } from '../approverDisplay'
 
 interface ApprovalDetailDrawerProps {
   detail: ProcessDetail | null
@@ -51,6 +52,8 @@ export function ApprovalDetailDrawer({ detail, loading, actionLoading, definitio
           <Avatar icon={<UserOutlined />} />
           <div><span>申请人</span><strong>{detail.applicantSummary}</strong></div>
           <div><span>当前节点</span><strong>{detail.currentTask?.nodeName || '流程已结束'}</strong></div>
+          <div><span>{approverFieldLabel(detail.currentApproval)}</span>
+            <strong title={approverSummary(detail.currentApproval)}>{approverSummary(detail.currentApproval)}</strong></div>
           <div><span>提交时间</span><strong>{formatTime(detail.submittedAt)}</strong></div>
         </div>
       </header>
@@ -62,6 +65,7 @@ export function ApprovalDetailDrawer({ detail, loading, actionLoading, definitio
             <div><dt>申请类型</dt><dd>{definition?.displayName || detail.processType}</dd></div>
             <div><dt>申请原因 / 摘要</dt><dd>{detail.businessSummary || '未提供业务摘要'}</dd></div>
             <div><dt>当前节点</dt><dd>{detail.currentTask?.nodeName || '-'}</dd></div>
+            <div><dt>{approverFieldLabel(detail.currentApproval)}</dt><dd>{approverSummary(detail.currentApproval)}</dd></div>
             <div><dt>流程状态</dt><dd>{statusLabel[detail.status] || detail.status}</dd></div>
             <div><dt>完成时间</dt><dd>{formatTime(detail.completedAt)}</dd></div>
             <div><dt>备注</dt><dd>{detail.history.find((item) => item.action === 'SUBMIT')?.comment || '无'}</dd></div>
@@ -87,7 +91,7 @@ export function ApprovalDetailDrawer({ detail, loading, actionLoading, definitio
               const done = detail.status === 'APPROVED' || (!current && (completedNodes.size > index || detail.history.filter((item) => item.action === 'APPROVE').length > index))
               return <div key={node.key} className={`approval-node ${current ? 'approval-node--current' : done ? 'approval-node--done' : ''}`}>
                 <i>{done ? <CheckCircleFilled /> : <ClockCircleFilled />}</i>
-                <div><strong>{node.name}</strong><span>{current ? '当前节点 · 处理中' : done ? '已完成' : '未开始'}</span></div>
+                <div><strong>{node.name}</strong><span>{current ? approverTimelineSummary(detail.currentApproval) : done ? '已完成' : '未开始'}</span></div>
               </div>
             })}
             <div className={`approval-node ${detail.status === 'APPROVED' ? 'approval-node--done' : ''}`}><i><CheckCircleFilled /></i><div><strong>完成</strong><span>{detail.status === 'APPROVED' ? formatTime(detail.completedAt) : '未开始'}</span></div></div>
