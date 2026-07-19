@@ -117,6 +117,7 @@ public class ToolRegistry {
                 if (message.contains("不存在") || message.contains("未绑定") || message.contains("不可用")) {
                     return new BusinessTool.ToolResult("BLOCKED", null, null, "TOOL_DATA_UNAVAILABLE");
                 }
+                return new BusinessTool.ToolResult("BLOCKED", null, null, "TOOL_DATA_UNAVAILABLE");
             }
             log.warn("AI tool execution failed, toolCode={}, errorType={}", code,
                     cause == null ? exception.getClass().getSimpleName() : cause.getClass().getSimpleName());

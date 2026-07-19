@@ -172,6 +172,22 @@ class ToolRegistryTests {
     }
 
     @Test
+    void neverTurnsADomainBusinessExceptionIntoATechnicalToolFailure() {
+        BusinessTool unavailable = new BusinessTool() {
+            @Override public String code() { return "organization.inconsistent"; }
+            @Override public ToolResult execute(CurrentUser user, JsonNode input) { throw new BusinessException(2_02_999, "组织数据暂不可读取"); }
+        };
+        ToolRegistry registry = new ToolRegistry(List.of(unavailable));
+        ToolExecutionBudget budget = new ToolExecutionBudget(); budget.beginRound();
+
+        BusinessTool.ToolResult result = registry.execute(new CurrentUser(1L, 2L, "admin", Set.of("ai:assistant:use")),
+                "/organization/tree", "organization.inconsistent", null, budget);
+
+        assertEquals("BLOCKED", result.status());
+        assertEquals("TOOL_DATA_UNAVAILABLE", result.warning());
+    }
+
+    @Test
     void honorsADeclaredToolTimeoutWithoutExceedingTheTotalBudget() {
         ToolExecutionBudget budget = new ToolExecutionBudget(1, 1, Duration.ofSeconds(3), Duration.ofSeconds(6));
         budget.beginRound();
