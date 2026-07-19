@@ -10,9 +10,8 @@ import com.flowora.hr.modules.auth.model.AccountStatus;
 import com.flowora.hr.modules.auth.model.AuthErrorCode;
 import com.flowora.hr.modules.auth.service.AccountLifecycleService;
 import com.flowora.hr.modules.auth.service.RefreshTokenService;
-import com.flowora.hr.modules.permission.dto.AssignUserRolesRequest;
 import com.flowora.hr.modules.permission.service.PermissionApplicationService;
-import com.flowora.hr.modules.permission.service.PermissionManagementService;
+import com.flowora.hr.modules.permission.service.PermissionAccountProvisioningService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -23,7 +22,6 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.LocalDateTime;
-import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -36,18 +34,18 @@ public class AccountLifecycleServiceImpl implements AccountLifecycleService {
     private final PasswordEncoder passwordEncoder;
     private final RefreshTokenService refreshTokens;
     private final PermissionApplicationService permissions;
-    private final PermissionManagementService permissionManagement;
+    private final PermissionAccountProvisioningService permissionProvisioning;
 
     public AccountLifecycleServiceImpl(SysUserMapper userMapper,
                                        PasswordEncoder passwordEncoder,
                                        RefreshTokenService refreshTokens,
                                        PermissionApplicationService permissions,
-                                       PermissionManagementService permissionManagement) {
+                                       PermissionAccountProvisioningService permissionProvisioning) {
         this.userMapper = userMapper;
         this.passwordEncoder = passwordEncoder;
         this.refreshTokens = refreshTokens;
         this.permissions = permissions;
-        this.permissionManagement = permissionManagement;
+        this.permissionProvisioning = permissionProvisioning;
     }
 
     @Override
@@ -80,15 +78,12 @@ public class AccountLifecycleServiceImpl implements AccountLifecycleService {
                     "账号创建失败", HttpStatus.CONFLICT);
         }
 
-        Long employeeRoleId = permissionManagement.listRoles().stream()
-                .filter(role -> DEFAULT_ROLE.equals(role.roleCode()))
-                .map(role -> Long.valueOf(role.id()))
-                .findFirst()
-                .orElseThrow(() -> new BusinessException(AuthErrorCode.DEFAULT_ROLE_UNAVAILABLE,
-                        "默认员工角色尚未配置", HttpStatus.SERVICE_UNAVAILABLE));
-        permissionManagement.assignUserRoles(user.getId(),
-                new AssignUserRolesRequest(List.of(employeeRoleId), user.getTokenVersion(), command.requestId()), 0L);
-        user.setTokenVersion(user.getTokenVersion() + 1);
+        try {
+            permissionProvisioning.assignInitialRole(user.getId(), DEFAULT_ROLE);
+        } catch (BusinessException exception) {
+            throw new BusinessException(AuthErrorCode.DEFAULT_ROLE_UNAVAILABLE,
+                    "默认员工角色不可用", HttpStatus.SERVICE_UNAVAILABLE);
+        }
         return result(user, false, now);
     }
 
