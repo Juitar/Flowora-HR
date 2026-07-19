@@ -25,6 +25,12 @@ public class RestAccessDeniedHandler implements AccessDeniedHandler {
                        AccessDeniedException accessDeniedException) throws IOException {
         response.setStatus(HttpServletResponse.SC_FORBIDDEN);
         response.setCharacterEncoding(StandardCharsets.UTF_8.name());
+        if (request.getRequestURI().contains("/messages/") && request.getRequestURI().contains("stream")) {
+            response.setContentType(MediaType.TEXT_EVENT_STREAM_VALUE);
+            response.getWriter().write("event: error\ndata: {\"errorCode\":\"AI_FORBIDDEN\"}\n\n");
+            response.flushBuffer();
+            return;
+        }
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
         objectMapper.writeValue(response.getWriter(), Result.fail(2_02_001, "无权访问该资源"));
     }

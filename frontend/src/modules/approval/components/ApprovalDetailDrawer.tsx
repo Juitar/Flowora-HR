@@ -1,9 +1,10 @@
 import { CheckCircleFilled, ClockCircleFilled, CloseCircleFilled, FileTextOutlined, PaperClipOutlined, UserOutlined } from '@ant-design/icons'
-import { Avatar, Button, Drawer, Empty, Skeleton, Space, Tag, Timeline, Typography } from 'antd'
+import { Avatar, Button, Drawer, Skeleton, Space, Tag, Timeline, Typography } from 'antd'
 import type { ProcessDefinition, ProcessDetail } from '../types'
 import type { ApprovalAction } from './ApprovalActionModal'
 import { AttachmentList } from '../../../shared/files/AttachmentList'
 import { useAuthStore } from '../../auth/store'
+import { FloworaEmptyState } from '../../../shared/components/FloworaEmptyState'
 import { approverFieldLabel, approverSummary, approverTimelineSummary } from '../approverDisplay'
 import { isActiveApprovalTask, terminalProcessLabel } from '../approvalFlowDisplay'
 
@@ -102,7 +103,7 @@ export function ApprovalDetailDrawer({ detail, loading, actionLoading, definitio
               <i>{detail.status === 'APPROVED' ? <CheckCircleFilled /> : terminalLabel ? <CloseCircleFilled /> : <ClockCircleFilled />}</i>
               <div><strong>完成</strong><span>{terminalLabel ? `${terminalLabel} · ${formatTime(detail.completedAt)}` : '未开始'}</span></div>
             </div>
-          </div> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无流程定义" />}
+          </div> : <FloworaEmptyState title="暂无流程定义" />}
         </aside>
       </div>
 

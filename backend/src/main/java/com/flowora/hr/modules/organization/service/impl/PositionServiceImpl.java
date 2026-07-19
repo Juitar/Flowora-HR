@@ -130,6 +130,13 @@ public class PositionServiceImpl implements PositionService {
 
     @Override
     @Transactional(readOnly = true)
+    public PositionVO get(Long id) {
+        Position position = requirePosition(id);
+        return toVO(position, mapsFor(List.of(position)));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<PositionVO> list(String sequence, Long departmentId, String keyword) {
         String cacheKey = "pos:list:" + versionService.currentVersion() + ":"
                 + Objects.toString(sequence, "all") + ":" + Objects.toString(departmentId, "all") + ":"

@@ -1,7 +1,7 @@
 import { Chart } from '@antv/g2'
-import { Empty } from 'antd'
 import { useEffect, useRef } from 'react'
 import type { SalaryOverview } from '../types/salary'
+import { FloworaEmptyState } from '../../../shared/components/FloworaEmptyState'
 
 const statusLabels: Record<string, string> = {
   DRAFT: '草稿', CALCULATING: '计算中', RETRYING: '自动重试', CALCULATED: '已计算', APPROVING: '审批中',
@@ -25,7 +25,7 @@ export function SalaryStatusChart({ data }: { data: SalaryOverview['statusDistri
     chart.render()
     return () => { chart.destroy() }
   }, [data])
-  return data.length ? <div ref={ref} className="salary-overview-chart" aria-label="薪资批次状态分布图" /> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="本月暂无薪资批次" />
+  return data.length ? <div ref={ref} className="salary-overview-chart" aria-label="薪资批次状态分布图" /> : <FloworaEmptyState title="本月暂无薪资批次" variant="data" />
 }
 
 export function SalaryNetTrendChart({ data }: { data: SalaryOverview['netSalaryTrend'] }) {
@@ -42,5 +42,5 @@ export function SalaryNetTrendChart({ data }: { data: SalaryOverview['netSalaryT
     chart.render()
     return () => { chart.destroy() }
   }, [data])
-  return data.length ? <div ref={ref} className="salary-overview-chart" aria-label="近六个月实发金额趋势图" /> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无历史薪资结果" />
+  return data.length ? <div ref={ref} className="salary-overview-chart" aria-label="近六个月实发金额趋势图" /> : <FloworaEmptyState title="暂无历史薪资结果" variant="records" />
 }

@@ -11,6 +11,7 @@ import com.flowora.hr.modules.permission.service.PermissionApplicationService;
 import com.flowora.hr.modules.process.service.ProcessQueryService;
 import com.flowora.hr.modules.process.vo.PageVO;
 import com.flowora.hr.modules.salary.service.SalaryQueryService;
+import com.flowora.hr.modules.notification.service.NotificationQueryService;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -31,7 +32,8 @@ class AiTodoFacadeImplTests {
         ProcessQueryService processes = mock(ProcessQueryService.class);
         AttendanceQueryService attendance = mock(AttendanceQueryService.class);
         SalaryQueryService salary = mock(SalaryQueryService.class);
-        when(users.currentUser()).thenReturn(new CurrentUser(10L, 20L, "E20", Set.of()));
+        NotificationQueryService notifications = mock(NotificationQueryService.class);
+        when(users.currentUser()).thenReturn(new CurrentUser(10L, 20L, "E20", Set.of("process:task:list", "profile:attendance:view", "salary:payslip:view")));
         when(permissions.getPermissionContext(10L)).thenReturn(new PermissionContext(
                 10L, 20L, List.of("EMPLOYEE"), Set.of("process:instance:view"), "SELF", 1, List.of()));
         when(processes.myPending(anyLong(), anyLong(), any(), any(), any()))
@@ -41,13 +43,31 @@ class AiTodoFacadeImplTests {
         when(attendance.myBalances(20L, java.time.Year.now().getValue())).thenReturn(List.of());
         when(salary.myPayslips(20L)).thenThrow(new IllegalStateException("salary unavailable"));
         AiTodoFacadeImpl facade = new AiTodoFacadeImpl(
-                users, identities, permissions, processes, attendance, salary);
+                users, identities, permissions, processes, attendance, salary, notifications);
 
         var result = facade.currentUserTodos();
 
         assertThat(result.get("warnings")).isEqualTo(List.of("PAYSLIP_TODOS_UNAVAILABLE"));
         assertThat(result.get("payslips")).isEqualTo(List.of());
         assertThat(result.get("evidence")).isEqualTo(List.of(
-                "process.myPending", "attendance.myLeaves/myBalances", "salary.myPayslips"));
+                "process.myPending", "attendance.myLeaves/myBalances", "salary.myPayslips", "notification.myUnread"));
+    }
+
+    @Test
+    void includesAttendanceTodosForPersonalReportPermission() {
+        CurrentUserProvider users = mock(CurrentUserProvider.class);
+        AttendanceQueryService attendance = mock(AttendanceQueryService.class);
+        when(users.currentUser()).thenReturn(new CurrentUser(10L, 20L, "E20", Set.of("report:personal:view")));
+        when(attendance.myLeaves(20L, java.time.YearMonth.now().toString(), null, 1, 20))
+                .thenReturn(new PageResult<>(0, 1, 20, List.of()));
+        when(attendance.myBalances(20L, java.time.Year.now().getValue())).thenReturn(List.of());
+        AiTodoFacadeImpl facade = new AiTodoFacadeImpl(users, mock(UserIdentityQueryService.class),
+                mock(PermissionApplicationService.class), mock(ProcessQueryService.class), attendance,
+                mock(SalaryQueryService.class), mock(NotificationQueryService.class));
+
+        var result = facade.currentUserTodos();
+
+        assertThat(result.get("warnings")).isEqualTo(List.of());
+        org.mockito.Mockito.verify(attendance).myBalances(20L, java.time.Year.now().getValue());
     }
 }

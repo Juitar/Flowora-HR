@@ -33,6 +33,7 @@ const RoleManagementPage = lazy(() => import('../modules/system/pages/RoleManage
 const FieldPermissionPendingPage = lazy(() => import('../modules/system/pages/FieldPermissionPendingPage'))
 const NotificationTemplatePage = lazy(() => import('../modules/system/pages/NotificationTemplatePage'))
 const NotificationSendLogsPage = lazy(() => import('../modules/system/pages/NotificationSendLogsPage'))
+const AiCallLogsPage = lazy(() => import('../modules/system/pages/AiCallLogsPage'))
 
 function PageRoute({ path }: { path: string }) {
   const menus = useAuthStore((state) => state.menus)
@@ -135,6 +136,7 @@ export function AppRouter() {
             <Route path="/system/field-permissions" element={<MenuProtectedPage path="/system"><FieldPermissionPendingPage /></MenuProtectedPage>} />
             <Route path="/system/notifications/templates" element={<MenuProtectedPage path="/system"><NotificationTemplatePage /></MenuProtectedPage>} />
             <Route path="/system/notifications/send-logs" element={<MenuProtectedPage path="/system"><NotificationSendLogsPage /></MenuProtectedPage>} />
+            <Route path="/system/ai-call-logs" element={<PermissionProtectedPage permission="ai:assistant:log:view"><AiCallLogsPage /></PermissionProtectedPage>} />
             <Route path="/approvals" element={<ApprovalRoute />} />
             <Route path="/approvals/outbox" element={<ProcessOutboxManagementRoute />} />
             {Object.keys(pages).filter((path) => !['/dashboard', '/approvals', '/system', '/profile', '/reports'].includes(path) && !path.startsWith('/attendance') && !path.startsWith('/salary') && !path.startsWith('/organization') && !path.startsWith('/hr/flows') && path !== '/me/resignation-intents' && path !== '/hr/resignation-intents').map((path) => <Route key={path} path={path} element={<PageRoute path={path} />} />)}

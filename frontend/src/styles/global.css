@@ -448,30 +448,6 @@ body {
 .flowora-light .topbar-title { color: var(--text-primary-light) !important; }
 .flowora-dark .topbar-title { color: var(--text-primary-dark) !important; }
 
-/* 权限微标 */
-.permission-badge {
-  display: inline-flex;
-  align-items: center;
-  margin-left: 12px;
-  padding: 2px 10px;
-  font-size: 10px;
-  font-weight: 600;
-  border-radius: 99px;
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-}
-.flowora-light .permission-badge {
-  background: rgba(101, 214, 190, 0.08);
-  color: #2b8a6d;
-  border: 1px solid rgba(101, 214, 190, 0.25);
-}
-.flowora-dark .permission-badge {
-  background: rgba(101, 214, 190, 0.16);
-  color: #4ade80;
-  border: 1px solid rgba(101, 214, 190, 0.35);
-  box-shadow: 0 0 8px rgba(101, 214, 190, 0.15);
-}
-
 .global-search {
   width: 240px;
   margin-left: auto;
@@ -1789,37 +1765,6 @@ body {
   transition: opacity 0.3s;
 }
 
-/* Only shown inside the protected organization workspace. */
-.organization-sidebar-note {
-  position: relative;
-  z-index: 2;
-  display: grid;
-  gap: 5px;
-  margin: auto 14px 20px;
-  padding: 13px;
-  overflow: hidden;
-  border: 1px solid rgba(117, 136, 182, .14);
-  border-radius: 15px;
-  background: rgba(255, 255, 255, .5);
-  box-shadow: inset 0 1px rgba(255,255,255,.72);
-  backdrop-filter: blur(13px);
-}
-.organization-sidebar-note::after {
-  position: absolute;
-  right: -12px;
-  bottom: -19px;
-  width: 52px;
-  height: 71px;
-  border: 9px solid rgba(123, 139, 255, .14);
-  border-radius: 75% 20% 75% 20%;
-  content: '';
-  transform: rotate(-26deg);
-}
-.organization-sidebar-note > div { display: flex; align-items: center; gap: 7px; color: #6679e9; }
-.organization-sidebar-note strong { font-size: 12px; }
-.organization-sidebar-note span { color: var(--text-secondary-light); font-size: 10px; }
-.flowora-dark .organization-sidebar-note { border-color: rgba(154, 190, 244, .14); background: rgba(17, 39, 65, .58); box-shadow: inset 0 1px rgba(220,235,255,.06); }
-.flowora-dark .organization-sidebar-note span { color: var(--text-secondary-dark); }
 .flowora-dark .sidebar-footer-decor > svg {
   opacity: 0.45;
   filter: brightness(0.7) saturate(1.2);
@@ -6635,16 +6580,8 @@ body {
 
 .profile-home-hero h1.ant-typography,
 .profile-subpage-header h2.ant-typography { margin: 6px 0; }
-.profile-entry-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 14px; }
-.profile-entry-card { min-height: 126px; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 14px; border: 1px solid var(--border-light); border-radius: 14px; padding: 18px; background: var(--surface-light); color: var(--text-primary-light); cursor: pointer; text-align: left; transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease; }
-.profile-entry-card { grid-column: span 4; }
-.profile-entry-card:nth-child(1) { grid-column: span 5; }
-.profile-entry-card:nth-child(2) { grid-column: span 3; }
-.profile-entry-card:nth-child(3) { grid-column: span 4; }
-.profile-entry-card:nth-child(4),
-.profile-entry-card:nth-child(5) { grid-column: span 6; }
-.profile-entry-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
-.profile-entry-card { min-height: 126px; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 14px; border: 1px solid var(--border-light); border-radius: 14px; padding: 18px; background: var(--surface-light); color: var(--text-primary-light); cursor: pointer; text-align: left; transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease; }
+.profile-entry-list { display: grid; gap: 10px; }
+.profile-entry-card { width: 100%; min-height: 88px; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 14px; border: 1px solid var(--border-light); border-radius: 14px; padding: 16px 20px; background: var(--surface-light); color: var(--text-primary-light); cursor: pointer; text-align: left; transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease; }
 .profile-entry-card:hover, .profile-entry-card:focus-visible { transform: translateY(-2px); border-color: color-mix(in srgb, var(--accent-blue) 45%, var(--border-light)); box-shadow: var(--shadow-soft); outline: none; }
 .profile-entry-card > span:nth-child(2) { display: grid; gap: 5px; }
 .profile-entry-card small { color: var(--text-secondary-light); line-height: 1.55; }
@@ -6656,16 +6593,20 @@ body {
 .flowora-dark .profile-entry-icon { background: color-mix(in srgb, var(--accent-mint) 16%, transparent); color: var(--accent-mint); }
 .profile-workspace-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr); gap: 18px; }
 .profile-workspace-wide { grid-column: 1 / -1; }
+.profile-monthly-attendance-summary .ant-descriptions { padding-block: 4px; }
+.profile-monthly-attendance-summary .ant-descriptions-item-label { color: var(--text-secondary-light); }
+.profile-workspace-grid .ant-picker-calendar-mode-switch { display: none; }
+.flowora-dark .profile-monthly-attendance-summary .ant-descriptions-item-label { color: var(--text-secondary-dark); }
 .security-action-list { display: grid; gap: 4px; }
 .security-action-list > div { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 74px; padding: 12px 0; border-bottom: 1px solid var(--border-light); }
 .security-action-list > div:last-child { border-bottom: 0; }
 .security-action-list > div > .anticon { color: var(--accent-blue); font-size: 18px; }
 .security-action-list span { display: grid; gap: 4px; }
 .security-action-list small { color: var(--text-secondary-light); line-height: 1.5; }
-.attendance-calendar-dot { min-height: 18px; display: grid; place-items: center; }
-.attendance-calendar-dot small { width: 6px; height: 6px; overflow: hidden; border-radius: 50%; background: var(--text-secondary-light); color: transparent; }
-.attendance-calendar-dot.is-normal small { background: var(--accent-mint); }
-.attendance-calendar-dot.is-abnormal small { background: var(--ant-color-error, #ff7875); }
+.attendance-calendar-tooltip { display: grid; gap: 6px; min-width: 148px; }
+.attendance-calendar-tooltip > div { display: grid; grid-template-columns: max-content 1fr; gap: 4px 8px; align-items: center; }
+.attendance-calendar-tooltip strong { font-weight: 600; }
+.attendance-calendar-tooltip small { grid-column: 2; color: rgba(255, 255, 255, .72); }
 .profile-payslip-list .ant-list-item { padding: 16px 10px; border-radius: 12px; transition: background .18s ease; }
 .profile-payslip-list .ant-list-item:hover { background: color-mix(in srgb, var(--accent-blue) 7%, transparent); }
 
@@ -6810,7 +6751,7 @@ body {
 .system-empty-state { min-height: 180px; display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 6px; padding: 20px; }
 .system-empty-state svg { width: 132px; height: 96px; margin-bottom: 4px; }
 .flowora-empty-state { min-height: 168px; display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 6px; padding: 16px; text-align: center; }
-.flowora-empty-state svg { width: 120px; height: 96px; margin-bottom: 4px; }
+.flowora-empty-state img { width: 120px; height: 96px; margin-bottom: 4px; object-fit: contain; }
 .flowora-empty-state .ant-typography { margin: 0; }
 .route-status-page,
 .error-boundary { min-height: 100%; display: grid; place-items: center; padding: 32px 20px; }
@@ -6851,10 +6792,7 @@ body {
   .profile-home-hero-art { width: 56%; opacity: .55; }
   .security-action-list > div { grid-template-columns: 24px minmax(0, 1fr); }
   .security-action-list > div > .ant-btn { grid-column: 2; justify-self: start; }
-  .profile-entry-grid,
   .profile-workspace-grid { grid-template-columns: minmax(0, 1fr); }
-  .profile-entry-card,
-  .profile-entry-card:nth-child(n) { grid-column: auto; }
   .profile-workspace-wide { grid-column: auto; }
 
   .system-center-hero,
