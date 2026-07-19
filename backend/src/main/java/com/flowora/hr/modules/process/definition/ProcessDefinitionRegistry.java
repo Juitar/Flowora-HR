@@ -37,8 +37,7 @@ public class ProcessDefinitionRegistry {
                 node("HR_REVIEW", "HR复核", ApproverSource.HR_SPECIALIST)));
         registerPublished(definition("RESIGN_APPROVAL", "离职审批", true,
                 node("DIRECT_MANAGER", "直属上级审批", ApproverSource.DIRECT_MANAGER),
-                node("HR_REVIEW", "HR复核", ApproverSource.HR_SPECIALIST),
-                node("CEO_REVIEW", "CEO终审", ApproverSource.CEO)));
+                node("HR_REVIEW", "HR终审", ApproverSource.HR_SPECIALIST)));
         registerPublished(definition("SALARY_BATCH_APPROVAL", "薪资批次审批", true,
                 node("FINANCE_REVIEW", "财务专员审批", ApproverSource.FINANCE_SPECIALIST),
                 node("CEO_REVIEW", "CEO终审", ApproverSource.CEO)));
@@ -65,8 +64,7 @@ public class ProcessDefinitionRegistry {
                 node("CEO_REVIEW", "CEO终审", ApproverSource.CEO)));
         register(definition("RESIGNATION", "离职审批", true,
                 node("DIRECT_MANAGER", "直属上级审批", ApproverSource.DIRECT_MANAGER),
-                node("HR_REVIEW", "HR复核", ApproverSource.HR_SPECIALIST),
-                node("CEO_REVIEW", "CEO终审", ApproverSource.CEO)));
+                node("HR_REVIEW", "HR终审", ApproverSource.HR_SPECIALIST)));
         register(definition("PAYROLL_BATCH", "薪资批次审批", true,
                 node("HR_REVIEW", "HR复核", ApproverSource.HR_SPECIALIST),
                 node("CEO_REVIEW", "CEO终审", ApproverSource.CEO)));
