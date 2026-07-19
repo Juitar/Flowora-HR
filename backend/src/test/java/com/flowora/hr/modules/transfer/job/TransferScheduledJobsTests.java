@@ -1,6 +1,7 @@
 package com.flowora.hr.modules.transfer.job;
 
 import com.flowora.hr.modules.transfer.mapper.TransferProcessMapper;
+import com.flowora.hr.modules.transfer.integration.ApprovalGateway;
 import com.flowora.hr.modules.transfer.service.TransferEffectService;
 import org.junit.jupiter.api.Test;
 import org.redisson.api.RLock;
@@ -26,7 +27,7 @@ class TransferScheduledJobsTests {
         when(lock.isHeldByCurrentThread()).thenReturn(true);
         when(processes.selectList(any())).thenReturn(List.of());
 
-        new TransferScheduledJobs(redisson, effects, processes).daily();
+        new TransferScheduledJobs(redisson, effects, processes, mock(ApprovalGateway.class)).daily();
 
         verify(effects).applyDueResignations();
         verify(effects).sendRegularizationReminders();
