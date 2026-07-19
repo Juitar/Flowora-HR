@@ -333,7 +333,7 @@ public class AiAssistantServiceImpl implements AiAssistantService {
         }
         AiActionDraft pendingDraft = latestPendingDraft(active.message.getSessionId());
         if (pendingDraft != null && isDraftFollowUp(decision.type(), question)) {
-            updateDraftFromFollowUp(pendingDraft, question);
+            updateDraftFromFollowUp(pendingDraft, decision, question);
             publishDraftAction(active, pendingDraft);
             return Orchestration.direct(draftResponse(pendingDraft, false), "SUCCESS");
         }
@@ -414,15 +414,15 @@ public class AiAssistantServiceImpl implements AiAssistantService {
     private AiActionDraft latestPendingDraft(Long sessionId) {
         return drafts.selectOne(new LambdaQueryWrapper<AiActionDraft>()
                 .eq(AiActionDraft::getSessionId, sessionId).eq(AiActionDraft::getUserId, users.currentUser().userId())
-                .in(AiActionDraft::getStatus, List.of("PENDING", "ACTIVE")).eq(AiActionDraft::getIsDeleted, 0)
+                .in(AiActionDraft::getStatus, List.of("PENDING", "ACTIVE", "ADOPTED")).eq(AiActionDraft::getIsDeleted, 0)
                 .gt(AiActionDraft::getExpireTime, LocalDateTime.now()).orderByDesc(AiActionDraft::getId).last("LIMIT 1"));
     }
 
-    private void updateDraftFromFollowUp(AiActionDraft draft, String question) {
+    private void updateDraftFromFollowUp(AiActionDraft draft, AiIntentDecision decision, String question) {
         try {
             JsonNode stored = JSON.readTree(draft.getBusinessPayload());
             ObjectNode payload = stored instanceof ObjectNode object ? object.deepCopy() : JSON.createObjectNode();
-            applyFollowUpFields(draft.getActionType(), payload, question);
+            applyFollowUpFields(draft.getActionType(), payload, decision, question);
             draft.setBusinessPayload(JSON.writeValueAsString(payload));
             if (drafts.updateById(draft) != 1) throw new BusinessException(ErrorCodes.CONFLICT, "草稿已更新，请重新生成");
         } catch (BusinessException exception) {
@@ -432,7 +432,7 @@ public class AiAssistantServiceImpl implements AiAssistantService {
         }
     }
 
-    private void applyFollowUpFields(String action, ObjectNode payload, String question) {
+    private void applyFollowUpFields(String action, ObjectNode payload, AiIntentDecision decision, String question) {
         if ("LEAVE_DRAFT".equals(action)) {
             applyLeaveDates(payload, question);
             if (question.contains("家里") || question.contains("家庭")) payload.put("reason", "家庭事务");
@@ -440,6 +440,12 @@ public class AiAssistantServiceImpl implements AiAssistantService {
             if (reason.find()) payload.put("reason", reason.group(1).trim());
             java.util.regex.Matcher hours = java.util.regex.Pattern.compile("(\\d+(?:\\.\\d+)?)\\s*小时").matcher(question);
             if (hours.find()) payload.put("durationHours", Double.parseDouble(hours.group(1)));
+        }
+        if ("RESIGNATION_DRAFT".equals(action) && decision.slots() != null && decision.slots().isObject()) {
+            for (String field : List.of("resignDate", "resignType", "resignReason", "detailReason", "handoverNote")) {
+                String value = decision.slots().path(field).asText("").trim();
+                if (!value.isBlank() && value.length() <= 512) payload.put(field, value);
+            }
         }
     }
 
@@ -743,7 +749,7 @@ public class AiAssistantServiceImpl implements AiAssistantService {
             types.forEach((label, code) -> { if (question.contains(label)) payload.put("leaveType", code); });
         }
         if (decision.type() == AiIntentType.LEAVE_DRAFT) applyLeaveDates(payload, question);
-        if (decision.type() == AiIntentType.RESIGNATION_DRAFT) payload.remove("employeeQuery");
+        if (decision.type() == AiIntentType.RESIGNATION_DRAFT) { payload.remove("employeeQuery"); payload.remove("operation"); }
         try { return objectMapper.writeValueAsString(payload); }
         catch (Exception exception) { throw new BusinessException(ErrorCodes.INVALID_REQUEST, "草稿字段格式非法"); }
     }
