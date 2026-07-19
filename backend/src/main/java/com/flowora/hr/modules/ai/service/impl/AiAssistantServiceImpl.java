@@ -312,14 +312,13 @@ public class AiAssistantServiceImpl implements AiAssistantService {
     }
 
     private Orchestration orchestrate(ActiveStream active, String question) throws Exception {
-        AiIntentDecision decision = intents.classify(active.message.getRequestId(), question, active.context);
+        AiIntentDecision decision = intents.classify(active.message.getRequestId(), plannerConversation(active, question), active.context);
         active.message.setIntentType(decision.type().name());
         AiMessage intentUpdate = new AiMessage();
         intentUpdate.setId(active.message.getId());
         intentUpdate.setIntentType(active.message.getIntentType());
         messages.updateById(intentUpdate);
         publishAction(active, Map.of("type", "INTENT", "intent", decision.type().name(), "confidence", decision.confidence()));
-        if (isResignationDraftRequest(question)) return resignationDraft(active, question);
         if (isDraftIntent(decision.type())) {
             AiActionDraft draft = createDraft(active.message.getSessionId(), active.message.getId(), draftAction(decision.type()),
                     draftModule(decision.type()), "MEDIUM", draftPayload(decision, question));
@@ -378,45 +377,6 @@ public class AiAssistantServiceImpl implements AiAssistantService {
         return Orchestration.direct(toolResponse(toolCode, result.data()), "SUCCESS");
     }
 
-    private Orchestration resignationDraft(ActiveStream active, String question) throws Exception {
-        String keyword = resignationKeyword(question);
-        if (keyword.isBlank()) return Orchestration.direct("请补充员工姓名或工号后再生成离职申请草稿。", "PARTIAL_SUCCESS");
-        ToolExecutionBudget budget = new ToolExecutionBudget(settings.maxToolRounds(), settings.maxToolCalls(),
-                settings.toolCallTimeout(), settings.totalToolTimeout());
-        budget.beginRound();
-        publishTool(active, "tool.start", "employee.search", "RUNNING", null);
-        var slots = objectMapper.createObjectNode();
-        slots.put("keyword", keyword);
-        AiIntentDecision search = new AiIntentDecision(AiIntentType.EMPLOYEE_SEARCH, 1D, slots, false);
-        BusinessTool.ToolResult result = tools.execute(users.currentUser(), active.context.route(), "employee.search",
-                toolInput(active.context, search, question), budget);
-        publishTool(active, "tool.end", "employee.search", result.status(), result.warning());
-        if (!"SUCCESS".equals(result.status())) {
-            metrics.toolFailure(moduleOf(active.context.route()), "employee.search", result.status());
-            return Orchestration.direct(toolUnavailableResponse("employee.search", result.status(), result.warning()), "PARTIAL_SUCCESS");
-        }
-        JsonNode candidates = result.data().path("candidates");
-        if (candidates.isEmpty()) return Orchestration.direct("在你当前可查看的数据范围内没有找到匹配员工。请补充姓名或工号后再试。", "SUCCESS");
-        for (JsonNode candidate : candidates) {
-            long employeeId = candidate.path("employeeId").asLong(0);
-            if (employeeId > 0) publishAction(active, Map.of("type", "NAVIGATE",
-                    "label", "填写离职申请：" + candidate.path("name").asText("该员工"),
-                    "route", "/hr/flows/resignation/new?employeeId=" + employeeId));
-        }
-        if (candidates.size() == 1) return Orchestration.direct("已找到该员工。请通过下方操作打开已预选员工的离职申请草稿。", "SUCCESS");
-        return Orchestration.direct("找到 " + candidates.size() + " 位匹配员工，请选择要填写离职申请的员工。", "SUCCESS");
-    }
-
-    private boolean isResignationDraftRequest(String question) {
-        return question != null && question.contains("离职")
-                && (question.contains("申请") || question.contains("草稿") || question.contains("发起") || question.contains("办理"));
-    }
-
-    private String resignationKeyword(String question) {
-        return question.replaceAll("(?i)请|帮我|帮忙|为|给|发起|办理|创建|生成|离职|申请|草稿|员工|同事|的|一下", "")
-                .replaceAll("[，。！？、,.!?\\s“”‘’\\\"']", "").trim();
-    }
-
     private void publishDraftAction(ActiveStream active, AiActionDraft draft) throws Exception {
         publishAction(active, Map.of("type", "DRAFT", "draftId", draft.getId(), "actionType", draft.getActionType(),
                 "route", draftRoute(draft.getActionType()), "status", draft.getStatus(), "version", draft.getVersion()));
@@ -468,6 +428,21 @@ public class AiAssistantServiceImpl implements AiAssistantService {
         if (start != null) payload.put("startDate", start.toString());
         if (end != null) payload.put("endDate", end.toString());
         if (days != null) payload.put("durationDays", days);
+    }
+
+    private String plannerConversation(ActiveStream active, String question) {
+        List<AiMessage> recent = messages.selectList(new LambdaQueryWrapper<AiMessage>()
+                .eq(AiMessage::getSessionId, active.message.getSessionId()).eq(AiMessage::getIsDeleted, 0)
+                .orderByDesc(AiMessage::getId).last("LIMIT 6"));
+        if (recent == null || recent.isEmpty()) return question;
+        StringBuilder context = new StringBuilder("Recent conversation:\n");
+        for (int index = recent.size() - 1; index >= 0; index--) {
+            AiMessage message = recent.get(index);
+            String content = Objects.toString(message.getContentSummary(), "").replaceAll("[\\r\\n]+", " ").trim();
+            if (!content.isBlank()) context.append("USER".equals(message.getRole()) ? "User: " : "Assistant: ")
+                    .append(content, 0, Math.min(content.length(), 300)).append('\n');
+        }
+        return context.append("Current user request: ").append(question).toString();
     }
 
     private List<LocalDate> mentionedDates(String question) {

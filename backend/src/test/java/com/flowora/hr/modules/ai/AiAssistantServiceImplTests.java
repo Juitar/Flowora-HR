@@ -378,25 +378,6 @@ class AiAssistantServiceImplTests {
     }
 
     @Test
-    void resolvesNamedEmployeeBeforeOpeningAResignationDraft() {
-        AiSession active = session(1L, 10L);
-        streamMessages(active);
-        when(intents.classify(anyString(), anyString(), any())).thenReturn(AiIntentDecision.general());
-        var data = new com.fasterxml.jackson.databind.ObjectMapper().createObjectNode();
-        data.put("count", 1);
-        data.putArray("candidates").addObject().put("employeeId", 101L).put("name", "林正远");
-        when(tools.execute(any(), any(), eq("employee.search"), any(), any()))
-                .thenReturn(new BusinessTool.ToolResult("SUCCESS", data, "employee:search:林正远", null));
-
-        service.stream(1L, "request-resignation", "client-resignation", "帮我发起林正远的离职申请草稿", "/dashboard");
-
-        verify(tools, timeout(TimeUnit.SECONDS.toMillis(1))).execute(any(), any(), eq("employee.search"),
-                argThat(input -> "林正远".equals(input.path("keyword").asText())), any());
-        verify(messages, timeout(TimeUnit.SECONDS.toMillis(1))).finalizeMessage(eq(12L),
-                argThat(content -> content.contains("已找到该员工")), eq("SUCCESS"), anyInt(), any(), any());
-    }
-
-    @Test
     void keepsTheTodoAnswerWhenTheOptionalNotificationToolFails() {
         AiSession active = session(1L, 10L);
         streamMessages(active);

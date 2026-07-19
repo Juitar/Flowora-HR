@@ -23,8 +23,6 @@ public class RuleModelAiIntentClassifier implements AiIntentClassifier {
 
     @Override
     public AiIntentDecision classify(String requestId, String content, PageContext context) {
-        AiIntentDecision rule = rule(content);
-        if (rule != null) return rule;
         return gateway.complete(requestId, intentPrompt(), content).flatMap(this::modelDecision).orElseGet(AiIntentDecision::general);
     }
 
@@ -32,8 +30,9 @@ public class RuleModelAiIntentClassifier implements AiIntentClassifier {
         String value = content.toLowerCase(Locale.ROOT);
         AiIntentDecision tool = readToolDecision(content, value);
         if (tool != null) return tool;
-        if ((value.contains("员工") || value.contains("同事")) && (value.contains("找") || value.contains("搜索")
-                || (value.contains("查") && !containsAny(value, "完整度", "资料完整", "变更", "异动记录", "详情")))) {
+        if (((value.contains("员工") || value.contains("同事")) && (value.contains("找") || value.contains("搜索")
+                || (value.contains("查") && !containsAny(value, "完整度", "资料完整", "变更", "异动记录", "详情"))))
+                || ((value.contains("找") || value.contains("搜索")) && isLikelyChineseNameQuery(content))) {
             return employeeSearchDecision(content);
         }
         if (value.contains("员工") && (value.contains("完整度") || value.contains("资料完整"))) return employeeDecision(AiIntentType.EMPLOYEE_COMPLETENESS, content);
@@ -150,21 +149,36 @@ public class RuleModelAiIntentClassifier implements AiIntentClassifier {
     }
 
     private AiIntentDecision employeeSearchDecision(String content) {
-        String keyword = content.replaceAll("(?i)请|帮我|帮忙|查一下|查询|搜索|找一下|看看|员工|同事|档案|信息|资料|的|一下|找|查", "")
-                // Treat \"姓‘方’\" as the searchable name fragment, not the literal text \"姓方\".
-                .replaceAll("[，。！？、,.!?\\s“”‘’\\\"']", "")
-                .replaceFirst("^姓", "").trim();
+        String keyword = employeeSearchKeyword(content);
         var slots = objectMapper.createObjectNode();
         if (!keyword.isBlank()) slots.put("keyword", keyword);
         return new AiIntentDecision(AiIntentType.EMPLOYEE_SEARCH, 1D, slots, false);
     }
 
+    private String employeeSearchKeyword(String content) {
+        return content.replaceAll("(?i)请|帮我|帮忙|查一下|查询|搜索|找一下|看看|员工|同事|档案|信息|资料|的|一下|找|查", "")
+                // Treat \"姓‘方’\" as the searchable name fragment, not the literal text \"姓方\".
+                .replaceAll("[，。！？、,.!?\\s“”‘’\\\"']", "")
+                .replaceFirst("^姓", "").replaceFirst("[啊呀呢嘛吧]+$", "").trim();
+    }
+
+    private boolean isLikelyChineseNameQuery(String content) {
+        return employeeSearchKeyword(content).matches("[\\p{IsHan}]{2,4}");
+    }
+
     private java.util.Optional<AiIntentDecision> modelDecision(String raw) {
         try {
             JsonNode node = objectMapper.readTree(raw);
-            AiIntentType type = AiIntentType.valueOf(node.path("intent").asText("GENERAL_QA"));
             double confidence = node.path("confidence").asDouble(0D);
             if (confidence < MODEL_CONFIDENCE_THRESHOLD) return java.util.Optional.empty();
+            String toolCode = node.path("toolCode").asText("").trim();
+            if (!toolCode.isBlank()) {
+                if (!toolCode.matches("[a-z]+(?:\\.[A-Za-z][A-Za-z0-9]*)+")) return java.util.Optional.empty();
+                var slots = node.path("slots").isObject() ? ((com.fasterxml.jackson.databind.node.ObjectNode) node.path("slots")).deepCopy() : objectMapper.createObjectNode();
+                slots.put("toolCode", toolCode);
+                return java.util.Optional.of(new AiIntentDecision(AiIntentType.GENERAL_QA, confidence, slots, true));
+            }
+            AiIntentType type = AiIntentType.valueOf(node.path("intent").asText("GENERAL_QA"));
             return java.util.Optional.of(new AiIntentDecision(type, confidence, node.path("slots"), true));
         } catch (Exception ignored) {
             return java.util.Optional.empty();
@@ -172,6 +186,6 @@ public class RuleModelAiIntentClassifier implements AiIntentClassifier {
     }
 
     private String intentPrompt() {
-        return "Return JSON only: {\"intent\": one of NAVIGATE,TODO_SUMMARY,PROFILE_SUMMARY,ATTENDANCE_SUMMARY,LEAVE_BALANCE,APPROVAL_TODOS,MY_APPLICATIONS,PAYSLIP_LIST,EMPLOYEE_SEARCH,EMPLOYEE_SUMMARY,EMPLOYEE_COMPLETENESS,EMPLOYEE_CHANGE_SUMMARY,PROFILE_EDIT_DRAFT,LEAVE_DRAFT,OVERTIME_DRAFT,REPAIR_DRAFT,GENERAL_QA, \"confidence\": number 0..1, \"slots\": object}. Do not invent routes, permissions, commands, tool codes, object IDs or draft actions. Use GENERAL_QA whenever a fact query cannot be classified with confidence.";
+        return "Return JSON only. For a data request, choose exactly one toolCode from: auth.mySecuritySummary,auth.myLoginSummary,permission.myCapabilitySummary,permission.roleDiffSummary,org.departmentSummary,org.positionSummary,org.mergePreview,employee.search,employee.summary,employee.completeness,employee.changeSummary,transfer.pendingRegularization,transfer.instanceSummary,transfer.stagnationSummary,process.myTodos,process.instanceSummary,process.historySummary,attendance.mySummary,attendance.employeeSummary,attendance.leaveBalance,attendance.anomalySummary,salary.batchStatus,salary.anomalySummary,salary.myPayslipStatus,salary.costSummary,profile.overview,profile.upcomingItems,notification.unreadSummary,notification.failureSummary,file.metadataSummary,file.taskStatus,report.metricSummary,report.trendSummary,report.exportStatus,system.failedJobs,system.auditAnomalySummary,system.parameterMeaning. Return {\"toolCode\":string,\"confidence\":number,\"slots\":object}. Extract only explicit or conversationally clear parameters; use employee.search for an employee name before a detail workflow. For non-data conversation return {\"intent\":\"GENERAL_QA\",\"confidence\":number,\"slots\":{}}. Never invent routes, permissions, IDs, actions, or tools.";
     }
 }
