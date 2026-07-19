@@ -33,6 +33,19 @@ class RuleModelAiIntentClassifierTests {
     }
 
     @Test
+    void plansAnEmployeeFileRequestAsAnEmployeeSummaryLookup() {
+        LlmGateway gateway = mock(LlmGateway.class);
+        when(gateway.complete(eq("r1"), anyString(), anyString())).thenReturn(Optional.of(
+                "{\"toolCode\":\"employee.summary\",\"confidence\":0.95,\"slots\":{\"employeeQuery\":\"林\"}}"));
+
+        var result = new RuleModelAiIntentClassifier(gateway, new ObjectMapper())
+                .classify("r1", "帮我找个姓林的员工的档案", PageContext.legacy("/dashboard"));
+
+        assertEquals("employee.summary", result.slots().path("toolCode").asText());
+        assertEquals("林", result.slots().path("employeeQuery").asText());
+    }
+
+    @Test
     void rejectsUnknownModelToolSyntax() {
         LlmGateway gateway = mock(LlmGateway.class);
         when(gateway.complete(eq("r1"), anyString(), anyString())).thenReturn(Optional.of(

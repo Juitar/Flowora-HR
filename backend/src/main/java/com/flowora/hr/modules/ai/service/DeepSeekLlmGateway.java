@@ -92,6 +92,7 @@ final class DeepSeekLlmGateway implements LlmGateway {
             // mistaken for a tool decision and keeps its hidden reasoning out of the response.
             request.putObject("response_format").put("type", "json_object");
             request.putObject("thinking").put("type", "disabled");
+            request.put("temperature", 0.1D);
         }
         return HttpRequest.newBuilder(URI.create(endpoint))
                 .header("Authorization", "Bearer " + apiKey)
