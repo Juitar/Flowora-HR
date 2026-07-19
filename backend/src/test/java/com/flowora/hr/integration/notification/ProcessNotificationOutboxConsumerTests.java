@@ -50,9 +50,9 @@ class ProcessNotificationOutboxConsumerTests {
     }
 
     @Test
-    void deliversUrgeToTheCurrentAssigneeWithEventIdIdempotency() throws Exception {
+    void deliversUrgeToEveryUnclaimedTaskCandidateWithEventIdIdempotency() throws Exception {
         ProcessTaskUrgedEvent event = new ProcessTaskUrgedEvent("event-urge", 11L, 22L,
-                "SHORT_LEAVE", "LEAVE-11", "请假审批", 31L, "申请人", 41L,
+                "SHORT_LEAVE", "LEAVE-11", "请假审批", 31L, "申请人", List.of(41L, 42L),
                 LocalDateTime.of(2026, 7, 15, 10, 30), 2);
         ProcessOutboxMessage message = message(event.eventId(), event.taskId(),
                 "PROCESS_URGE", objectMapper.writeValueAsString(event));
@@ -66,7 +66,7 @@ class ProcessNotificationOutboxConsumerTests {
         NotificationSendCommand command = captor.getValue();
         assertEquals("event-urge", command.requestId());
         assertEquals("PROCESS_URGE", command.templateCode());
-        assertEquals(List.of(41L), command.receiverUserIds());
+        assertEquals(List.of(41L, 42L), command.receiverUserIds());
         assertEquals("请假审批", command.variables().get("title"));
         assertEquals("申请人", command.variables().get("applicantName"));
         assertEquals("2", command.variables().get("urgeCount"));

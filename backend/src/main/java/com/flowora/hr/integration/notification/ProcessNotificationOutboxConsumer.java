@@ -61,7 +61,7 @@ public class ProcessNotificationOutboxConsumer implements ProcessOutboxConsumer 
     private NotificationSendCommand urged(ProcessOutboxMessage message) {
         ProcessTaskUrgedEvent event = payload(message, ProcessTaskUrgedEvent.class);
         requireIdentity(message, event.eventId(), event.taskId());
-        return command(message.eventId(), TASK_URGED, event.assigneeUserId(), event.instanceId(), Map.of(
+        return command(message.eventId(), TASK_URGED, event.receiverUserIds(), event.instanceId(), Map.of(
                 "title", required(event.title(), "审批标题"),
                 "applicantName", required(event.applicantName(), "申请人名称"),
                 "urgeCount", String.valueOf(event.urgeCount()),
@@ -72,7 +72,7 @@ public class ProcessNotificationOutboxConsumer implements ProcessOutboxConsumer 
     private NotificationSendCommand escalated(ProcessOutboxMessage message) {
         ProcessTaskEscalatedEvent event = payload(message, ProcessTaskEscalatedEvent.class);
         requireIdentity(message, event.eventId(), event.taskId());
-        return command(message.eventId(), TASK_ESCALATED, event.assigneeUserId(), event.instanceId(), Map.of(
+        return command(message.eventId(), TASK_ESCALATED, event.receiverUserIds(), event.instanceId(), Map.of(
                 "title", required(event.title(), "审批标题"),
                 "dueTime", time(event.dueTime(), "任务到期时间"),
                 "escalatedAt", time(event.escalatedAt(), "升级时间"),
@@ -80,12 +80,14 @@ public class ProcessNotificationOutboxConsumer implements ProcessOutboxConsumer 
         ));
     }
 
-    private NotificationSendCommand command(String eventId, String templateCode, Long receiverUserId,
+    private NotificationSendCommand command(String eventId, String templateCode, List<Long> receiverUserIds,
                                             Long instanceId, Map<String, String> variables) {
-        if (receiverUserId == null || instanceId == null) {
+        if (receiverUserIds == null || receiverUserIds.isEmpty()
+                || receiverUserIds.stream().anyMatch(Objects::isNull) || instanceId == null) {
             throw new IllegalArgumentException("审批通知缺少接收人或流程实例标识");
         }
-        return new NotificationSendCommand(eventId, templateCode, List.of(receiverUserId), variables,
+        return new NotificationSendCommand(eventId, templateCode,
+                receiverUserIds.stream().distinct().toList(), variables,
                 PROCESS, instanceId, HIGH);
     }
 
