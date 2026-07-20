@@ -1,6 +1,19 @@
-import { FloworaEmptyState } from '../../shared/components/FloworaEmptyState'
-import { ReloadOutlined, SafetyCertificateOutlined } from '@ant-design/icons'
-import { Alert, Button, Skeleton } from 'antd'
 import type { ReactNode } from 'react'
 import type { RemoteStatus } from './types'
-export function OrganizationState({ status, message, onRetry, children }: { status: RemoteStatus; message?: string; onRetry?: () => void; children: ReactNode }) { if (status === 'idle' || status === 'loading') return <div className="organization-state"><Skeleton active paragraph={{ rows: 5 }} /></div>; if (status === 'empty') return <div className="organization-state"><FloworaEmptyState variant="data" title="当前条件下没有可展示的数据" /></div>; if (status === 'forbidden') return <Alert type="warning" showIcon icon={<SafetyCertificateOutlined />} message="无权访问组织与员工数据" description={message} />; if (status === 'error' || status === 'unavailable') return <Alert type={status === 'unavailable' ? 'info' : 'error'} showIcon message={status === 'unavailable' ? '后端服务暂不可用' : '数据加载失败'} description={message} action={onRetry ? <Button size="small" icon={<ReloadOutlined />} onClick={onRetry}>重试</Button> : undefined} />; return <>{children}</> }
+import { FloworaState } from '../../shared/components/FloworaState'
+
+export function OrganizationState({ status, message, onRetry, children }: { status: RemoteStatus; message?: string; onRetry?: () => void; children: ReactNode }) {
+  return (
+    <FloworaState
+      status={status}
+      message={message}
+      onRetry={onRetry}
+      skeletonRows={5}
+      emptyTitle="当前条件下没有可展示的数据"
+      forbiddenMessage="无权访问组织与员工数据"
+      unavailableMessage="后端服务暂不可用"
+    >
+      {children}
+    </FloworaState>
+  )
+}

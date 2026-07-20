@@ -4,6 +4,7 @@ import dayjs from 'dayjs'
 import { useCallback, useEffect, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { SystemHeader } from './UserManagementPage'
+import { FloworaState, type RemoteStatus } from '../../../shared/components/FloworaState'
 import { systemApi, type AuditLog, type DictItem, type DictItemPayload, type DictType, type DictTypePayload, type Job, type JobLog, type LoginLog, type SystemConfig } from '../api'
 import EmptyNoConfig from '../../../assets/illustrations/empties/empty-no-config.svg?react'
 import EmptyNoData from '../../../assets/illustrations/empties/empty-no-data.svg?react'
@@ -29,6 +30,30 @@ export default function SystemManagementPage() {
   const [auditDetail, setAuditDetail] = useState<AuditLog | null>(null)
   const [loginDetail, setLoginDetail] = useState<LoginLog | null>(null)
   const [pendingJobId, setPendingJobId] = useState<string | null>(null)
+
+  const getTabState = () => {
+    switch (tab) {
+      case 'configs':
+        return { data: configs, title: '暂无系统参数', desc: '当前账号未获取到可查看的参数配置。', variant: 'config' as const }
+      case 'dicts':
+        return { data: dicts, title: '暂无数据字典', desc: '可以通过右上角新增字典。', variant: 'data' as const }
+      case 'audit':
+        return { data: audit, title: '暂无审计记录', desc: '后续系统操作会在这里留下审计记录。', variant: 'records' as const }
+      case 'logins':
+        return { data: logins, title: '暂无登录记录', desc: '当前查询范围内没有登录记录。', variant: 'records' as const }
+      case 'jobs':
+        return { data: jobs, title: '暂无定时任务', desc: '尚未配置需要自动执行的系统作业。', variant: 'config' as const }
+    }
+  }
+
+  const tabState = getTabState()
+  const tabStatus: RemoteStatus = error
+    ? 'error'
+    : tabState.data === null
+      ? 'loading'
+      : tabState.data.length === 0
+        ? 'empty'
+        : 'success'
 
   useEffect(() => { setTab(activeTab) }, [activeTab])
 
@@ -68,7 +93,16 @@ export default function SystemManagementPage() {
   return <main className="system-page">
     <SystemHeader title={{ configs: '系统参数', dicts: '数据字典', audit: '审计日志', logins: '登录日志', jobs: '定时任务' }[tab]} description="该工作页仅调用已确认的系统管理接口，筛选与详情由后端数据决定。" />
     <Card className="workspace-card" extra={extra}>
-      {error ? <Alert type="error" showIcon message="加载失败" description={error} action={<Button size="small" onClick={() => void load()}>重试</Button>} /> : renderTab(tab, { configs, dicts, audit, logins, jobs, setEditingConfig, setEditingDict, setItemsDict, setLogsJob, setAuditDetail, setLoginDetail, pendingJobId, runJob })}
+      <FloworaState
+        status={tabStatus}
+        message={error ?? undefined}
+        onRetry={() => void load()}
+        emptyTitle={tabState.title}
+        emptyDescription={tabState.desc}
+        emptyVariant={tabState.variant}
+      >
+        {renderTab(tab, { configs, dicts, audit, logins, jobs, setEditingConfig, setEditingDict, setItemsDict, setLogsJob, setAuditDetail, setLoginDetail, pendingJobId, runJob })}
+      </FloworaState>
     </Card>
     <ConfigDrawer config={editingConfig} onClose={() => setEditingConfig(null)} onSaved={() => { setEditingConfig(null); void load() }} />
     <DictDrawer dictionary={editingDict} onClose={() => setEditingDict(null)} onSaved={() => { setEditingDict(null); void load() }} />
