@@ -84,6 +84,9 @@ public class AttendanceApplicationServiceImpl implements AttendanceApplicationSe
                 || invalidReason(command.reason()) || invalidRequestId(command.requestId())) {
             throw invalid("请假申请参数不合法");
         }
+        if (requiresProof(command.leaveType()) && command.attachmentId() == null) {
+            throw invalid("病假、婚假和产假必须上传证明材料");
+        }
         if (command.startTime().getYear() != command.endTime().getYear()) {
             throw invalid("V1 请假申请不能跨自然年度");
         }
@@ -278,6 +281,10 @@ public class AttendanceApplicationServiceImpl implements AttendanceApplicationSe
 
     private boolean invalidRequestId(String value) {
         return value == null || value.isBlank() || value.length() > 64 || !value.equals(value.trim());
+    }
+
+    private boolean requiresProof(String leaveType) {
+        return "SICK".equals(leaveType) || "MARRIAGE".equals(leaveType) || "MATERNITY".equals(leaveType);
     }
 
     private void validateIdentity(Long employeeId, Long userId) {

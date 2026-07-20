@@ -87,9 +87,7 @@ public class AttendanceDailySummaryServiceImpl implements AttendanceDailySummary
         summary.setLateMinutes(fullDayLeave ? 0 : result.lateMinutes());
         summary.setEarlyLeaveMinutes(fullDayLeave ? 0 : result.earlyLeaveMinutes());
         summary.setAttendanceResult(fullDayLeave ? "LEAVE" : result.attendanceResult());
-        BigDecimal absenceHours = "ABSENCE".equals(result.attendanceResult())
-                ? new BigDecimal("8.00").subtract(leaveHours).max(BigDecimal.ZERO)
-                : BigDecimal.ZERO.setScale(2);
+        BigDecimal absenceHours = BigDecimal.valueOf(result.absenceHours()).subtract(leaveHours).max(BigDecimal.ZERO);
         summary.setAbsenceHours(absenceHours.setScale(2));
         summary.setLeaveHours(leaveHours.setScale(2));
         summary.setOvertimeHours(overtimeHours.setScale(2));

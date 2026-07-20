@@ -16,6 +16,7 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.doAnswer;
@@ -26,6 +27,19 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class AttendanceApplicationServiceTests {
+    @Test
+    void requiresProofForSickMarriageAndMaternityLeave() {
+        @SuppressWarnings("unchecked") ObjectProvider<AttendanceApprovalGateway> provider = mock(ObjectProvider.class);
+        AttendanceApplicationService service = new AttendanceApplicationServiceImpl(mock(LeaveRequestMapper.class),
+                mock(OvertimeRequestMapper.class), mock(RepairRequestMapper.class), mock(LeaveBalanceService.class),
+                mock(RepairRequestPolicy.class), new AttendanceDurationAllocator(), mock(WorkCalendarQueryService.class),
+                mock(FileAttachmentApplicationService.class), provider);
+
+        assertThrows(com.flowora.hr.common.exception.BusinessException.class, () -> service.submitLeave(7L, 3L,
+                new LeaveApplicationCommand("SICK", LocalDateTime.of(2026, 7, 20, 9, 0),
+                        LocalDateTime.of(2026, 7, 20, 18, 0), new BigDecimal("8.00"), "就医", null, "req-proof")));
+    }
+
     @Test
     void freezesAnnualBalanceAndStartsDocumentedApproval() {
         LeaveRequestMapper leaveMapper = mock(LeaveRequestMapper.class);
