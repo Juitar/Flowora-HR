@@ -17,4 +17,14 @@ public interface EmployeeDirectoryMapper {
             LIMIT 1
             """)
     Long selectDirectManagerEmployeeId(@Param("employeeId") Long employeeId);
+
+    @Select("""
+            SELECT work.department_id
+            FROM employee_work_info work
+            WHERE work.employee_id = #{employeeId}
+              AND work.is_deleted = 0
+              AND (work.effective_end_date IS NULL OR work.effective_end_date >= CURRENT_DATE)
+            LIMIT 1
+            """)
+    Long selectCurrentDepartmentId(@Param("employeeId") Long employeeId);
 }

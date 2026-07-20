@@ -14,6 +14,7 @@ import com.flowora.hr.modules.permission.service.PermissionApplicationService;
 import com.flowora.hr.modules.permission.service.PermissionAccountProvisioningService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -35,17 +36,20 @@ public class AccountLifecycleServiceImpl implements AccountLifecycleService {
     private final RefreshTokenService refreshTokens;
     private final PermissionApplicationService permissions;
     private final PermissionAccountProvisioningService permissionProvisioning;
+    private final String initialPassword;
 
     public AccountLifecycleServiceImpl(SysUserMapper userMapper,
                                        PasswordEncoder passwordEncoder,
                                        RefreshTokenService refreshTokens,
                                        PermissionApplicationService permissions,
-                                       PermissionAccountProvisioningService permissionProvisioning) {
+                                       PermissionAccountProvisioningService permissionProvisioning,
+                                       @Value("${AUTH_INITIAL_PASSWORD:}") String initialPassword) {
         this.userMapper = userMapper;
         this.passwordEncoder = passwordEncoder;
         this.refreshTokens = refreshTokens;
         this.permissions = permissions;
         this.permissionProvisioning = permissionProvisioning;
+        this.initialPassword = initialPassword;
     }
 
     @Override
@@ -208,7 +212,24 @@ public class AccountLifecycleServiceImpl implements AccountLifecycleService {
     }
 
     private String initialCredential() {
-        return "A1a!" + UUID.randomUUID();
+        if (!validInitialPassword(initialPassword)) {
+            throw new BusinessException(AuthErrorCode.ACCOUNT_OPERATION_FORBIDDEN,
+                    "账号初始密码未正确配置", HttpStatus.SERVICE_UNAVAILABLE);
+        }
+        return initialPassword;
+    }
+
+    private boolean validInitialPassword(String password) {
+        if (password == null || password.length() < 8 || password.length() > 128) return false;
+        boolean upper = false;
+        boolean lower = false;
+        boolean digit = false;
+        for (char value : password.toCharArray()) {
+            upper |= Character.isUpperCase(value);
+            lower |= Character.isLowerCase(value);
+            digit |= Character.isDigit(value);
+        }
+        return upper && lower && digit;
     }
 
     private String normalize(String value) {

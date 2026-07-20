@@ -6,7 +6,9 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class PositionSequenceTest {
     @Test
@@ -28,6 +30,13 @@ class PositionSequenceTest {
         BusinessException numericOverflow = assertThrows(BusinessException.class,
                 () -> PositionSequence.P.validateLevelRange("P1-P999999999999999999999"));
         assertEquals(OrganizationErrorCode.POSITION_LEVEL_RANGE_INVALID, numericOverflow.getCode());
+    }
+
+    @Test
+    void rejectsCrossSequenceAndOutOfRangeEmployeeLevels() {
+        assertFalse(PositionSequence.P.containsLevel("P1-P3", "M3"));
+        assertFalse(PositionSequence.P.containsLevel("P1-P3", "P4"));
+        assertTrue(PositionSequence.P.containsLevel("P1-P3", "P3"));
     }
 
     @Test

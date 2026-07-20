@@ -12,6 +12,7 @@ public enum PositionSequence {
     S(1, 5);
 
     private static final Pattern LEVEL_RANGE = Pattern.compile("^([MPS])(\\d+)-([MPS])(\\d+)$");
+    private static final Pattern LEVEL = Pattern.compile("^([MPS])(\\d+)$");
     private final int minLevel;
     private final int maxLevel;
 
@@ -45,6 +46,26 @@ public enum PositionSequence {
         }
         if (start < minLevel || end > maxLevel || start > end) {
             throw invalidRange();
+        }
+    }
+
+    /**
+     * Checks whether an employee's persisted job level belongs to this position's configured range.
+     */
+    public boolean containsLevel(String levelRange, String jobLevel) {
+        validateLevelRange(levelRange);
+        Matcher range = LEVEL_RANGE.matcher(levelRange);
+        Matcher level = LEVEL.matcher(jobLevel == null ? "" : jobLevel);
+        if (!range.matches() || !level.matches() || !name().equals(level.group(1))) {
+            return false;
+        }
+        try {
+            int start = Integer.parseInt(range.group(2));
+            int end = Integer.parseInt(range.group(4));
+            int value = Integer.parseInt(level.group(2));
+            return value >= start && value <= end;
+        } catch (NumberFormatException exception) {
+            return false;
         }
     }
 
