@@ -1,6 +1,6 @@
 import { ExclamationCircleOutlined, ReloadOutlined } from '@ant-design/icons'
 import { Alert, Button, Drawer, List, Modal, Space, Spin, Tag, Typography, message } from 'antd'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import type { NotificationMessage } from '../types'
 import { useNotifications } from '../hooks/useNotifications'
@@ -16,6 +16,10 @@ export function NotificationDrawer({ open, onClose, notifications }: Notificatio
   const navigate = useNavigate()
   const [selected, setSelected] = useState<NotificationMessage | null>(null)
   const [markingAll, setMarkingAll] = useState(false)
+
+  useEffect(() => {
+    if (open) void notifications.reload()
+  }, [open, notifications.reload])
 
   const openMessage = async (item: NotificationMessage) => {
     let markedRead = item.readStatus === 'READ'

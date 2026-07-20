@@ -18,7 +18,7 @@ const initialState: NotificationState = {
   error: null,
 }
 
-export function useNotifications(enabled: boolean) {
+export function useNotifications(enabled: boolean, refreshIntervalMs = 30_000) {
   const [state, setState] = useState<NotificationState>(initialState)
   const readingIds = useRef(new Set<string>())
 
@@ -50,6 +50,12 @@ export function useNotifications(enabled: boolean) {
   useEffect(() => {
     if (enabled) void reload()
   }, [enabled, reload])
+
+  useEffect(() => {
+    if (!enabled || refreshIntervalMs <= 0) return
+    const timer = window.setInterval(() => { void reload() }, refreshIntervalMs)
+    return () => window.clearInterval(timer)
+  }, [enabled, refreshIntervalMs, reload])
 
   const markRead = useCallback(async (message: NotificationMessage): Promise<boolean> => {
     if (message.readStatus === 'READ') return true
