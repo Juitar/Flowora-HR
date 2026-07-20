@@ -123,6 +123,29 @@ class RuleModelAiIntentClassifierTests {
     }
 
     @Test
+    void instructsThePlannerNotToUsePermissionSummaryAsAnUnrelatedFallback() {
+        when(gateway.planTools(anyString(), anyString(), anyString(), anyList()))
+                .thenReturn(LlmGateway.ToolPlanningResult.noTool());
+
+        classifier().classify("r1", "最近有哪些失败的定时任务和审计异常？", PageContext.legacy("/dashboard"));
+
+        ArgumentCaptor<String> prompt = ArgumentCaptor.forClass(String.class);
+        verify(gateway).planTools(anyString(), prompt.capture(), anyString(), anyList());
+        assertEquals(true, prompt.getValue().contains("permission.myCapabilitySummary")
+                && prompt.getValue().contains("flowora_no_authorized_tool"));
+    }
+
+    @Test
+    void mapsTheNoAuthorizedToolFunctionToAnExplicitUnavailableDecision() {
+        when(gateway.planTools(anyString(), anyString(), anyString(), anyList())).thenReturn(
+                LlmGateway.ToolPlanningResult.call(new LlmGateway.ToolCall("flowora_no_authorized_tool", json.createObjectNode())));
+
+        var result = classifier().classify("r1", "最近有哪些失败的定时任务和审计异常？", PageContext.legacy("/dashboard"));
+
+        assertEquals(AiIntentType.TOOL_UNAVAILABLE, result.type());
+    }
+
+    @Test
     void neverTurnsPlannerFailureOrUnknownFunctionsIntoOrdinaryConversation() {
         when(gateway.planTools(anyString(), anyString(), anyString(), anyList()))
                 .thenReturn(LlmGateway.ToolPlanningResult.failed("TOOL_PLANNER_REQUEST_FAILED"));

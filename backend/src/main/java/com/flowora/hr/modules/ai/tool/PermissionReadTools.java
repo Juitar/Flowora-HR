@@ -22,7 +22,7 @@ public final class PermissionReadTools {
         private final PermissionApplicationService permissions; private final ObjectMapper json;
         @Override public String code() { return "permission.myCapabilitySummary"; }
         @Override public String requiredAuthority() { return "auth:user:current"; }
-        @Override public String description() { return "读取本人角色、权限和数据范围摘要"; }
+        @Override public String description() { return "仅在用户明确询问本人角色、权限、菜单或数据范围时读取摘要；不能用于代替其他系统、审计、业务或管理查询"; }
         @Override public ToolResult execute(CurrentUser user, JsonNode input) { var value = permissions.getPermissionContext(user.userId()); return result(json, Map.of("roles", value.roleCodes(), "permissionCount", value.permissionCodes().size(), "dataScope", value.dataScope(), "permissionVersion", value.permissionVersion()), "permission:current-user"); }
     }
     @Component @RequiredArgsConstructor

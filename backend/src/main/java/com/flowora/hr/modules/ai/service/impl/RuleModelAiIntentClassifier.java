@@ -28,6 +28,7 @@ public class RuleModelAiIntentClassifier implements AiIntentClassifier {
     private static final String OVERTIME_DRAFT_FUNCTION = "flowora_draft_overtime";
     private static final String REPAIR_DRAFT_FUNCTION = "flowora_draft_repair";
     private static final String RESIGNATION_DRAFT_FUNCTION = "flowora_draft_resignation";
+    private static final String NO_AUTHORIZED_TOOL_FUNCTION = "flowora_no_authorized_tool";
 
     private final LlmGateway gateway;
     private final ObjectMapper objectMapper;
@@ -43,6 +44,9 @@ public class RuleModelAiIntentClassifier implements AiIntentClassifier {
             functionCodes.put(functionName, definition.code());
             definitions.add(new LlmGateway.ToolSpec(functionName, definition.description(), plannerSchema(definition)));
         }
+        definitions.add(new LlmGateway.ToolSpec(NO_AUTHORIZED_TOOL_FUNCTION,
+                "当用户提出业务或系统数据查询，但当前列表没有能直接回答的已授权 function 时调用；不能用于普通闲聊",
+                schema()));
         if (users.currentUser().hasAuthority("ai:assistant:draft:create")) addDraftFunctions(definitions);
 
         LlmGateway.ToolPlanningResult result = gateway.planTools(requestId, plannerPrompt(), content, definitions);
@@ -68,6 +72,9 @@ public class RuleModelAiIntentClassifier implements AiIntentClassifier {
         if (draftType != null) {
             arguments.put("operation", "CREATE");
             return new AiIntentDecision(draftType, 1D, arguments, true);
+        }
+        if (NO_AUTHORIZED_TOOL_FUNCTION.equals(call.name())) {
+            return new AiIntentDecision(AiIntentType.TOOL_UNAVAILABLE, 1D, arguments, true);
         }
         String toolCode = functionCodes.get(call.name());
         if (toolCode == null) return new AiIntentDecision(AiIntentType.PLANNER_FAILED, 0D, null, true);
@@ -150,6 +157,8 @@ public class RuleModelAiIntentClassifier implements AiIntentClassifier {
                 + "必须结合最近对话理解代词和候选选择，例如‘总公司的，给他写离职申请’应保留上文姓名并填写 departmentName。"
                 + "明确要求发起、办理、起草、写离职申请时必须直接选择 flowora_draft_resignation；它会自行查询员工，禁止先选 employee.search 或 employee.summary。"
                 + "只有查询已有离职进度时选择 transfer.instanceSummary，绝不能因此新建离职草稿。"
+                + "每个 function 必须直接回答用户当前问题。permission.myCapabilitySummary 只可用于用户明确询问本人角色、权限、菜单或数据范围，绝不能作为其他系统、审计、业务或管理查询无权限时的兜底。"
+                + "当用户提出业务或系统数据查询、但当前 function 列表没有能直接回答的已授权工具时，必须调用 flowora_no_authorized_tool；不要为了给出答案调用无关工具、猜测数据或改答权限摘要。普通闲聊不调用该 function。"
                 + "草稿只预填，绝不提交、审批或生效。相对日期以用户消息中提供的运行时当前日期和 Asia/Shanghai 时区为准。";
     }
 }

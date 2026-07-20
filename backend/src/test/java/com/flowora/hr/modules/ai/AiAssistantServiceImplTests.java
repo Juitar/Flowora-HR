@@ -560,6 +560,26 @@ class AiAssistantServiceImplTests {
     }
 
     @Test
+    void returnsAnExplicitUnavailableResponseWithoutCallingAnUnrelatedTool() {
+        when(sessions.selectById(1L)).thenReturn(session(1L, 10L));
+        when(messages.selectOne(any())).thenReturn(null);
+        doAnswer(invocation -> {
+            AiMessage value = invocation.getArgument(0);
+            value.setId("USER".equals(value.getRole()) ? 11L : 12L);
+            return 1;
+        }).when(messages).insert(any(AiMessage.class));
+        when(intents.classify(anyString(), anyString(), any())).thenReturn(
+                new AiIntentDecision(AiIntentType.TOOL_UNAVAILABLE, 1D, null, true));
+
+        service.stream(1L, "request-unavailable", "client-unavailable", "最近有哪些失败的定时任务和审计异常？", "/dashboard");
+
+        verify(messages, timeout(TimeUnit.SECONDS.toMillis(1))).finalizeMessage(eq(12L),
+                eq("工具无权访问。当前账号没有读取该目标业务或系统数据的权限。"), eq("PARTIAL_SUCCESS"), anyInt(), any(), any());
+        verify(tools, never()).execute(any(), anyString(), anyString(), any(), any());
+        verify(gateway, never()).streamWithSystemEvents(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
     void waitsForAnAsynchronousGatewayCompletionBeforeFinalizingTheMessage() {
         AiSession active = session(1L, 10L);
         when(sessions.selectById(1L)).thenReturn(active);

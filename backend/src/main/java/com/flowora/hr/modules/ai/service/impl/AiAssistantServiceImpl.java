@@ -331,6 +331,9 @@ public class AiAssistantServiceImpl implements AiAssistantService {
         if (decision.type() == AiIntentType.PLANNER_FAILED) {
             return Orchestration.direct("AI 工具规划暂时不可用，请重试。本次没有查询业务数据。", "FAILED");
         }
+        if (decision.type() == AiIntentType.TOOL_UNAVAILABLE) {
+            return Orchestration.direct("工具无权访问。当前账号没有读取该目标业务或系统数据的权限。", "PARTIAL_SUCCESS");
+        }
         if (decision.type() == AiIntentType.RESIGNATION_DRAFT) {
             if (!"CREATE".equalsIgnoreCase(decision.slots() == null ? "" : decision.slots().path("operation").asText())) {
                 return Orchestration.direct("我不会据此创建离职申请草稿。请明确说明需要发起离职；如需了解进度，我会只查询现有流程。", "PARTIAL_SUCCESS");
