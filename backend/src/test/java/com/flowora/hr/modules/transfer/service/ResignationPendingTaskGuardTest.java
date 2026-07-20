@@ -3,6 +3,7 @@ package com.flowora.hr.modules.transfer.service;
 import com.flowora.hr.common.exception.BusinessException;
 import com.flowora.hr.modules.process.service.PendingApprovalQueryService;
 import com.flowora.hr.modules.transfer.integration.TransferActorProvider;
+import com.flowora.hr.modules.auth.service.UserIdentityQueryService;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -13,7 +14,8 @@ import static org.mockito.Mockito.when;
 class ResignationPendingTaskGuardTest {
     private final PendingApprovalQueryService pending = mock(PendingApprovalQueryService.class);
     private final TransferActorProvider actor = mock(TransferActorProvider.class);
-    private final ResignationPendingTaskGuard guard = new ResignationPendingTaskGuard(pending, actor);
+    private final UserIdentityQueryService identities = mock(UserIdentityQueryService.class);
+    private final ResignationPendingTaskGuard guard = new ResignationPendingTaskGuard(pending, actor, identities);
 
     @Test
     void rejectsInitiatorWithPendingApprovalTasks() {
