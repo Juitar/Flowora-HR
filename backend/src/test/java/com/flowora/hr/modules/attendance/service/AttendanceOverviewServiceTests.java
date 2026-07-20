@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.flowora.hr.modules.attendance.entity.DailySummary;
 import com.flowora.hr.modules.attendance.entity.MonthlySummary;
 import com.flowora.hr.modules.attendance.mapper.DailySummaryMapper;
+import com.flowora.hr.modules.attendance.mapper.LeaveRequestMapper;
 import com.flowora.hr.modules.attendance.mapper.MonthlySummaryMapper;
 import com.flowora.hr.modules.attendance.service.impl.AttendanceOverviewServiceImpl;
 import org.junit.jupiter.api.Test;
@@ -22,6 +23,7 @@ class AttendanceOverviewServiceTests {
     void aggregatesOnlyBackendMonthlyAndDailySources() {
         MonthlySummaryMapper monthlyMapper = mock(MonthlySummaryMapper.class);
         DailySummaryMapper dailyMapper = mock(DailySummaryMapper.class);
+        LeaveRequestMapper leaveMapper = mock(LeaveRequestMapper.class);
         MonthlySummary monthly = new MonthlySummary();
         monthly.setActualWorkDays(new BigDecimal("18.50"));
         monthly.setLateCount(2);
@@ -34,7 +36,7 @@ class AttendanceOverviewServiceTests {
         when(monthlyMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(monthly));
         when(dailyMapper.selectList(any(LambdaQueryWrapper.class))).thenReturn(List.of(normal, late));
 
-        var result = new AttendanceOverviewServiceImpl(monthlyMapper, dailyMapper)
+        var result = new AttendanceOverviewServiceImpl(monthlyMapper, dailyMapper, leaveMapper)
                 .overview(List.of(7L), "2026-07");
 
         assertEquals(1, result.monthlyEmployeeCount());

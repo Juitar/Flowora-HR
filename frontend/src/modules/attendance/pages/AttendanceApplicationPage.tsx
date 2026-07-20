@@ -78,6 +78,10 @@ export default function AttendanceApplicationPage({ kind }: { kind: ApplicationK
       const requestId = idempotency.current.requestId
       let response: AttendanceApplicationResult
       if (kind === 'leave') {
+        if (requiresProof(values.leaveType) && !attachments[0]?.id) {
+          message.error('病假、婚假和产假必须上传证明材料')
+          return
+        }
         const [start, end] = values.period!
         response = await attendanceApi.submitLeave({
           leaveType: values.leaveType!, startTime: localDateTime(start), endTime: localDateTime(end),
@@ -129,7 +133,10 @@ export default function AttendanceApplicationPage({ kind }: { kind: ApplicationK
             {kind === 'repair' && <Form.Item name="repairTime" label="补卡时间" rules={[{ required: true, message: '请选择补卡日期和时间' }]}><DatePicker showTime format="YYYY-MM-DD HH:mm" disabledDate={(date) => date.isAfter(dayjs(), 'day')} /></Form.Item>}
             {kind === 'repair' && <Form.Item name="checkType" label="补卡类型" rules={[{ required: true, message: '请选择补卡类型' }]}><Select options={[{ value: 'ON_DUTY', label: '上班卡' }, { value: 'OFF_DUTY', label: '下班卡' }]} /></Form.Item>}
             <Form.Item name="reason" label="申请原因" rules={[{ required: true, whitespace: true, message: '请填写申请原因' }, { max: 500, message: '申请原因不能超过 500 字' }]}><Input.TextArea rows={5} maxLength={500} showCount placeholder="请说明具体情况，避免只填写“有事”等模糊内容" /></Form.Item>
-            {kind === 'leave' && <Form.Item label="附件（可选）" extra="支持 PDF、图片、Office 文档和 ZIP，单个文件不超过 20MB。"><AttachmentField scope={{ visibility: 'PRIVATE' }} value={attachments} onChange={setAttachments} maxCount={1} allowRemove /></Form.Item>}
+            {kind === 'leave' && <Form.Item noStyle shouldUpdate={(previous, current) => previous.leaveType !== current.leaveType}>{({ getFieldValue }) => {
+              const proofRequired = requiresProof(getFieldValue('leaveType'))
+              return <Form.Item label={proofRequired ? '证明材料（必填）' : '证明材料'} required={proofRequired} extra={proofRequired ? '当前假期类型必须上传证明材料。支持 PDF、图片、Office 文档和 ZIP，单个文件不超过 20MB。' : '其他请假类型可选上传。支持 PDF、图片、Office 文档和 ZIP，单个文件不超过 20MB。'}><AttachmentField scope={{ visibility: 'PRIVATE' }} value={attachments} onChange={setAttachments} maxCount={1} allowRemove /></Form.Item>
+            }}</Form.Item>}
             <div className="attendance-application-actions"><Button onClick={() => navigate('/profile/attendance')}>取消</Button><Button type="primary" htmlType="submit" loading={submitting}>提交{meta.title}</Button></div>
           </Form>
         </>}
@@ -143,6 +150,7 @@ function readDate(value: unknown): Dayjs | undefined { return typeof value === '
 function readDateOnly(value: unknown, edge: 'start' | 'end'): Dayjs | undefined { const parsed = readDate(value); return parsed ? edge === 'start' ? parsed.startOf('day') : parsed.endOf('day') : undefined }
 function stringValue(value: unknown): string | undefined { return typeof value === 'string' ? value : undefined }
 function numberValue(value: unknown): number | undefined { return typeof value === 'number' && Number.isFinite(value) ? value : undefined }
+function requiresProof(leaveType: FormValues['leaveType']): boolean { return leaveType === 'SICK' || leaveType === 'MARRIAGE' || leaveType === 'MATERNITY' }
 function leaveTypeValue(value: unknown): FormValues['leaveType'] { return ['ANNUAL', 'SICK', 'PERSONAL', 'MARRIAGE', 'MATERNITY', 'BEREAVEMENT', 'COMP_TIME'].includes(String(value)) ? String(value) as FormValues['leaveType'] : undefined }
 function convertTypeValue(value: unknown): FormValues['convertType'] { return value === 'PAY' || value === 'COMP_TIME' ? value : undefined }
 function checkTypeValue(value: unknown): FormValues['checkType'] { return value === 'ON_DUTY' || value === 'OFF_DUTY' ? value : undefined }

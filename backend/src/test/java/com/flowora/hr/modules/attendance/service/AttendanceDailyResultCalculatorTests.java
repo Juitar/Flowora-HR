@@ -14,12 +14,36 @@ class AttendanceDailyResultCalculatorTests {
             LocalTime.of(7, 0), LocalTime.of(22, 0), null, 15, 15, false);
 
     @Test
-    void calculatesLateAndEarlyLeaveOnlyBeyondThreshold() {
+    void marksSevereLateAndEarlyLeaveAsAFullDayAbsence() {
         var result = calculator.calculate(true, fixedRule,
                 LocalDateTime.of(2026, 7, 14, 9, 20), LocalDateTime.of(2026, 7, 14, 17, 40));
-        assertEquals("MIXED", result.attendanceResult());
+        assertEquals("ABSENCE", result.attendanceResult());
+        assertEquals(8, result.absenceHours());
         assertEquals(20, result.lateMinutes());
         assertEquals(20, result.earlyLeaveMinutes());
+    }
+
+    @Test
+    void distinguishesMissingOnDutyAndOffDutyAsHalfDayAbsence() {
+        var missingOnDuty = calculator.calculate(true, fixedRule, null,
+                LocalDateTime.of(2026, 7, 14, 18, 0));
+        var missingOffDuty = calculator.calculate(true, fixedRule,
+                LocalDateTime.of(2026, 7, 14, 9, 0), null);
+        assertEquals("MISSING_ON_DUTY", missingOnDuty.attendanceResult());
+        assertEquals(4, missingOnDuty.absenceHours());
+        assertEquals("MISSING_OFF_DUTY", missingOffDuty.attendanceResult());
+        assertEquals(4, missingOffDuty.absenceHours());
+    }
+
+    @Test
+    void keepsSmallLatenessAsLateButEscalatesBeyondThresholdToHalfDayAbsence() {
+        var late = calculator.calculate(true, fixedRule,
+                LocalDateTime.of(2026, 7, 14, 9, 10), LocalDateTime.of(2026, 7, 14, 18, 0));
+        var severeLate = calculator.calculate(true, fixedRule,
+                LocalDateTime.of(2026, 7, 14, 9, 16), LocalDateTime.of(2026, 7, 14, 18, 0));
+        assertEquals("LATE", late.attendanceResult());
+        assertEquals("ABSENCE_HALF", severeLate.attendanceResult());
+        assertEquals(4, severeLate.absenceHours());
     }
 
     @Test

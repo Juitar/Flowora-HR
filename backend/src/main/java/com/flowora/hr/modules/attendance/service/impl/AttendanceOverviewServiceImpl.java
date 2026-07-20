@@ -3,8 +3,10 @@ package com.flowora.hr.modules.attendance.service.impl;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.flowora.hr.common.exception.BusinessException;
 import com.flowora.hr.modules.attendance.entity.DailySummary;
+import com.flowora.hr.modules.attendance.entity.LeaveRequest;
 import com.flowora.hr.modules.attendance.entity.MonthlySummary;
 import com.flowora.hr.modules.attendance.mapper.DailySummaryMapper;
+import com.flowora.hr.modules.attendance.mapper.LeaveRequestMapper;
 import com.flowora.hr.modules.attendance.mapper.MonthlySummaryMapper;
 import com.flowora.hr.modules.attendance.service.AttendanceOverviewService;
 import com.flowora.hr.modules.attendance.vo.AttendanceOverviewView;
@@ -21,14 +23,18 @@ import java.util.Map;
 @Service
 public class AttendanceOverviewServiceImpl implements AttendanceOverviewService {
     private static final List<String> STATUS_ORDER =
-            List.of("NORMAL", "LATE", "EARLY_LEAVE", "MIXED", "ABSENCE", "LEAVE", "FIELD");
+            List.of("NORMAL", "LATE", "EARLY_LEAVE", "MIXED", "ABSENCE_HALF", "ABSENCE",
+                    "MISSING_ON_DUTY", "MISSING_OFF_DUTY", "LEAVE", "FIELD");
 
     private final MonthlySummaryMapper monthlyMapper;
     private final DailySummaryMapper dailyMapper;
+    private final LeaveRequestMapper leaveMapper;
 
-    public AttendanceOverviewServiceImpl(MonthlySummaryMapper monthlyMapper, DailySummaryMapper dailyMapper) {
+    public AttendanceOverviewServiceImpl(MonthlySummaryMapper monthlyMapper, DailySummaryMapper dailyMapper,
+                                         LeaveRequestMapper leaveMapper) {
         this.monthlyMapper = monthlyMapper;
         this.dailyMapper = dailyMapper;
+        this.leaveMapper = leaveMapper;
     }
 
     @Override
@@ -45,17 +51,22 @@ public class AttendanceOverviewServiceImpl implements AttendanceOverviewService 
                 .ge(DailySummary::getWorkDate, monthStart)
                 .le(DailySummary::getWorkDate, monthEnd)
                 .orderByAsc(DailySummary::getWorkDate));
+        List<LeaveRequest> approvedLeaves = leaveMapper.selectList(new LambdaQueryWrapper<LeaveRequest>()
+                .in(LeaveRequest::getEmployeeId, employeeIds)
+                .eq(LeaveRequest::getApprovalStatus, "APPROVED")
+                .lt(LeaveRequest::getStartTime, monthEnd.plusDays(1).atStartOfDay())
+                .ge(LeaveRequest::getEndTime, monthStart.atStartOfDay()));
         return new AttendanceOverviewView(value.toString(), monthly.size(),
                 sum(monthly, Metric.ACTUAL_WORK), sumInt(monthly, Metric.LATE),
                 sumInt(monthly, Metric.EARLY), sum(monthly, Metric.ABSENCE),
                 sum(monthly, Metric.LEAVE), sum(monthly, Metric.OVERTIME),
-                statusDistribution(daily), anomalyTrend(daily, value));
+                statusDistribution(daily), anomalyTrend(daily, value), leaveTypeDistribution(approvedLeaves));
     }
 
     private AttendanceOverviewView empty(YearMonth month) {
         return new AttendanceOverviewView(month.toString(), 0, BigDecimal.ZERO, 0, 0,
                 BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, List.of(), trendDates(month).stream()
-                .map(date -> new AttendanceOverviewView.DailyAnomalyValue(date.toString(), 0)).toList());
+                .map(date -> new AttendanceOverviewView.DailyAnomalyValue(date.toString(), 0)).toList(), List.of());
     }
 
     private List<AttendanceOverviewView.StatusValue> statusDistribution(List<DailySummary> daily) {
@@ -76,6 +87,14 @@ public class AttendanceOverviewServiceImpl implements AttendanceOverviewService 
                 .toList();
     }
 
+    private List<AttendanceOverviewView.LeaveTypeValue> leaveTypeDistribution(List<LeaveRequest> leaves) {
+        Map<String, BigDecimal> hours = new LinkedHashMap<>();
+        leaves.forEach(item -> hours.merge(item.getLeaveType() == null ? "OTHER" : item.getLeaveType(),
+                item.getDurationHours() == null ? BigDecimal.ZERO : item.getDurationHours(), BigDecimal::add));
+        return hours.entrySet().stream().map(entry -> new AttendanceOverviewView.LeaveTypeValue(
+                entry.getKey(), entry.getValue())).toList();
+    }
+
     private List<LocalDate> trendDates(YearMonth month) {
         LocalDate end = month.equals(YearMonth.now()) ? LocalDate.now() : month.atEndOfMonth();
         LocalDate start = end.minusDays(13).isBefore(month.atDay(1)) ? month.atDay(1) : end.minusDays(13);
@@ -86,7 +105,8 @@ public class AttendanceOverviewServiceImpl implements AttendanceOverviewService 
 
     private boolean isAnomaly(String result) {
         return "LATE".equals(result) || "EARLY_LEAVE".equals(result)
-                || "MIXED".equals(result) || "ABSENCE".equals(result);
+                || "MIXED".equals(result) || "ABSENCE_HALF".equals(result) || "ABSENCE".equals(result)
+                || "MISSING_ON_DUTY".equals(result) || "MISSING_OFF_DUTY".equals(result);
     }
 
     private BigDecimal sum(List<MonthlySummary> values, Metric metric) {
