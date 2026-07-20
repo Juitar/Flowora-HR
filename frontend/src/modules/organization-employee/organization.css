@@ -51,3 +51,202 @@
 
 /* Card hierarchy treatment for the full organization tree; data loading and lazy expansion remain owned by Ant Tree. */
 .organization-workspace .ant-tree { padding: 10px 4px; }.organization-workspace .ant-tree-treenode { align-items: stretch; min-height: 50px; padding: 4px 0; }.organization-workspace .ant-tree-indent-unit { width: 26px; }.organization-workspace .ant-tree-switcher { z-index: 1; align-self: center; }.organization-workspace .ant-tree-node-content-wrapper { display: block; flex: 1; height: auto; padding: 0 !important; border-radius: 14px; background: transparent; }.organization-workspace .ant-tree-node-content-wrapper:hover,.organization-workspace .ant-tree-node-content-wrapper.ant-tree-node-selected { background: transparent !important; }.organization-tree-card-node { display: grid; grid-template-columns: 32px minmax(0,1fr) auto; align-items: center; gap: 10px; min-width: 220px; max-width: 460px; padding: 10px 12px; border: 1px solid rgba(121,143,184,.15); border-radius: 14px; background: rgba(249,251,255,.64); box-shadow: 0 7px 18px rgba(65,82,125,.06); transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease; }.organization-tree-card-node:hover { transform: translateY(-1px); border-color: rgba(104,123,255,.36); box-shadow: 0 10px 22px rgba(65,82,125,.11); }.ant-tree-node-selected .organization-tree-card-node { border-color: #7588ff; background: rgba(117,136,255,.10); box-shadow: 0 10px 24px rgba(90,107,217,.16); }.organization-tree-card-avatar { display:grid; width:32px; height:32px; place-items:center; border-radius:10px; color:#6174de; background:rgba(104,123,255,.13); font-size:12px; font-weight:700; }.organization-tree-card-node.is-employee .organization-tree-card-avatar { color:#299c82; background:rgba(101,214,190,.16); }.organization-tree-card-node strong,.organization-tree-card-node small { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }.organization-tree-card-node strong { font-size:13px; }.organization-tree-card-node small,.organization-tree-card-node em { color:var(--text-secondary-light); font-size:11px; font-style:normal; }.organization-tree-card-node em { padding:3px 6px; border-radius:999px; background:rgba(104,123,255,.08); }.flowora-dark .organization-tree-card-node { border-color:rgba(151,183,229,.16); background:rgba(20,45,72,.62); }.flowora-dark .organization-tree-card-node small,.flowora-dark .organization-tree-card-node em { color:var(--text-secondary-dark); }.flowora-dark .ant-tree-node-selected .organization-tree-card-node { background:rgba(104,123,255,.18); }
+
+/* --- Organization Chart (Family Tree) --- */
+.organization-zoom-pan-container {
+  border-radius: 14px;
+  background-image: radial-gradient(var(--border-light) 1px, transparent 0);
+  background-size: 20px 20px;
+  background-position: -19px -19px;
+  border: 1px solid var(--border-light);
+}
+.flowora-dark .organization-zoom-pan-container {
+  background-image: radial-gradient(var(--border-dark) 1px, transparent 0);
+}
+
+.organization-chart-tree-root {
+  display: flex;
+  justify-content: center;
+  padding: 40px;
+  min-height: 500px;
+}
+
+.org-tree-children {
+  display: flex;
+  justify-content: center;
+  padding-top: 24px;
+  position: relative;
+  list-style: none;
+  margin: 0;
+  padding-left: 0;
+}
+.organization-chart-tree-root > .org-tree-children {
+  padding-top: 0; /* no top padding for root */
+}
+
+.org-tree-children > li {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  position: relative;
+  padding: 24px 12px 0 12px;
+}
+
+/* Horizontal connectors */
+.org-tree-children > li::before,
+.org-tree-children > li::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  width: 50%;
+  height: 24px;
+  border-top: 1px solid var(--border-light);
+}
+.org-tree-children > li::before {
+  right: 50%;
+  border-right: 1px solid var(--border-light);
+}
+.org-tree-children > li::after {
+  left: 50%;
+}
+.flowora-dark .org-tree-children > li::before,
+.flowora-dark .org-tree-children > li::after {
+  border-color: var(--border-dark);
+}
+
+/* Remove extra lines for first and last child */
+.org-tree-children > li:first-child::before,
+.org-tree-children > li:last-child::after {
+  border-top: none;
+}
+.org-tree-children > li:first-child::after {
+  border-top-left-radius: 6px;
+  border-left: 1px solid var(--border-light);
+}
+.org-tree-children > li:last-child::before {
+  border-top-right-radius: 6px;
+  border-right: 1px solid var(--border-light);
+}
+.flowora-dark .org-tree-children > li:first-child::after,
+.flowora-dark .org-tree-children > li:last-child::before {
+  border-color: var(--border-dark);
+}
+
+/* Single child scenario */
+.org-tree-children > li:only-child::after,
+.org-tree-children > li:only-child::before {
+  display: none;
+}
+.org-tree-children > li:only-child {
+  padding-top: 0;
+}
+
+/* Vertical connector downwards */
+.org-tree-children ul::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 50%;
+  border-left: 1px solid var(--border-light);
+  width: 0;
+  height: 24px;
+}
+.flowora-dark .org-tree-children ul::before {
+  border-color: var(--border-dark);
+}
+
+/* Node Wrapper and Content */
+.org-tree-node-wrapper {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.org-tree-node-content {
+  position: relative;
+  z-index: 2;
+}
+
+/* Selected state styling overriding */
+.org-tree-node-content.is-selected .organization-tree-card-node {
+  border-color: #7588ff;
+  background: rgba(117,136,255,.10);
+  box-shadow: 0 10px 24px rgba(90,107,217,.16);
+}
+.flowora-dark .org-tree-node-content.is-selected .organization-tree-card-node {
+  background: rgba(104,123,255,.18);
+}
+
+/* Expand / Collapse Button */
+.org-tree-expand-btn {
+  position: absolute;
+  bottom: -12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 3;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1px solid var(--border-light);
+  background: var(--surface-light);
+  color: var(--accent-blue);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  cursor: pointer;
+  box-shadow: var(--shadow-soft);
+  transition: all 0.2s ease;
+}
+.org-tree-expand-btn:hover {
+  background: #f0f4ff;
+  border-color: #7588ff;
+}
+.flowora-dark .org-tree-expand-btn {
+  border-color: var(--border-dark);
+  background: var(--surface-dark);
+}
+.flowora-dark .org-tree-expand-btn:hover {
+  background: rgba(104,123,255,.2);
+}
+
+/* Control Panel */
+.organization-chart-controls {
+  position: absolute;
+  bottom: 24px;
+  right: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  z-index: 10;
+}
+.organization-chart-controls button {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  border: 1px solid var(--border-light);
+  background: var(--surface-light);
+  color: var(--text-secondary-light);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: var(--shadow-soft);
+  backdrop-filter: blur(12px);
+  transition: all 0.2s ease;
+}
+.organization-chart-controls button:hover {
+  background: rgba(248,250,255,.9);
+  color: var(--accent-blue);
+  border-color: #7588ff;
+}
+.flowora-dark .organization-chart-controls button {
+  border-color: var(--border-dark);
+  background: var(--surface-dark);
+  color: var(--text-secondary-dark);
+}
+.flowora-dark .organization-chart-controls button:hover {
+  background: rgba(104,123,255,.2);
+  color: #a9b7ff;
+}
