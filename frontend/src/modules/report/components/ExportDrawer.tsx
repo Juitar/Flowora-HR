@@ -8,6 +8,7 @@ import { reportApi, ReportApiError } from '../api/reportApi'
 import type { ExportTask, Identifier, ReportView } from '../types/report'
 import { availableReportOptions, isExportRetryable, preferredReportType, reportTypeLabels } from './exportOptions'
 import { fileApi } from '../../../shared/files/fileApi'
+import { downloadReportFile } from './reportFileDownload'
 
 const running = new Set(['PENDING', 'RUNNING'])
 const reportGroups = ['人力概览', '考勤', '薪资'] as const
@@ -85,7 +86,7 @@ export function ExportDrawer({ view, month, caliber, taskId, onTaskIdChange, onC
   const download = async () => {
     if (!task?.fileId) return
     try {
-      window.open(await fileApi.downloadUrl(String(task.fileId)), '_blank', 'noopener,noreferrer')
+      await downloadReportFile(String(task.fileId), fileApi.downloadUrl)
     } catch (error) {
       message.error(error instanceof Error ? error.message : '无法获取报表下载地址')
     }
