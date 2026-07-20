@@ -72,7 +72,9 @@ public class AttendanceDailySummaryServiceImpl implements AttendanceDailySummary
         summary.setWorkDate(workDate);
         applyComputedFields(summary, result, leaveHours, overtimeHours, workDate);
         dailySummaryMapper.upsert(summary);
-        return summary;
+        DailySummary persisted = dailySummaryMapper.selectByEmployeeAndWorkDateForUpdate(employeeId, workDate);
+        if (persisted == null) throw new IllegalStateException("日报原子保存后未找到持久化记录");
+        return persisted;
     }
 
     private void applyComputedFields(DailySummary summary,

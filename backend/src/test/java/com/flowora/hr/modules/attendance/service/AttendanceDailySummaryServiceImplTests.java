@@ -15,6 +15,7 @@ import java.time.LocalTime;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -39,18 +40,24 @@ class AttendanceDailySummaryServiceImplTests {
         when(rules.resolve(7L, date)).thenReturn(new AttendanceRuleResolver.AttendanceRule(
                 1L, "FIXED", LocalTime.of(9, 0), LocalTime.of(18, 0),
                 null, null, 0, 0, 0, false));
+        DailySummary persisted = new DailySummary();
+        persisted.setId(42L);
+        when(summaries.selectByEmployeeAndWorkDateForUpdate(7L, date)).thenReturn(persisted);
         AttendanceDailySummaryService service = new AttendanceDailySummaryServiceImpl(records, summaries,
                 leaves, overtime, calendar, rules, new AttendanceDailyResultCalculator(),
                 new AttendanceDurationAllocator());
 
-        DailySummary result = service.recalculate(7L, date);
+        DailySummary first = service.recalculate(7L, date);
+        DailySummary second = service.recalculate(7L, date);
 
         ArgumentCaptor<DailySummary> saved = ArgumentCaptor.forClass(DailySummary.class);
-        verify(summaries).upsert(saved.capture());
+        verify(summaries, org.mockito.Mockito.times(2)).upsert(saved.capture());
         verify(summaries, never()).selectOne(any());
         assertEquals(7L, saved.getValue().getEmployeeId());
         assertEquals(date, saved.getValue().getWorkDate());
         assertEquals("ABSENCE", saved.getValue().getAttendanceResult());
-        assertEquals(saved.getValue(), result);
+        assertSame(persisted, first);
+        assertSame(persisted, second);
+        assertEquals(first.getId(), second.getId());
     }
 }

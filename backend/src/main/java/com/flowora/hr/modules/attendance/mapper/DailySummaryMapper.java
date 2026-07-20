@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.flowora.hr.modules.attendance.entity.DailySummary;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Select;
 
 @Mapper
 public interface DailySummaryMapper extends BaseMapper<DailySummary> {
@@ -28,4 +29,14 @@ public interface DailySummaryMapper extends BaseMapper<DailySummary> {
                 calc_time = VALUES(calc_time)
             """)
     int upsert(DailySummary summary);
+
+    @Select("""
+            SELECT id, employee_id, work_date, on_duty_time, off_duty_time, late_minutes,
+                   early_leave_minutes, absence_hours, leave_hours, overtime_hours,
+                   attendance_result, calc_time
+            FROM att_daily_summary
+            WHERE employee_id = #{employeeId} AND work_date = #{workDate}
+            FOR UPDATE
+            """)
+    DailySummary selectByEmployeeAndWorkDateForUpdate(Long employeeId, java.time.LocalDate workDate);
 }
