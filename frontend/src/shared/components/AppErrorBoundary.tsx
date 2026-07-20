@@ -8,13 +8,13 @@ type Props = {
   scope: 'app' | 'page'
 }
 
-type State = { hasError: boolean; error?: Error }
+type State = { hasError: boolean }
 
 export class AppErrorBoundary extends Component<Props, State> {
   state: State = { hasError: false }
 
-  static getDerivedStateFromError(error: Error): State {
-    return { hasError: true, error }
+  static getDerivedStateFromError(): State {
+    return { hasError: true }
   }
 
   componentDidCatch(_error: Error, _info: ErrorInfo): void {
@@ -33,7 +33,7 @@ export class AppErrorBoundary extends Component<Props, State> {
         status="info"
         icon={<img className="status-illustration" src={error500} alt="500 服务器错误" />}
         title="页面暂时无法显示"
-        subTitle={<>页面渲染发生异常。可以重试，或返回工作台继续操作。<br/><code style={{color:'red'}}>{this.state.error?.message}</code></>}
+        subTitle="页面渲染发生异常。可以重试，或返回工作台继续操作。"
         extra={[
           <Button key="retry" type="primary" icon={<ReloadOutlined />} onClick={this.retry}>重试</Button>,
           <Button key="home" icon={<HomeOutlined />} onClick={() => { window.location.assign('/dashboard') }}>返回工作台</Button>,
