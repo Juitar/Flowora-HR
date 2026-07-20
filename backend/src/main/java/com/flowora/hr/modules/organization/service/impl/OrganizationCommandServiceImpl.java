@@ -15,6 +15,7 @@ import com.flowora.hr.modules.organization.entity.OrganizationNodeRelation;
 import com.flowora.hr.modules.organization.entity.Position;
 import com.flowora.hr.modules.organization.enums.OrganizationNodeStatus;
 import com.flowora.hr.modules.organization.enums.OrganizationNodeType;
+import com.flowora.hr.modules.organization.enums.PositionSequence;
 import com.flowora.hr.modules.organization.integration.CurrentOperatorProvider;
 import com.flowora.hr.modules.organization.integration.EmployeeOrganizationGateway;
 import com.flowora.hr.modules.organization.integration.EmployeeSummary;
@@ -235,11 +236,22 @@ public class OrganizationCommandServiceImpl implements OrganizationCommandServic
             throw new BusinessException(OrganizationErrorCode.ORGANIZATION_DATA_INCONSISTENT,
                     "请为每位合并员工选择目标部门职位");
         }
+        Map<Long, Position> targetPositions = new java.util.HashMap<>();
         for (Long positionId : new LinkedHashSet<>(byEmployee.values())) {
             Position position = positionMapper.selectById(positionId);
             if (position == null || !Objects.equals(position.getDepartmentId(), context.target().getId())) {
                 throw new BusinessException(OrganizationErrorCode.POSITION_NOT_FOUND,
                         "目标职位不存在或不属于目标部门");
+            }
+            targetPositions.put(positionId, position);
+        }
+        for (Map.Entry<Long, Long> mapping : byEmployee.entrySet()) {
+            EmployeeSummary employee = context.employeeSummaries().get(mapping.getKey());
+            Position targetPosition = targetPositions.get(mapping.getValue());
+            if (employee == null || !PositionSequence.parse(targetPosition.getSequence())
+                    .containsLevel(targetPosition.getLevelRange(), employee.jobLevel())) {
+                throw new BusinessException(OrganizationErrorCode.ORGANIZATION_DATA_INCONSISTENT,
+                        "员工职级与目标职位职级范围不兼容");
             }
         }
         return byEmployee;
