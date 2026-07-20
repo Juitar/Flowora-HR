@@ -86,7 +86,7 @@ public class ResignationIntentServiceImpl implements ResignationIntentService {
         if (i.getStatus() == 3 && i.getRelatedProcessId() != null) { TransferProcess p = processMapper.selectById(i.getRelatedProcessId()); return new TransferCreateResult(p.getId(), p.getProcessNo(), p.getStatus(), TransferStatus.of(p.getStatus()).description(), p.getProcessInstanceId(), p.getVersion(), true); }
         if (i.getStatus() != 0) throw error(TransferErrorCode.INTENT_CONVERTED, "该意向单不可转换");
         ceoEmploymentGuard.assertResignationAllowed(i.getEmployeeId());
-        resignationPendingTaskGuard.assertNoPendingTasks(r.requestId());
+        resignationPendingTaskGuard.assertNoPendingTasks(i.getEmployeeId(), r.requestId());
         check(i, r.version());
         TransferCreateResult result = transferService.createResignation(new CreateResignationRequest(i.getEmployeeId(), r.resignDate(), r.resignReason(), r.resignType(), r.detailReason() == null ? i.getReasonDetail() : r.detailReason(), r.handoverPersonId(), r.handoverNote(), List.of(), r.requestId()));
         i.setStatus(3); i.setRelatedProcessId(result.processId()); i.setHrHandlerId(actor.userId()); i.setHrRemark(r.hrRemark()); mapper.updateById(i);
