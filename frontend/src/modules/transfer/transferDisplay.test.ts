@@ -4,7 +4,7 @@ import { timelineDescription, timelineStepStatus, transferFieldLabel, transferFi
 describe('transfer display helpers', () => {
   it('renders persisted form fields with Chinese labels and values', () => {
     expect(transferFieldLabel('jobLevel')).toBe('职级')
-    expect(transferFieldValue('resignReason', 'VOLUNTARY')).toBe('主动离职')
+    expect(transferFieldValue('resignType', 'VOLUNTARY')).toBe('主动离职')
     expect(transferFieldLabel('unexpectedField')).toBe('业务字段')
   })
 

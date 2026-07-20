@@ -17,8 +17,8 @@ public class ResignationHierarchyGuard {
     private final EmployeeQueryService employees;
     private final TransferActorProvider actor;
 
-    public void assertAllowed(Long targetEmployeeId, String resignReason) {
-        if (!"INVOLUNTARY".equalsIgnoreCase(resignReason)) return;
+    public void assertAllowed(Long targetEmployeeId, String resignType) {
+        if (!"INVOLUNTARY".equalsIgnoreCase(resignType)) return;
         Long current = actor.employeeId();
         if (current == null) throw forbidden("无法确认发起人的员工归属，不能发起非自愿离职");
         if (Objects.equals(current, targetEmployeeId)) throw forbidden("不能对本人发起非自愿离职");

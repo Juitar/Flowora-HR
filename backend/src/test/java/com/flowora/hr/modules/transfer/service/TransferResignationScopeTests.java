@@ -78,12 +78,13 @@ class TransferResignationScopeTests {
     void rejectsDirectSubmissionOutsideTheResignationDataScope() {
         when(employeeQueryService.lifecycleSnapshot(2L)).thenReturn(snapshot(2L, 20L));
         when(dataScope.allowed("emp-flow:resignation:create", 2L, Set.of(20L))).thenReturn(false);
-        CreateResignationRequest request = new CreateResignationRequest(2L, LocalDate.now(), "VOLUNTARY",
-                "PERSONAL", null, 3L, null, List.of(), "resignation-scope-test");
+        CreateResignationRequest request = new CreateResignationRequest(2L, LocalDate.now(), "PERSONAL",
+                "VOLUNTARY", null, 3L, null, List.of(), "resignation-scope-test");
 
         assertThatThrownBy(() -> service.createResignation(request)).isInstanceOf(BusinessException.class);
 
         verify(dataScope).allowed("emp-flow:resignation:create", 2L, Set.of(20L));
+        verify(resignationHierarchyGuard).assertAllowed(2L, "VOLUNTARY");
         verify(processMapper, never()).insert(org.mockito.ArgumentMatchers
                 .<com.flowora.hr.modules.transfer.entity.TransferProcess>any());
     }

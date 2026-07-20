@@ -17,5 +17,5 @@ export interface OnboardingRequest { name: string; gender: number; phone: string
 export interface RegularizationRequest { employeeId: Id; performanceEvaluation: string; resultType: number; extendedProbationEnd?: string; newBaseSalary?: number | string }
 export interface JobTransferRequest { employeeId: Id; newDeptId: Id; effectiveDate: string; transferReason: string; newPositionId?: Id; newJobLevel?: string; newReportId?: Id; salaryAdjustment?: number | string }
 export interface JobTransferReportCandidate { employeeId: Id; employeeNo: string; name: string; responsibleDepartmentId: Id }
-export interface ResignationRequest { employeeId: Id; resignDate: string; resignReason: string; resignType?: string; handoverPersonId: Id; detailReason?: string; handoverNote?: string }
+export interface ResignationRequest { employeeId: Id; resignDate: string; resignReason: string; resignType: 'VOLUNTARY' | 'INVOLUNTARY'; handoverPersonId: Id; detailReason?: string; handoverNote?: string }
 export interface ResignationCandidate { employeeId: Id; employeeNo: string; name: string; departmentId: Id; departmentName: string; status: number }

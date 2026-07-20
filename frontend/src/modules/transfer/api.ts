@@ -20,7 +20,7 @@ export const transferApi = {
   onboardingImportTask: (taskId: string, signal?: AbortSignal) => unwrap(httpClient.get<Result<OnboardingImportTask>>(`/v1/transfers/onboarding/import/${taskId}`, { signal })),
   regularization: (payload: RegularizationRequest) => unwrap(httpClient.post<Result<TransferCreateResult>>('/v1/transfers/regularization', { ...payload, requestId: requestId() })),
   transfer: (payload: JobTransferRequest) => unwrap(httpClient.post<Result<TransferCreateResult>>('/v1/transfers/transfer', { ...payload, requestId: requestId() })),
-  resignation: (payload: ResignationRequest) => unwrap(httpClient.post<Result<TransferCreateResult>>('/v1/transfers/resignation', { ...payload, resignType: payload.resignType ?? payload.resignReason, requestId: requestId() })),
+  resignation: (payload: ResignationRequest) => unwrap(httpClient.post<Result<TransferCreateResult>>('/v1/transfers/resignation', { ...payload, requestId: requestId() })),
   action: (id: Id, action: Exclude<TransferAction, 'resubmit' | 'confirm-onboard'>, version: number, reason?: string) => { const payload = { version, reason, requestId: requestId() }; return action === 'delete' ? unwrap(httpClient.delete<Result<TransferActionResult>>(`/v1/transfers/${id}`, { data: payload })) : unwrap(httpClient.post<Result<TransferActionResult>>(`/v1/transfers/${id}/${action}`, payload)) },
   delete: (id: Id, version: number) => unwrap(httpClient.delete<Result<TransferActionResult>>(`/v1/transfers/${id}`, { data: { version, requestId: requestId() } })),
   resubmit: (id: Id, version: number, reason?: string) => unwrap(httpClient.post<Result<TransferCreateResult>>(`/v1/transfers/${id}/resubmit`, { version, reason, requestId: requestId() })),
@@ -32,5 +32,5 @@ export const transferApi = {
   createIntent: (payload: Record<string, unknown>) => unwrap(httpClient.post<Result<ResignationIntent>>('/v1/resignation-intents', { ...payload, requestId: requestId() })),
   cancelIntent: (id: Id, version: number, reason?: string) => unwrap(httpClient.post<Result<ResignationIntent>>(`/v1/resignation-intents/${id}/cancel`, { version, reason, requestId: requestId() })),
   rejectIntent: (id: Id, version: number, hrRemark: string) => unwrap(httpClient.post<Result<ResignationIntent>>(`/v1/resignation-intents/${id}/reject`, { version, hrRemark, requestId: requestId() })),
-  convertIntent: (id: Id, payload: Record<string, unknown>) => unwrap(httpClient.post<Result<TransferCreateResult>>(`/v1/resignation-intents/${id}/convert`, { ...payload, resignType: payload.resignType ?? payload.resignReason, requestId: requestId() })),
+  convertIntent: (id: Id, payload: Record<string, unknown>) => unwrap(httpClient.post<Result<TransferCreateResult>>(`/v1/resignation-intents/${id}/convert`, { ...payload, requestId: requestId() })),
 }
