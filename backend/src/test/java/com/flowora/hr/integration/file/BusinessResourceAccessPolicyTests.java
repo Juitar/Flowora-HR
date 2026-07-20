@@ -6,6 +6,7 @@ import com.flowora.hr.modules.report.service.ReportExportQueryService;
 import com.flowora.hr.modules.process.service.ProcessAttachmentAccessService;
 import com.flowora.hr.modules.transfer.service.TransferApplicationService;
 import com.flowora.hr.modules.transfer.service.TransferExportAccessQueryService;
+import com.flowora.hr.modules.employee.service.EmployeeOnboardingImportTaskService;
 import org.junit.jupiter.api.Test;
 
 import java.util.Set;
@@ -41,8 +42,9 @@ class BusinessResourceAccessPolicyTests {
     void transferMaterialsReuseThePublicScopedDetailContract() {
         TransferApplicationService transfers = mock(TransferApplicationService.class);
         TransferExportAccessQueryService exports = mock(TransferExportAccessQueryService.class);
+        EmployeeOnboardingImportTaskService imports = mock(EmployeeOnboardingImportTaskService.class);
         TransferBusinessResourceAccessPolicy policy =
-                new TransferBusinessResourceAccessPolicy(transfers, exports);
+                new TransferBusinessResourceAccessPolicy(transfers, exports, imports);
 
         assertThat(policy.canAccess(user(Set.of()), "ONBOARDING_MATERIAL", 30L, "view")).isTrue();
         verify(transfers).detail(30L);
@@ -57,9 +59,10 @@ class BusinessResourceAccessPolicyTests {
     void transferExportsAllowTheOwnerOrAnAuthorizedAdministrator() {
         TransferApplicationService transfers = mock(TransferApplicationService.class);
         TransferExportAccessQueryService exports = mock(TransferExportAccessQueryService.class);
+        EmployeeOnboardingImportTaskService imports = mock(EmployeeOnboardingImportTaskService.class);
         when(exports.isOwnedBy(40L, 10L)).thenReturn(true);
         TransferBusinessResourceAccessPolicy policy =
-                new TransferBusinessResourceAccessPolicy(transfers, exports);
+                new TransferBusinessResourceAccessPolicy(transfers, exports, imports);
 
         assertThat(policy.canAccess(user(Set.of()), "EMPLOYEE_FLOW_EXPORT", 40L, "download")).isTrue();
         assertThat(policy.canAccess(user(Set.of("emp-flow:transfer:admin")),
