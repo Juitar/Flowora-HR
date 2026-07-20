@@ -18,7 +18,6 @@ import org.junit.jupiter.api.Test;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -76,7 +75,7 @@ class AiTodoFacadeImplTests {
     }
 
     @Test
-    void linksAnApprovingLeaveTodoToItsOwnedProcessInstance() {
+    void doesNotTreatAnApplicantsLeaveRequestAsTheirTodo() {
         CurrentUserProvider users = mock(CurrentUserProvider.class);
         AttendanceQueryService attendance = mock(AttendanceQueryService.class);
         when(users.currentUser()).thenReturn(new CurrentUser(10L, 20L, "E20",
@@ -93,11 +92,6 @@ class AiTodoFacadeImplTests {
 
         var result = facade.currentUserTodos();
 
-        @SuppressWarnings("unchecked")
-        List<Map<String, Object>> items = (List<Map<String, Object>>) result.get("items");
-        assertThat(items).singleElement().satisfies(item -> {
-            assertThat(item.get("id")).isEqualTo("88");
-            assertThat(item.get("route")).isEqualTo("/approvals?tab=mine&instanceId=99");
-        });
+        assertThat(result.get("items")).isEqualTo(List.of());
     }
 }

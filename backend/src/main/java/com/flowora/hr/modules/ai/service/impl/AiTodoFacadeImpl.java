@@ -6,7 +6,6 @@ import com.flowora.hr.common.security.CurrentUser;
 import com.flowora.hr.common.security.CurrentUserProvider;
 import com.flowora.hr.modules.ai.service.AiTodoFacade;
 import com.flowora.hr.modules.attendance.service.AttendanceQueryService;
-import com.flowora.hr.modules.attendance.vo.LeaveRequestView;
 import com.flowora.hr.modules.auth.model.AuthPrincipal;
 import com.flowora.hr.modules.auth.service.UserIdentityQueryService;
 import com.flowora.hr.modules.permission.model.PermissionContext;
@@ -60,8 +59,6 @@ public class AiTodoFacadeImpl implements AiTodoFacade {
         List<Map<String, Object>> payslips = user.hasAuthority("salary:payslip:view") ? payslips(user, warnings) : List.of();
         List<Map<String, Object>> items = new ArrayList<>();
         approvals.forEach(value -> items.add(todo("APPROVAL", String.valueOf(value.get("taskId")), String.valueOf(value.get("title")), "/approvals", value.get("dueTime"), "process")));
-        ((List<?>) attendance.get("leaveRequests")).stream().filter(LeaveRequestView.class::isInstance)
-                .map(LeaveRequestView.class::cast).forEach(value -> items.add(leaveTodo(user, value)));
         payslips.stream().filter(value -> value.get("firstReadTime") == null).forEach(value -> items.add(todo("PAYSLIP", String.valueOf(value.get("payslipId")), value.get("salaryMonth") + " 工资条待查看", "/profile/payslips", null, "salary")));
         if (user.hasAuthority("notify:message:view")) {
             long unread = notifications.unreadCount(user.userId());
@@ -84,13 +81,6 @@ public class AiTodoFacadeImpl implements AiTodoFacade {
         value.put("type", type); value.put("id", id); value.put("title", title); value.put("route", route);
         value.put("dueTime", dueTime); value.put("sourceModule", sourceModule);
         return value;
-    }
-
-    private Map<String, Object> leaveTodo(CurrentUser user, LeaveRequestView leave) {
-        String route = user.hasAuthority("process:instance:view") && leave.processInstanceId() != null
-                ? "/approvals?tab=mine&instanceId=" + leave.processInstanceId()
-                : "/profile/attendance";
-        return todo("LEAVE", String.valueOf(leave.id()), "请假申请", route, null, "attendance");
     }
 
     private List<Map<String, Object>> approvals(CurrentUser user, List<String> warnings) {
