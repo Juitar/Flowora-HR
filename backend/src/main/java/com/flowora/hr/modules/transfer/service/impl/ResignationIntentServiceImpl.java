@@ -40,6 +40,7 @@ public class ResignationIntentServiceImpl implements ResignationIntentService {
         Long employee = actor.employeeId();
         var e = employeeQuery.lifecycleSnapshot(employee);
         if (e.status() != 1 && e.status() != 2) throw error(TransferErrorCode.EMPLOYEE_STATUS_INVALID, "当前状态不可提交离职意向");
+        if (r.expectedResignDate() != null && r.expectedResignDate().isBefore(java.time.LocalDate.now())) throw error(TransferErrorCode.RESIGN_DATE_INVALID, "期望离职日期不能早于今天");
         if (mapper.selectCount(new LambdaQueryWrapper<EmployeeResignationIntent>()
                 .eq(EmployeeResignationIntent::getEmployeeId, employee).eq(EmployeeResignationIntent::getStatus, 0)) > 0)
             throw error(TransferErrorCode.INTENT_EXISTS, "已存在待HR处理的离职意向单");
@@ -98,9 +99,9 @@ public class ResignationIntentServiceImpl implements ResignationIntentService {
     private EmployeeResignationIntent required(Long id) { EmployeeResignationIntent i = mapper.selectById(id); if (i == null) throw error(TransferErrorCode.NOT_FOUND, "离职意向单不存在"); return i; }
     private void check(EmployeeResignationIntent i, Integer version) { if (!Objects.equals(i.getVersion(), version)) throw error(TransferErrorCode.VERSION_CONFLICT, "数据已被他人修改，请刷新后重试"); }
     private void validPage(long p, long s) { if (p < 1 || s < 1 || s > 200) throw error(TransferErrorCode.STATE_INVALID, "分页参数无效"); }
-    private ResignationIntentResult view(EmployeeResignationIntent i, boolean replay) { return new ResignationIntentResult(i.getId(), i.getIntentNo(), i.getEmployeeId(), i.getStatus(), Arrays.stream(ResignationIntentStatus.values()).filter(v -> v.code() == i.getStatus()).findFirst().orElseThrow().description(), i.getRelatedProcessId(), i.getVersion(), replay); }
+    private ResignationIntentResult view(EmployeeResignationIntent i, boolean replay) { return new ResignationIntentResult(i.getId(), i.getIntentNo(), i.getEmployeeId(), i.getExpectedResignDate(), i.getReasonType(), i.getReasonDetail(), i.getStatus(), Arrays.stream(ResignationIntentStatus.values()).filter(v -> v.code() == i.getStatus()).findFirst().orElseThrow().description(), i.getRelatedProcessId(), i.getVersion(), replay); }
     private BusinessException error(int c, String m) { return new BusinessException(c, m); }
     private void save(String request, String type, Long id, Object result) { TransferOperationRecord o = new TransferOperationRecord(); o.setRequestId(request); o.setOperationType(type); o.setAggregateId(id); o.setStatus("SUCCESS"); try { o.setResultJson(objectMapper.writeValueAsString(result)); } catch (Exception e) { throw new IllegalStateException(e); } operationMapper.insert(o); }
     private ResignationIntentResult replay(String request) { TransferOperationRecord o = operationMapper.selectOne(new LambdaQueryWrapper<TransferOperationRecord>().eq(TransferOperationRecord::getRequestId, request)); if (o == null) return null; try { return objectMapper.readValue(o.getResultJson(), ResignationIntentResult.class); } catch (Exception e) { return null; } }
-    private ResignationIntentResult replayed(ResignationIntentResult r) { return new ResignationIntentResult(r.intentId(), r.intentNo(), r.employeeId(), r.status(), r.statusDesc(), r.relatedProcessId(), r.version(), true); }
+    private ResignationIntentResult replayed(ResignationIntentResult r) { return new ResignationIntentResult(r.intentId(), r.intentNo(), r.employeeId(), r.expectedResignDate(), r.reasonType(), r.reasonDetail(), r.status(), r.statusDesc(), r.relatedProcessId(), r.version(), true); }
 }

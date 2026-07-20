@@ -1,1 +1,20 @@
-package com.flowora.hr.modules.transfer.vo;public record ResignationIntentResult(Long intentId,String intentNo,Long employeeId,Integer status,String statusDesc,Long relatedProcessId,Integer version,boolean replayed){}
+package com.flowora.hr.modules.transfer.vo;
+
+import com.fasterxml.jackson.databind.annotation.JsonSerialize;
+import com.fasterxml.jackson.databind.ser.std.ToStringSerializer;
+
+import java.time.LocalDate;
+
+public record ResignationIntentResult(
+        @JsonSerialize(using = ToStringSerializer.class) Long intentId,
+        String intentNo,
+        @JsonSerialize(using = ToStringSerializer.class) Long employeeId,
+        LocalDate expectedResignDate,
+        String reasonType,
+        String reasonDetail,
+        Integer status,
+        String statusDesc,
+        @JsonSerialize(using = ToStringSerializer.class) Long relatedProcessId,
+        Integer version,
+        boolean replayed
+) {}

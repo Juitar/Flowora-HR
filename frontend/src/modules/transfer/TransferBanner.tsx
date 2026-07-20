@@ -7,9 +7,11 @@ import HeroArtwork from '../../assets/illustrations/heroes/hero_main.svg?react'
 const links = [
   { to: '/hr/flows', label: '流程总览', icon: <SwapOutlined /> },
   { to: '/hr/flows/onboarding/new', label: '发起入职', icon: <FileAddOutlined /> },
+  { to: '/hr/flows/onboarding/import', label: '批量入职', icon: <FileAddOutlined /> },
   { to: '/hr/flows/regularization/new', label: '发起转正', icon: <UserSwitchOutlined /> },
   { to: '/hr/flows/transfer/new', label: '发起调岗', icon: <SwapOutlined /> },
   { to: '/hr/flows/resignation/new', label: '发起离职', icon: <UserDeleteOutlined /> },
+  { to: '/hr/resignation-intents', label: '待处理离职意向', icon: <UserDeleteOutlined /> },
 ]
 
 type TransferBannerProps = { title: string; description: string; extra?: ReactNode; showNavigation?: boolean }
