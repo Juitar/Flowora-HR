@@ -93,7 +93,7 @@
 }
 
 /* Horizontal connectors */
-.org-tree-children > li::before, 
+.org-tree-children > li::before,
 .org-tree-children > li::after {
   content: '';
   position: absolute;

@@ -134,7 +134,7 @@ function ZoomPanCanvas({ children }: { children: React.ReactNode }) {
         className="organization-zoom-pan-content"
         style={{
           transform: `translate(${transform.x}px, ${transform.y}px) scale(${transform.scale})`,
-          transformOrigin: '50% 10%', 
+          transformOrigin: '50% 10%',
           transition: isDragging.current ? 'none' : 'transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1)',
           width: 'max-content',
           minWidth: '100%',
@@ -212,15 +212,15 @@ function OrganizationChartNodeComponent({
   return (
     <li>
       <div className="org-tree-node-wrapper">
-        <div 
+        <div
           className={`org-tree-node-content ${isSelected ? 'is-selected' : ''}`}
           onClick={handleSelect}
         >
           {node.title}
         </div>
         {hasChildrenNode && (
-          <button 
-            className="org-tree-expand-btn" 
+          <button
+            className="org-tree-expand-btn"
             onClick={handleExpandToggle}
             aria-label={isExpanded ? "收起" : "展开"}
           >
