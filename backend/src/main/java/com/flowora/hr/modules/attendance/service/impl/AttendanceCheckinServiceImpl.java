@@ -149,11 +149,11 @@ public class AttendanceCheckinServiceImpl implements AttendanceCheckinService {
 
     private void setInitialStatus(AttendanceRecord record, AttendanceRuleResolver.AttendanceRule rule, LocalTime time) {
         if ("FIXED".equals(rule.workType()) && "ON_DUTY".equals(record.getCheckType()) && rule.onDutyTime() != null
-                && time.isAfter(rule.onDutyTime().plusMinutes(rule.lateThresholdMinutes()))) {
+                && time.isAfter(rule.onDutyTime())) {
             record.setStatus("ABNORMAL");
             record.setAbnormalReason("LATE");
         } else if ("FIXED".equals(rule.workType()) && "OFF_DUTY".equals(record.getCheckType()) && rule.offDutyTime() != null
-                && time.isBefore(rule.offDutyTime().minusMinutes(rule.earlyLeaveThresholdMinutes()))) {
+                && time.isBefore(rule.offDutyTime())) {
             record.setStatus("ABNORMAL");
             record.setAbnormalReason("EARLY_LEAVE");
         } else {
