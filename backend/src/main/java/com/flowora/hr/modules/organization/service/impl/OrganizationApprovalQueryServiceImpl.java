@@ -54,6 +54,8 @@ public class OrganizationApprovalQueryServiceImpl implements OrganizationApprova
         return List.copyOf(hierarchy);
     }
 
+    @Override
+    @Transactional(readOnly = true)
     public DepartmentManagerRef humanResourcesManager() {
         return departmentManagerByCode(HUMAN_RESOURCES_DEPARTMENT_CODE);
     }
