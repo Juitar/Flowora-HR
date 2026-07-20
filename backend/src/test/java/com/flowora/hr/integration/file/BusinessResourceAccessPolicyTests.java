@@ -70,6 +70,19 @@ class BusinessResourceAccessPolicyTests {
         verify(exports, never()).isOwnedBy(41L, 10L);
     }
 
+    @Test
+    void onboardingImportAttachmentsAllowOnlyOwnerOrAdministrator() {
+        TransferApplicationService transfers = mock(TransferApplicationService.class);
+        TransferExportAccessQueryService exports = mock(TransferExportAccessQueryService.class);
+        EmployeeOnboardingImportTaskService imports = mock(EmployeeOnboardingImportTaskService.class);
+        when(imports.isOwnedBy(50L, 10L)).thenReturn(true);
+        TransferBusinessResourceAccessPolicy policy = new TransferBusinessResourceAccessPolicy(transfers, exports, imports);
+
+        assertThat(policy.canAccess(user(Set.of()), "ONBOARD_IMPORT_RESULT", 50L, "download")).isTrue();
+        assertThat(policy.canAccess(user(Set.of()), "ONBOARD_IMPORT_SOURCE", 51L, "download")).isFalse();
+        assertThat(policy.canAccess(user(Set.of("emp-flow:transfer:admin")), "ONBOARD_IMPORT_RESULT", 51L, "download")).isTrue();
+    }
+
     private CurrentUser user(Set<String> authorities) {
         return new CurrentUser(10L, 100L, "E010", authorities);
     }

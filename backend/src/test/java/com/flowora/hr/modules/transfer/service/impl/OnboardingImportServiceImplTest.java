@@ -19,4 +19,10 @@ class OnboardingImportServiceImplTest {
         headers.forEach((header, key) -> assertThat(OnboardingImportServiceImpl.normalizeHeader(header)).isEqualTo(key));
         assertThat(OnboardingImportServiceImpl.normalizeHeader(" positionId ")).isEqualTo("positionId");
     }
+
+    @Test
+    void doesNotExposeUnexpectedExceptionMessages() {
+        assertThat(OnboardingImportServiceImpl.publicMessage(new IllegalStateException("jdbc password=secret")))
+                .isEqualTo("导入行处理失败，请稍后重试");
+    }
 }
