@@ -189,6 +189,8 @@ public class SalaryQueryServiceImpl implements SalaryQueryService {
                 .collect(java.util.stream.Collectors.toMap(SalaryBatch::getId, item -> item));
         List<SalaryBatch> currentBatches = allBatches.stream()
                 .filter(item -> month.equals(item.getSalaryMonth())).toList();
+        Set<Long> currentBatchIds = currentBatches.stream().map(SalaryBatch::getId).collect(
+                java.util.stream.Collectors.toCollection(LinkedHashSet::new));
         Set<Long> visibleBatchIds = batchesById.keySet();
         if (visibleBatchIds.isEmpty()) return emptyOverview(month);
 
@@ -210,16 +212,73 @@ public class SalaryQueryServiceImpl implements SalaryQueryService {
                 (key, value) -> value.add(value(item.getNetSalary()))));
         List<SalaryOverviewView.TrendValue> values = trend.entrySet().stream()
                 .map(entry -> new SalaryOverviewView.TrendValue(entry.getKey(), entry.getValue())).toList();
+        List<SalaryDetail> currentDetails = currentBatchIds.isEmpty() ? List.of() : detailMapper.selectList(
+                new LambdaQueryWrapper<SalaryDetail>().in(SalaryDetail::getBatchId, currentBatchIds)
+                        .in(SalaryDetail::getEmployeeId, allowedEmployees));
         return new SalaryOverviewView(month, currentBatches.size(),
                 Math.toIntExact(currentPayslips.stream().map(Payslip::getEmployeeId).distinct().count()),
                 sum(currentPayslips, Payslip::getGrossSalary),
                 sum(currentPayslips, Payslip::getDeductionAmount),
                 sum(currentPayslips, Payslip::getTaxAmount),
-                sum(currentPayslips, Payslip::getNetSalary), statuses, values);
+                sum(currentPayslips, Payslip::getNetSalary), statuses, values,
+                costTrend(payslips, selected), itemComposition(currentDetails),
+                salaryChangeDistribution(payslips, selected));
     }
 
     private SalaryOverviewView emptyOverview(String month) {
-        return new SalaryOverviewView(month, 0, 0, zero(), zero(), zero(), zero(), List.of(), List.of());
+        return new SalaryOverviewView(month, 0, 0, zero(), zero(), zero(), zero(), List.of(), List.of(),
+                List.of(), List.of(), List.of());
+    }
+
+    private List<SalaryOverviewView.CostTrendValue> costTrend(List<Payslip> payslips, YearMonth selected) {
+        Map<String, BigDecimal> gross = new LinkedHashMap<>();
+        Map<String, BigDecimal> net = new LinkedHashMap<>();
+        for (int offset = 5; offset >= 0; offset--) {
+            String month = selected.minusMonths(offset).toString();
+            gross.put(month, zero());
+            net.put(month, zero());
+        }
+        payslips.forEach(item -> {
+            if (gross.containsKey(item.getSalaryMonth())) {
+                gross.compute(item.getSalaryMonth(), (key, currentTotal) -> currentTotal.add(value(item.getGrossSalary())));
+                net.compute(item.getSalaryMonth(), (key, currentTotal) -> currentTotal.add(value(item.getNetSalary())));
+            }
+        });
+        return gross.keySet().stream().map(month -> new SalaryOverviewView.CostTrendValue(month,
+                gross.get(month), net.get(month))).toList();
+    }
+
+    private List<SalaryOverviewView.ItemCompositionValue> itemComposition(List<SalaryDetail> details) {
+        Map<String, BigDecimal> totals = new LinkedHashMap<>();
+        details.forEach(item -> totals.merge(item.getItemName() == null ? item.getItemCode() : item.getItemName(),
+                value(item.getAmount()).abs(), BigDecimal::add));
+        return totals.entrySet().stream().sorted(Map.Entry.<String, BigDecimal>comparingByValue().reversed())
+                .limit(8).map(entry -> new SalaryOverviewView.ItemCompositionValue(entry.getKey(), entry.getValue())).toList();
+    }
+
+    private List<SalaryOverviewView.SalaryChangeValue> salaryChangeDistribution(List<Payslip> payslips,
+                                                                                   YearMonth selected) {
+        String current = selected.toString();
+        String previous = selected.minusMonths(1).toString();
+        Map<Long, BigDecimal> currentByEmployee = new LinkedHashMap<>();
+        Map<Long, BigDecimal> previousByEmployee = new LinkedHashMap<>();
+        payslips.forEach(item -> {
+            if (current.equals(item.getSalaryMonth())) currentByEmployee.merge(item.getEmployeeId(), value(item.getNetSalary()), BigDecimal::add);
+            if (previous.equals(item.getSalaryMonth())) previousByEmployee.merge(item.getEmployeeId(), value(item.getNetSalary()), BigDecimal::add);
+        });
+        Map<String, Integer> ranges = new LinkedHashMap<>();
+        List.of("下降超过30%", "下降0-30%", "基本持平", "上升0-30%", "上升超过30%").forEach(key -> ranges.put(key, 0));
+        currentByEmployee.forEach((employeeId, currentNet) -> {
+            BigDecimal previousNet = previousByEmployee.get(employeeId);
+            if (previousNet == null || previousNet.signum() == 0) return;
+            BigDecimal ratio = currentNet.subtract(previousNet).divide(previousNet.abs(), 6, java.math.RoundingMode.HALF_UP);
+            String range = ratio.compareTo(new BigDecimal("-0.30")) < 0 ? "下降超过30%"
+                    : ratio.signum() < 0 ? "下降0-30%" : ratio.compareTo(new BigDecimal("0.30")) > 0 ? "上升超过30%"
+                    : ratio.signum() > 0 ? "上升0-30%" : "基本持平";
+            ranges.compute(range, (key, value) -> value + 1);
+        });
+        return ranges.entrySet().stream().map(entry -> new SalaryOverviewView.SalaryChangeValue(
+                entry.getKey(), entry.getValue())).toList();
     }
 
     private BigDecimal sum(List<Payslip> values,
