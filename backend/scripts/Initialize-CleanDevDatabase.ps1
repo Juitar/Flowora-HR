@@ -15,7 +15,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 $DatabaseName = 'flowora_hr_dev_clean'
-$BaselineVersion = '20260718000700'
+$BaselineVersion = '20260720111719'
 $BaselineFileName = "B${BaselineVersion}__flowora_hr_clean_baseline.sql"
 $BackendRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 $RepositoryRoot = (Resolve-Path (Join-Path $BackendRoot '..')).Path

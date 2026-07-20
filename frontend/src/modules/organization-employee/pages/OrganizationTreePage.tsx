@@ -1,7 +1,7 @@
 import { DeleteOutlined, EditOutlined, MergeCellsOutlined, PlusOutlined, ReloadOutlined, RetweetOutlined, UserSwitchOutlined } from '@ant-design/icons'
-import { Alert, Button, Descriptions, Drawer, Form, Input, InputNumber, Modal, Popconfirm, Select, Space, Tree, message } from 'antd'
-import type { DataNode } from 'antd/es/tree'
+import { Alert, Button, Descriptions, Drawer, Form, Input, InputNumber, Modal, Popconfirm, Select, Space, Radio, Tree, message } from 'antd'
 import type { Key } from 'react'
+import { OrganizationChart, type OrganizationChartNodeData } from '../components/OrganizationChart'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useAuthStore } from '../../auth/store'
@@ -20,8 +20,7 @@ function isJobLevelCompatible(jobLevel: string | null | undefined, position: Pos
     && Number(level[2]) >= Number(range[2]) && Number(level[2]) <= Number(range[3])
 }
 
-
-const toNode = (item: OrganizationNode): DataNode => ({
+const toNode = (item: OrganizationNode): OrganizationChartNodeData => ({
   key: item.nodeId,
   title: (
     <span
@@ -83,6 +82,7 @@ export default function OrganizationTreePage() {
   const [departmentNodes, setDepartmentNodes] = useState<Department[]>()
   const [organizationVersion, setOrganizationVersion] = useState<string>()
   const [selected, setSelected] = useState<OrganizationNode>()
+  const [viewMode, setViewMode] = useState<'list' | 'chart'>(() => (localStorage.getItem('flowora_org_tree_view') as 'list' | 'chart') || 'chart')
   const [expandedKeys, setExpandedKeys] = useState<Key[]>([])
   const [loadedKeys, setLoadedKeys] = useState<Key[]>([])
   const [drawer, setDrawer] = useState<'create' | 'edit' | 'manager' | 'move'>()
@@ -300,7 +300,7 @@ export default function OrganizationTreePage() {
       setSaving(false);
     }
   };
-  const loadChildren = async (node: DataNode) => {
+  const loadChildren = async (node: { key: Key }) => {
     const current = flattenNodes(sourceNodes).find(
       (item) => item.nodeId === String(node.key),
     );
@@ -453,30 +453,67 @@ export default function OrganizationTreePage() {
                 </Button>
               </Popconfirm>
             </Space>
-            <span>
-              {selected
-                ? `已选择：${selected.name}`
-                : "选择一个部门节点以维护组织架构"}
-            </span>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 16, flexShrink: 0 }}>
+              <span className="organization-field-note" style={{ maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {selected
+                  ? `已选择：${selected.name}`
+                  : "选择一个部门节点以维护"}
+              </span>
+              <Radio.Group
+                options={[
+                  { label: '列表视图', value: 'list' },
+                  { label: '族谱画布', value: 'chart' }
+                ]}
+                value={viewMode}
+                onChange={(e) => {
+                  setViewMode(e.target.value)
+                  localStorage.setItem('flowora_org_tree_view', e.target.value)
+                }}
+                optionType="button"
+                buttonStyle="solid"
+              />
+            </div>
           </div>
-          <Tree
-            showLine
-            blockNode
-            treeData={sourceNodes.map(toNode)}
-            selectedKeys={selected ? [selected.nodeId] : []}
-            expandedKeys={expandedKeys}
-            loadedKeys={loadedKeys}
-            onExpand={setExpandedKeys}
-            onLoad={setLoadedKeys}
-            onSelect={(_, info) =>
-              setSelected(
-                flattenNodes(sourceNodes).find(
-                  (item) => item.nodeId === String(info.node.key),
-                ),
-              )
-            }
-            loadData={loadChildren}
-          />
+          {viewMode === 'chart' ? (
+            <div style={{ height: 600, marginTop: 12 }}>
+              <OrganizationChart
+                nodes={sourceNodes.map(toNode)}
+                selectedKeys={selected ? [selected.nodeId] : []}
+                expandedKeys={expandedKeys.map(String)}
+                onExpand={(keys) => {
+                  setExpandedKeys(keys);
+                  setLoadedKeys([...new Set([...loadedKeys.map(String), ...keys])]);
+                }}
+                onSelect={(keys) =>
+                  setSelected(
+                    flattenNodes(sourceNodes).find(
+                      (item) => item.nodeId === keys[0]
+                    )
+                  )
+                }
+                loadData={loadChildren}
+              />
+            </div>
+          ) : (
+            <Tree
+              showLine
+              blockNode
+              treeData={sourceNodes.map(toNode)}
+              selectedKeys={selected ? [selected.nodeId] : []}
+              expandedKeys={expandedKeys}
+              loadedKeys={loadedKeys}
+              onExpand={setExpandedKeys}
+              onLoad={setLoadedKeys}
+              onSelect={(_, info) =>
+                setSelected(
+                  flattenNodes(sourceNodes).find(
+                    (item) => item.nodeId === String(info.node.key),
+                  ),
+                )
+              }
+              loadData={loadChildren}
+            />
+          )}
         </OrganizationState>
       </section>
       <Drawer
