@@ -11,6 +11,16 @@ import { OrganizationState } from '../OrganizationState'
 import { useOrganizationQuery } from '../useOrganizationQuery'
 import type { Department, DepartmentManagerCandidate, OrganizationNode, Position, RemoteStatus } from '../types'
 
+const LEVEL_RANGE = /^([MPS])(\d+)-\1(\d+)$/
+
+function isJobLevelCompatible(jobLevel: string | null | undefined, position: Position): boolean {
+  const range = LEVEL_RANGE.exec(position.levelRange.trim())
+  const level = /^([MPS])(\d+)$/.exec(jobLevel ?? '')
+  return range != null && level != null && range[1] === level[1]
+    && Number(level[2]) >= Number(range[2]) && Number(level[2]) <= Number(range[3])
+}
+
+
 const toNode = (item: OrganizationNode): DataNode => ({
   key: item.nodeId,
   title: (
@@ -637,7 +647,7 @@ export default function OrganizationTreePage() {
                       placeholder="请选择目标职位"
                       showSearch
                       optionFilterProp="label"
-                      options={mergePositions.map((position) => ({
+                      options={mergePositions.filter((position) => isJobLevelCompatible(employee.jobLevel, position)).map((position) => ({
                         value: position.id,
                         label: position.name,
                       }))}

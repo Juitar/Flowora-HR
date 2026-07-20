@@ -28,6 +28,8 @@ import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class AccountLifecycleServiceImplTests {
+    private static final String CONFIGURED_INITIAL_PASSWORD = "ConfiguredPassword123";
+
     @Mock private SysUserMapper userMapper;
     @Mock private PasswordEncoder passwordEncoder;
     @Mock private RefreshTokenService refreshTokens;
@@ -54,6 +56,7 @@ class AccountLifecycleServiceImplTests {
         assertThat(user.getValue().getStatus()).isEqualTo(AccountStatus.PASSWORD_EXPIRED.name());
         assertThat(user.getValue().getFirstLogin()).isTrue();
         verify(permissionProvisioning).assignInitialRole(1001L, "EMPLOYEE");
+        verify(passwordEncoder).encode(CONFIGURED_INITIAL_PASSWORD);
         assertThat(result.userId()).isEqualTo(1001L);
         assertThat(result.tokenVersion()).isEqualTo(1);
         assertThat(result.idempotentReplay()).isFalse();
@@ -73,6 +76,19 @@ class AccountLifecycleServiceImplTests {
         assertThat(result.userId()).isEqualTo(1001L);
         verify(userMapper, never()).insert(any(SysUser.class));
         verify(permissionProvisioning, never()).assignInitialRole(any(), any());
+    }
+
+    @Test
+    void rejectsAccountCreationWhenInitialPasswordIsNotConfigured() {
+        assertThatThrownBy(() -> service("").createAccount(new CreateAccountCommand(
+                2001L, "HR20260001", null, null,
+                LocalDateTime.now().minusMinutes(1), "onboard-no-initial-password")))
+                .isInstanceOfSatisfying(BusinessException.class, exception -> {
+                    assertThat(exception.getCode()).isEqualTo(AuthErrorCode.ACCOUNT_OPERATION_FORBIDDEN);
+                    assertThat(exception.getStatus()).isEqualTo(org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE);
+                });
+
+        verify(userMapper, never()).insert(any(SysUser.class));
     }
 
     @Test
@@ -168,8 +184,12 @@ class AccountLifecycleServiceImplTests {
     }
 
     private AccountLifecycleServiceImpl service() {
+        return service(CONFIGURED_INITIAL_PASSWORD);
+    }
+
+    private AccountLifecycleServiceImpl service(String initialPassword) {
         return new AccountLifecycleServiceImpl(userMapper, passwordEncoder, refreshTokens,
-                permissions, permissionProvisioning);
+                permissions, permissionProvisioning, initialPassword);
     }
 
     private SysUser account(AccountStatus status, int tokenVersion) {
