@@ -37,7 +37,13 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class OnboardingImportServiceImpl implements OnboardingImportService {
     private static final List<String> HEADERS = List.of("name", "gender", "phone", "email", "idCard", "hireDate", "departmentId", "positionId", "jobLevel", "hireType", "contractType", "probationRatio", "salaryAccountId", "baseSalary");
-    private static final Map<String, String> HEADER_ALIASES = Map.of("姓名", "name", "预计入职日期", "hireDate", "合同到期日期", "contractExpireDate");
+    private static final Map<String, String> HEADER_ALIASES = Map.ofEntries(
+            Map.entry("姓名", "name"), Map.entry("性别", "gender"), Map.entry("手机号", "phone"),
+            Map.entry("邮箱", "email"), Map.entry("身份证号", "idCard"), Map.entry("预计入职日期", "hireDate"),
+            Map.entry("部门ID", "departmentId"), Map.entry("职位ID", "positionId"), Map.entry("职级", "jobLevel"),
+            Map.entry("录用类型", "hireType"), Map.entry("合同类型", "contractType"),
+            Map.entry("合同到期日期", "contractExpireDate"), Map.entry("试用期工资比例", "probationRatio"),
+            Map.entry("薪资账套ID", "salaryAccountId"), Map.entry("基本工资", "baseSalary"));
     private final EmployeeOnboardingImportTaskService tasks;
     private final TransferApplicationService transfers;
     private final TransferActorProvider actor;
