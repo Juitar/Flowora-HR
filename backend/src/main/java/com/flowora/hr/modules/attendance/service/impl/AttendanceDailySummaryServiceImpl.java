@@ -1,6 +1,7 @@
 package com.flowora.hr.modules.attendance.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.flowora.hr.modules.attendance.entity.AttendanceRecord;
 import com.flowora.hr.modules.attendance.entity.DailySummary;
 import com.flowora.hr.modules.attendance.entity.LeaveRequest;
@@ -14,7 +15,6 @@ import com.flowora.hr.modules.attendance.service.AttendanceDailySummaryService;
 import com.flowora.hr.modules.attendance.service.AttendanceDurationAllocator;
 import com.flowora.hr.modules.attendance.service.AttendanceRuleResolver;
 import com.flowora.hr.modules.attendance.service.WorkCalendarQueryService;
-import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -66,30 +66,15 @@ public class AttendanceDailySummaryServiceImpl implements AttendanceDailySummary
         var result = calculator.calculate(workCalendarQueryService.isWorkday(workDate), rule, onDuty, offDuty);
         BigDecimal leaveHours = approvedLeaveHours(employeeId, workDate);
         BigDecimal overtimeHours = approvedOvertimeHours(employeeId, workDate);
-        DailySummary summary = dailySummaryMapper.selectOne(new LambdaQueryWrapper<DailySummary>()
-                .eq(DailySummary::getEmployeeId, employeeId).eq(DailySummary::getWorkDate, workDate));
-        if (summary == null) {
-            summary = new DailySummary();
-            summary.setEmployeeId(employeeId);
-            summary.setWorkDate(workDate);
-        }
+        DailySummary summary = new DailySummary();
+        summary.setId(IdWorker.getId());
+        summary.setEmployeeId(employeeId);
+        summary.setWorkDate(workDate);
         applyComputedFields(summary, result, leaveHours, overtimeHours, workDate);
-        if (summary.getId() == null) {
-            try {
-                dailySummaryMapper.insert(summary);
-            } catch (DuplicateKeyException e) {
-                // 并发写入冲突：另一线程已插入该日报，重新查询后更新
-                summary = dailySummaryMapper.selectOne(new LambdaQueryWrapper<DailySummary>()
-                        .eq(DailySummary::getEmployeeId, employeeId)
-                        .eq(DailySummary::getWorkDate, workDate));
-                applyComputedFields(summary, result, leaveHours, overtimeHours, workDate);
-                summary.setCalcTime(LocalDateTime.now());
-                dailySummaryMapper.updateById(summary);
-            }
-        } else {
-            dailySummaryMapper.updateById(summary);
-        }
-        return summary;
+        dailySummaryMapper.upsert(summary);
+        DailySummary persisted = dailySummaryMapper.selectByEmployeeAndWorkDateForUpdate(employeeId, workDate);
+        if (persisted == null) throw new IllegalStateException("日报原子保存后未找到持久化记录");
+        return persisted;
     }
 
     private void applyComputedFields(DailySummary summary,
