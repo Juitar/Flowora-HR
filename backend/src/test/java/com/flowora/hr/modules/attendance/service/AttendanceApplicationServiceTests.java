@@ -28,7 +28,7 @@ import static org.mockito.Mockito.when;
 
 class AttendanceApplicationServiceTests {
     @Test
-    void requiresProofForSickMarriageAndMaternityLeave() {
+    void requiresProofForSickLeaveLongerThanOneDayAndForMarriageAndMaternityLeave() {
         @SuppressWarnings("unchecked") ObjectProvider<AttendanceApprovalGateway> provider = mock(ObjectProvider.class);
         AttendanceApplicationService service = new AttendanceApplicationServiceImpl(mock(LeaveRequestMapper.class),
                 mock(OvertimeRequestMapper.class), mock(RepairRequestMapper.class), mock(LeaveBalanceService.class),
@@ -37,7 +37,30 @@ class AttendanceApplicationServiceTests {
 
         assertThrows(com.flowora.hr.common.exception.BusinessException.class, () -> service.submitLeave(7L, 3L,
                 new LeaveApplicationCommand("SICK", LocalDateTime.of(2026, 7, 20, 9, 0),
-                        LocalDateTime.of(2026, 7, 20, 18, 0), new BigDecimal("8.00"), "就医", null, "req-proof")));
+                        LocalDateTime.of(2026, 7, 21, 18, 0), new BigDecimal("16.00"), "就医", null, "req-proof")));
+    }
+
+    @Test
+    void allowsOneDaySickLeaveWithoutProof() {
+        LeaveRequestMapper leaveMapper = mock(LeaveRequestMapper.class);
+        WorkCalendarQueryService calendar = mock(WorkCalendarQueryService.class);
+        when(calendar.isWorkday(any())).thenReturn(true);
+        doAnswer(invocation -> { invocation.<LeaveRequest>getArgument(0).setId(9L); return 1; })
+                .when(leaveMapper).insert(any(LeaveRequest.class));
+        AttendanceApprovalGateway gateway = mock(AttendanceApprovalGateway.class);
+        when(gateway.start(any())).thenReturn(new AttendanceApprovalStartResult(99L, "RUNNING", 0));
+        @SuppressWarnings("unchecked") ObjectProvider<AttendanceApprovalGateway> provider = mock(ObjectProvider.class);
+        when(provider.getIfAvailable()).thenReturn(gateway);
+        AttendanceApplicationService service = new AttendanceApplicationServiceImpl(leaveMapper,
+                mock(OvertimeRequestMapper.class), mock(RepairRequestMapper.class), mock(LeaveBalanceService.class),
+                mock(RepairRequestPolicy.class), new AttendanceDurationAllocator(), calendar,
+                mock(FileAttachmentApplicationService.class), provider);
+
+        LeaveRequest result = service.submitLeave(7L, 3L, new LeaveApplicationCommand("SICK",
+                LocalDateTime.of(2026, 7, 20, 9, 0), LocalDateTime.of(2026, 7, 20, 18, 0),
+                new BigDecimal("8.00"), "就医", null, "req-short-sick"));
+
+        assertEquals("APPROVING", result.getApprovalStatus());
     }
 
     @Test

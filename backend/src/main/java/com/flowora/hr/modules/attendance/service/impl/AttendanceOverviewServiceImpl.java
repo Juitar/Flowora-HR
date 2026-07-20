@@ -8,7 +8,9 @@ import com.flowora.hr.modules.attendance.entity.MonthlySummary;
 import com.flowora.hr.modules.attendance.mapper.DailySummaryMapper;
 import com.flowora.hr.modules.attendance.mapper.LeaveRequestMapper;
 import com.flowora.hr.modules.attendance.mapper.MonthlySummaryMapper;
+import com.flowora.hr.modules.attendance.service.AttendanceDurationAllocator;
 import com.flowora.hr.modules.attendance.service.AttendanceOverviewService;
+import com.flowora.hr.modules.attendance.service.WorkCalendarQueryService;
 import com.flowora.hr.modules.attendance.vo.AttendanceOverviewView;
 import org.springframework.stereotype.Service;
 
@@ -29,12 +31,17 @@ public class AttendanceOverviewServiceImpl implements AttendanceOverviewService 
     private final MonthlySummaryMapper monthlyMapper;
     private final DailySummaryMapper dailyMapper;
     private final LeaveRequestMapper leaveMapper;
+    private final AttendanceDurationAllocator durationAllocator;
+    private final WorkCalendarQueryService calendarService;
 
     public AttendanceOverviewServiceImpl(MonthlySummaryMapper monthlyMapper, DailySummaryMapper dailyMapper,
-                                         LeaveRequestMapper leaveMapper) {
+                                         LeaveRequestMapper leaveMapper, AttendanceDurationAllocator durationAllocator,
+                                         WorkCalendarQueryService calendarService) {
         this.monthlyMapper = monthlyMapper;
         this.dailyMapper = dailyMapper;
         this.leaveMapper = leaveMapper;
+        this.durationAllocator = durationAllocator;
+        this.calendarService = calendarService;
     }
 
     @Override
@@ -55,12 +62,12 @@ public class AttendanceOverviewServiceImpl implements AttendanceOverviewService 
                 .in(LeaveRequest::getEmployeeId, employeeIds)
                 .eq(LeaveRequest::getApprovalStatus, "APPROVED")
                 .lt(LeaveRequest::getStartTime, monthEnd.plusDays(1).atStartOfDay())
-                .ge(LeaveRequest::getEndTime, monthStart.atStartOfDay()));
+                .gt(LeaveRequest::getEndTime, monthStart.atStartOfDay()));
         return new AttendanceOverviewView(value.toString(), monthly.size(),
                 sum(monthly, Metric.ACTUAL_WORK), sumInt(monthly, Metric.LATE),
                 sumInt(monthly, Metric.EARLY), sum(monthly, Metric.ABSENCE),
                 sum(monthly, Metric.LEAVE), sum(monthly, Metric.OVERTIME),
-                statusDistribution(daily), anomalyTrend(daily, value), leaveTypeDistribution(approvedLeaves));
+                statusDistribution(daily), anomalyTrend(daily, value), leaveTypeDistribution(approvedLeaves, value));
     }
 
     private AttendanceOverviewView empty(YearMonth month) {
@@ -87,10 +94,15 @@ public class AttendanceOverviewServiceImpl implements AttendanceOverviewService 
                 .toList();
     }
 
-    private List<AttendanceOverviewView.LeaveTypeValue> leaveTypeDistribution(List<LeaveRequest> leaves) {
+    private List<AttendanceOverviewView.LeaveTypeValue> leaveTypeDistribution(List<LeaveRequest> leaves, YearMonth month) {
         Map<String, BigDecimal> hours = new LinkedHashMap<>();
-        leaves.forEach(item -> hours.merge(item.getLeaveType() == null ? "OTHER" : item.getLeaveType(),
-                item.getDurationHours() == null ? BigDecimal.ZERO : item.getDurationHours(), BigDecimal::add));
+        leaves.forEach(item -> durationAllocator.allocateLeave(item.getStartTime(), item.getEndTime(),
+                        item.getDurationHours(), calendarService::isWorkday).forEach((date, allocatedHours) -> {
+                    if (YearMonth.from(date).equals(month)) {
+                        hours.merge(item.getLeaveType() == null ? "OTHER" : item.getLeaveType(), allocatedHours,
+                                BigDecimal::add);
+                    }
+                }));
         return hours.entrySet().stream().map(entry -> new AttendanceOverviewView.LeaveTypeValue(
                 entry.getKey(), entry.getValue())).toList();
     }
