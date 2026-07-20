@@ -60,6 +60,7 @@ class EmployeeApplicationServiceImplTest {
     @Mock private OrganizationQueryService organizationQueryService;
     @Mock private OrganizationEmployeeRelationApplicationService relationService;
     @Mock private CurrentUserProvider currentUsers;
+    @Mock private EmployeeDirectoryService employeeDirectoryService;
 
     private EmployeeApplicationServiceImpl service;
 
@@ -67,8 +68,8 @@ class EmployeeApplicationServiceImplTest {
     void setUp() {
         service = new EmployeeApplicationServiceImpl(employeeMapper, personalMapper, workMapper, salaryMapper,
                 salaryHistoryMapper, reusePoolMapper, changeMapper, commandMapper, workHistoryMapper, numberService,
-                crypto, accessGateway, externalGateway, organizationQueryService, currentUsers, relationService,
-                new ObjectMapper());
+                crypto, accessGateway, externalGateway, organizationQueryService, currentUsers, employeeDirectoryService,
+                relationService, new ObjectMapper());
     }
 
     @Test

@@ -6,19 +6,23 @@ import com.flowora.hr.common.exception.BusinessException;
 import com.flowora.hr.modules.organization.constant.OrganizationErrorCode;
 import com.flowora.hr.modules.organization.dto.MergeDepartmentPreviewRequest;
 import com.flowora.hr.modules.organization.dto.MergeDepartmentRequest;
+import com.flowora.hr.modules.organization.dto.MergeEmployeePositionMapping;
 import com.flowora.hr.modules.organization.dto.NodeOrderItem;
 import com.flowora.hr.modules.organization.dto.UpdateNodeOrderRequest;
 import com.flowora.hr.modules.organization.entity.Department;
 import com.flowora.hr.modules.organization.entity.OrganizationNode;
 import com.flowora.hr.modules.organization.entity.OrganizationNodeRelation;
+import com.flowora.hr.modules.organization.entity.Position;
 import com.flowora.hr.modules.organization.enums.OrganizationNodeStatus;
 import com.flowora.hr.modules.organization.enums.OrganizationNodeType;
+import com.flowora.hr.modules.organization.enums.PositionSequence;
 import com.flowora.hr.modules.organization.integration.CurrentOperatorProvider;
 import com.flowora.hr.modules.organization.integration.EmployeeOrganizationGateway;
 import com.flowora.hr.modules.organization.integration.EmployeeSummary;
 import com.flowora.hr.modules.organization.mapper.DepartmentMapper;
 import com.flowora.hr.modules.organization.mapper.OrganizationNodeMapper;
 import com.flowora.hr.modules.organization.mapper.OrganizationNodeRelationMapper;
+import com.flowora.hr.modules.organization.mapper.PositionMapper;
 import com.flowora.hr.modules.organization.service.OrganizationCommandService;
 import com.flowora.hr.modules.organization.service.OrganizationOutboxService;
 import com.flowora.hr.modules.organization.service.OrganizationVersionService;
@@ -50,6 +54,7 @@ public class OrganizationCommandServiceImpl implements OrganizationCommandServic
     private final DepartmentMapper departmentMapper;
     private final OrganizationNodeMapper nodeMapper;
     private final OrganizationNodeRelationMapper relationMapper;
+    private final PositionMapper positionMapper;
     private final OrganizationVersionService versionService;
     private final OrganizationOutboxService outboxService;
     private final EmployeeOrganizationGateway employeeGateway;
@@ -107,7 +112,12 @@ public class OrganizationCommandServiceImpl implements OrganizationCommandServic
         MergeContext context = validateMerge(request.sourceId(), request.targetId());
         return new MergePreviewVO(new MergePreviewVO.DepartmentSummary(context.source().getId(), context.source().getName()),
                 new MergePreviewVO.DepartmentSummary(context.target().getId(), context.target().getName()),
-                context.employeeIds().size(), context.childDepartmentRelations().size(), List.of());
+                context.employeeIds().size(), context.childDepartmentRelations().size(), List.of(),
+                context.employeeIds().stream().map(employeeId -> {
+                    EmployeeSummary summary = context.employeeSummaries().get(employeeId);
+                    return new MergePreviewVO.AffectedEmployee(summary.employeeId(), summary.employeeNo(), summary.name(),
+                            summary.positionId(), summary.positionName(), summary.jobLevel());
+                }).toList());
     }
 
     @Override
@@ -120,9 +130,10 @@ public class OrganizationCommandServiceImpl implements OrganizationCommandServic
             long revision = versionService.lockAndIncrement(operatorId);
             String requestId = "dept-merge-" + request.sourceId() + "-" + request.targetId() + "-" + revision;
             MergeContext context = validateMerge(request.sourceId(), request.targetId(), true);
+            Map<Long, Long> positionMappings = validatePositionMappings(request.employeePositionMappings(), context);
 
             int migrated = employeeGateway.reassignDepartmentForMerge(context.source().getId(), context.target().getId(),
-                    context.employeeIds(), now, requestId);
+                    positionMappings, now, requestId);
             if (migrated != context.employeeIds().size()) {
                 throw new BusinessException(OrganizationErrorCode.ORGANIZATION_DATA_INCONSISTENT,
                         "员工档案实际更新人数与组织关系迁移人数不一致");
@@ -209,7 +220,41 @@ public class OrganizationCommandServiceImpl implements OrganizationCommandServic
             }
         }
         return new MergeContext(source, target, sourceNode, targetNode, sourceRelation, targetRelation,
-                direct, childDepartments, employeeIds, nodes);
+                direct, childDepartments, employeeIds, summaries, nodes);
+    }
+
+    private Map<Long, Long> validatePositionMappings(List<MergeEmployeePositionMapping> mappings,
+                                                     MergeContext context) {
+        List<MergeEmployeePositionMapping> requested = mappings == null ? List.of() : mappings;
+        Map<Long, Long> byEmployee = requested.stream().collect(Collectors.toMap(
+                MergeEmployeePositionMapping::employeeId, MergeEmployeePositionMapping::targetPositionId,
+                (first, duplicate) -> {
+                    throw new BusinessException(OrganizationErrorCode.ORGANIZATION_DATA_INCONSISTENT,
+                            "同一员工只能选择一个目标职位");
+                }, java.util.LinkedHashMap::new));
+        if (!byEmployee.keySet().equals(new LinkedHashSet<>(context.employeeIds()))) {
+            throw new BusinessException(OrganizationErrorCode.ORGANIZATION_DATA_INCONSISTENT,
+                    "请为每位合并员工选择目标部门职位");
+        }
+        Map<Long, Position> targetPositions = new java.util.HashMap<>();
+        for (Long positionId : new LinkedHashSet<>(byEmployee.values())) {
+            Position position = positionMapper.selectById(positionId);
+            if (position == null || !Objects.equals(position.getDepartmentId(), context.target().getId())) {
+                throw new BusinessException(OrganizationErrorCode.POSITION_NOT_FOUND,
+                        "目标职位不存在或不属于目标部门");
+            }
+            targetPositions.put(positionId, position);
+        }
+        for (Map.Entry<Long, Long> mapping : byEmployee.entrySet()) {
+            EmployeeSummary employee = context.employeeSummaries().get(mapping.getKey());
+            Position targetPosition = targetPositions.get(mapping.getValue());
+            if (employee == null || !PositionSequence.parse(targetPosition.getSequence())
+                    .containsLevel(targetPosition.getLevelRange(), employee.jobLevel())) {
+                throw new BusinessException(OrganizationErrorCode.ORGANIZATION_DATA_INCONSISTENT,
+                        "员工职级与目标职位职级范围不兼容");
+            }
+        }
+        return byEmployee;
     }
 
     private void migrateDirectEmployees(MergeContext context, LocalDateTime now, long operatorId) {
@@ -346,6 +391,7 @@ public class OrganizationCommandServiceImpl implements OrganizationCommandServic
                                 OrganizationNodeRelation targetRelation,
                                 List<OrganizationNodeRelation> directRelations,
                                 List<OrganizationNodeRelation> childDepartmentRelations,
-                                List<Long> employeeIds, Map<Long, OrganizationNode> nodes) {
+                                List<Long> employeeIds, Map<Long, EmployeeSummary> employeeSummaries,
+                                Map<Long, OrganizationNode> nodes) {
     }
 }

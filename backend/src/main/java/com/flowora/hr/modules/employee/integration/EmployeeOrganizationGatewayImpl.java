@@ -48,6 +48,14 @@ public class EmployeeOrganizationGatewayImpl implements EmployeeOrganizationGate
  public long countActivePositionReferences(Long positionId){return workMapper.selectCount(new LambdaQueryWrapper<EmployeeWorkInfo>().eq(EmployeeWorkInfo::getPositionId,positionId));}
  @Transactional(propagation = Propagation.REQUIRED)
  public int reassignDepartmentForMerge(Long source,Long target,Collection<Long> employeeIds,LocalDateTime at,String requestId){
+  return reassignDepartmentForMergeInternal(source,target,employeeIds,null,at,requestId);
+ }
+ @Override
+ @Transactional(propagation = Propagation.REQUIRED)
+ public int reassignDepartmentForMerge(Long source,Long target,Map<Long,Long> employeePositionMappings,LocalDateTime at,String requestId){
+  return reassignDepartmentForMergeInternal(source,target,employeePositionMappings.keySet(),employeePositionMappings,at,requestId);
+ }
+ private int reassignDepartmentForMergeInternal(Long source,Long target,Collection<Long> employeeIds,Map<Long,Long> employeePositionMappings,LocalDateTime at,String requestId){
   if(employeeIds.isEmpty())return 0;
   EmployeeCommandRecord replay=commandRecordMapper.selectOne(new LambdaQueryWrapper<EmployeeCommandRecord>()
    .eq(EmployeeCommandRecord::getRequestId,requestId));
@@ -58,10 +66,12 @@ public class EmployeeOrganizationGatewayImpl implements EmployeeOrganizationGate
    .eq(EmployeeWorkInfo::getDepartmentId,source).in(EmployeeWorkInfo::getEmployeeId,uniqueIds));
   if(rows.size()!=uniqueIds.size())throw new BusinessException(EmployeeErrorCode.VERSION_CONFLICT,
    "员工当前归属已变化，无法完成部门合并");
-  for(EmployeeWorkInfo row:rows){
+   for(EmployeeWorkInfo row:rows){
+    Long targetPositionId=employeePositionMappings==null?row.getPositionId():employeePositionMappings.get(row.getEmployeeId());
+    if(targetPositionId==null)throw new BusinessException(EmployeeErrorCode.VERSION_CONFLICT,"Target position is required for department merge");
    EmployeeWorkHistory history=new EmployeeWorkHistory();
    history.setEmployeeId(row.getEmployeeId());history.setOldDeptId(source);history.setNewDeptId(target);
-   history.setOldPositionId(row.getPositionId());history.setNewPositionId(row.getPositionId());
+    history.setOldPositionId(row.getPositionId());history.setNewPositionId(targetPositionId);
    history.setOldJobLevel(row.getJobLevel());history.setNewJobLevel(row.getJobLevel());
    history.setOldReportId(row.getDirectReportId());history.setNewReportId(row.getDirectReportId());
    history.setChangeType(MERGE_CHANGE_TYPE);history.setChangeReason("DEPARTMENT_MERGE");
@@ -70,7 +80,13 @@ public class EmployeeOrganizationGatewayImpl implements EmployeeOrganizationGate
    change.setEmployeeId(row.getEmployeeId());change.setFieldName("departmentId");change.setFieldDesc("所属部门");
    change.setOldValue(String.valueOf(source));change.setNewValue(String.valueOf(target));
    change.setChangeType(MERGE_CHANGE_TYPE);change.setOperatorId(0L);change.setRemark(requestId);changeLogMapper.insert(change);
-   row.setDepartmentId(target);if(workMapper.updateById(row)!=1)throw new BusinessException(EmployeeErrorCode.VERSION_CONFLICT,
+    if(!Objects.equals(row.getPositionId(),targetPositionId)){
+     EmployeeChangeLog positionChange=new EmployeeChangeLog();
+     positionChange.setEmployeeId(row.getEmployeeId());positionChange.setFieldName("positionId");positionChange.setFieldDesc("Position");
+     positionChange.setOldValue(String.valueOf(row.getPositionId()));positionChange.setNewValue(String.valueOf(targetPositionId));
+     positionChange.setChangeType(MERGE_CHANGE_TYPE);positionChange.setOperatorId(0L);positionChange.setRemark(requestId);changeLogMapper.insert(positionChange);
+    }
+    row.setDepartmentId(target);row.setPositionId(targetPositionId);if(workMapper.updateById(row)!=1)throw new BusinessException(EmployeeErrorCode.VERSION_CONFLICT,
      "员工工作信息已变化，无法完成部门合并");
   }
   long verified=workMapper.selectCount(new LambdaQueryWrapper<EmployeeWorkInfo>()

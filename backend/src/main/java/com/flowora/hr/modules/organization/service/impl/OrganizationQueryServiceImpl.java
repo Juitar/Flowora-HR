@@ -231,14 +231,22 @@ public class OrganizationQueryServiceImpl implements OrganizationQueryService {
 
     @Override
     @Transactional(readOnly = true)
-    public Map<Long, String> reportDepartmentNames(Set<Long> departmentIds) {
+    public Map<Long, String> reportDepartmentNames(Set<Long> departmentIds, LocalDateTime effectiveTime) {
         if (departmentIds == null || departmentIds.stream().anyMatch(id -> id == null || id <= 0)) {
             throw new BusinessException(OrganizationErrorCode.ORGANIZATION_DATA_INCONSISTENT,
                     "报表部门 ID 集合不合法");
         }
         if (departmentIds.isEmpty()) return Map.of();
         List<Long> requested = departmentIds.stream().sorted().toList();
-        Map<Long, String> names = departmentMapper.selectBatchIds(requested).stream()
+        LocalDateTime at = effectiveTime == null ? LocalDateTime.now() : effectiveTime;
+        Snapshot snapshot = snapshot(at, new ResolvedDataScope(true, false, Set.of()), effectiveTime != null);
+        Map<Long, String> names = snapshot.nodes().values().stream()
+                .filter(node -> OrganizationNodeType.DEPARTMENT.name().equals(node.getNodeType()))
+                .filter(node -> snapshot.historical() || OrganizationNodeStatus.ACTIVE.name().equals(node.getStatus()))
+                .map(OrganizationNode::getBusinessId)
+                .filter(departmentIds::contains)
+                .map(snapshot.departments()::get)
+                .filter(Objects::nonNull)
                 .collect(Collectors.toMap(Department::getId, Department::getName));
         if (names.size() != requested.size()) {
             throw new BusinessException(OrganizationErrorCode.DEPARTMENT_NOT_FOUND,

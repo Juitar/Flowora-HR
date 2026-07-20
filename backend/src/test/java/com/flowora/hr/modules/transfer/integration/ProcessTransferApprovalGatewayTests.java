@@ -65,6 +65,24 @@ class ProcessTransferApprovalGatewayTests {
         assertThat(runtime.firstTaskProcessed()).isTrue();
     }
 
+    @Test
+    void exposesTerminalApprovalStateAsTheFinalFlowNode() {
+        ProcessApplicationService processes = mock(ProcessApplicationService.class);
+        UserIdentityQueryService identities = mock(UserIdentityQueryService.class);
+        TransferActorProvider actor = mock(TransferActorProvider.class);
+        when(actor.userId()).thenReturn(9L);
+        when(identities.findActiveByUserId(9L)).thenReturn(Optional.of(
+                new UserIdentityQueryService.UserIdentity(9L, 100L, "申请人")));
+        when(processes.detail(eq(1000L), any())).thenReturn(detail("1000", "APPROVED", 2, null,
+                List.of(new ProcessHistoryVO("1", "1", "APPROVE", "HR", null, "RUNNING", "APPROVED", LocalDateTime.now()))));
+
+        ProcessTransferApprovalGateway gateway = new ProcessTransferApprovalGateway(processes, identities, actor);
+
+        assertThat(gateway.runtime(1000L).currentNodeName()).isEqualTo("完成");
+        assertThat(gateway.timeline(1000L)).last().extracting("nodeName", "status")
+                .containsExactly("完成", "APPROVED");
+    }
+
     private ProcessDetailVO detail(String id, String status, int version, ProcessTaskVO task,
                                    List<ProcessHistoryVO> history) {
         return new ProcessDetailVO(id, "TRANSFER_APPROVAL", "EMP_FLOW:12", "调岗审批", null, "申请人",

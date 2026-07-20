@@ -7,6 +7,7 @@ import com.flowora.hr.modules.employee.vo.EmployeeLifecycleSnapshot;
 import com.flowora.hr.modules.employee.vo.LifecycleChangeResult;
 import com.flowora.hr.modules.employee.service.EmployeeApplicationService;
 import com.flowora.hr.modules.employee.service.EmployeeQueryService;
+import com.flowora.hr.modules.employee.dto.CreateEmployeeCommand;
 import com.flowora.hr.modules.organization.integration.EmployeeSummary;
 import com.flowora.hr.modules.organization.service.OrganizationApprovalQueryService;
 import com.flowora.hr.modules.permission.dto.PermissionRecipientAccount;
@@ -86,6 +87,9 @@ class TransferEffectServiceImplTest {
         assertEquals(EffectStatus.SUCCEEDED.name(), fixture.process.getEffectStatus());
         assertEquals(100L, fixture.process.getEmployeeId());
         verify(fixture.employeeService).createEmployee(any());
+        var command = org.mockito.ArgumentCaptor.forClass(CreateEmployeeCommand.class);
+        verify(fixture.employeeService).createEmployee(command.capture());
+        assertEquals("P1", command.getValue().jobLevel());
         verify(fixture.employeeService, never()).syncAccount(any());
         verifyNoInteractions(fixture.notifications);
     }
@@ -284,6 +288,7 @@ class TransferEffectServiceImplTest {
         form.setIdCard("encrypted-id");
         form.setDepartmentId(10L);
         form.setPositionId(20L);
+        form.setJobLevel("P1");
         form.setProbationMonths(3);
         form.setContractType(2);
         form.setBaseSalary(BigDecimal.TEN);
