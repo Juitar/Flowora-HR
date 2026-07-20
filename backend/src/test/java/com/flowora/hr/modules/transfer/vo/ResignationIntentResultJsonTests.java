@@ -25,6 +25,8 @@ class ResignationIntentResultJsonTests {
                 .contains("\"employeeId\":\"" + employeeId + "\"")
                 .contains("\"relatedProcessId\":\"" + processId + "\"")
                 .contains("\"employeeName\":\"Zhang San\"")
-                .contains("\"employeeNo\":\"E2026001\"");
+                .contains("\"employeeNo\":\"E2026001\"")
+                .contains("\"reasonType\":\"PERSONAL_DEVELOPMENT\"")
+                .contains("\"reasonDetail\":\"career change\"");
     }
 }

@@ -377,7 +377,7 @@ export default function ApprovalPage() {
         <label><span>发起时间</span><DatePicker.RangePicker value={draftDateRange}
           onChange={(value) => setDraftDateRange(value as DateRange)} /></label>
         <label className="approval-keyword-filter"><span>关键词搜索</span><Input allowClear prefix={<SearchOutlined />} value={draftKeyword}
-          placeholder="成员、审批单号、流程名称、业务数据" onChange={(event) => setDraftKeyword(event.target.value)} onPressEnter={applyFilters} /></label>
+          placeholder="标题" onChange={(event) => setDraftKeyword(event.target.value)} onPressEnter={applyFilters} /></label>
         <div className="approval-filter-actions"><Button onClick={resetFilters}>重置</Button><Button type="primary" icon={<SearchOutlined />} onClick={applyFilters}>查询</Button></div>
       </div>
     </Card>

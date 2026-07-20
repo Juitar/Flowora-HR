@@ -13,9 +13,12 @@ public record AttendanceOverviewView(
         BigDecimal leaveDays,
         BigDecimal overtimeHours,
         List<StatusValue> statusDistribution,
-        List<DailyAnomalyValue> anomalyTrend
+        List<DailyAnomalyValue> anomalyTrend,
+        List<LeaveTypeValue> leaveTypeDistribution
 ) {
     public record StatusValue(String status, long value) { }
 
     public record DailyAnomalyValue(String date, long value) { }
+
+    public record LeaveTypeValue(String leaveType, BigDecimal hours) { }
 }
