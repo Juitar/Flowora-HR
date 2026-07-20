@@ -1,4 +1,4 @@
-import { Select } from 'antd'
+import { Select, Spin } from 'antd'
 import { useEffect, useMemo, useState } from 'react'
 import { attendanceApi } from '../api/attendanceApi'
 import { useAttendanceQuery } from '../hooks/useAttendanceQuery'
@@ -20,7 +20,7 @@ export function EmployeeCandidateSelect({ value, onChange, mode, departmentIds, 
     setCache((current) => ({ ...current, ...Object.fromEntries(query.state.data!.records.map((item) => [String(item.employeeId), { value: String(item.employeeId), label: `${item.name} / ${item.employeeNo} / ${item.departmentName}` }])) }))
   }, [query.state.data])
   const options = useMemo(() => Object.values(cache), [cache])
-  return <Select showSearch allowClear disabled={disabled} mode={mode} value={Array.isArray(value) ? value.map(String) : value == null ? undefined : String(value)} options={options} filterOption={false} loading={query.state.status === 'loading'} placeholder="搜索姓名、工号或选择员工" onSearch={(next) => { setKeyword(next.trim()); setPage(1); setCache({}) }} onChange={(next) => onChange?.(Array.isArray(next) ? next : next)} onPopupScroll={(event) => { const target = event.currentTarget; if (target.scrollTop + target.clientHeight >= target.scrollHeight - 12 && query.state.data && page * 50 < query.state.data.total) setPage((current) => current + 1) }} notFoundContent={query.state.status === 'loading' ? '加载中…' : query.state.message ?? '没有可选员工'} />
+  return <Select showSearch allowClear disabled={disabled} mode={mode} value={Array.isArray(value) ? value.map(String) : value == null ? undefined : String(value)} options={options} filterOption={false} loading={query.state.status === 'loading'} placeholder="搜索姓名、工号或选择员工" onSearch={(next) => { setKeyword(next.trim()); setPage(1); setCache({}) }} onChange={(next) => onChange?.(Array.isArray(next) ? next : next)} onPopupScroll={(event) => { const target = event.currentTarget; if (target.scrollTop + target.clientHeight >= target.scrollHeight - 12 && query.state.data && page * 50 < query.state.data.total) setPage((current) => current + 1) }} notFoundContent={query.state.status === 'loading' ? <Spin size="small" /> : query.state.message ?? '没有可选员工'} />
 }
 
 export function DepartmentCandidateSelect({ value, onChange, mode = 'multiple' }: {
@@ -36,5 +36,5 @@ export function DepartmentCandidateSelect({ value, onChange, mode = 'multiple' }
     if (!query.state.data) return
     setCache((current) => ({ ...current, ...Object.fromEntries(query.state.data!.records.map((item) => [String(item.departmentId), { value: String(item.departmentId), label: item.departmentName }])) }))
   }, [query.state.data])
-  return <Select showSearch allowClear mode={mode} value={value?.map(String)} options={Object.values(cache)} filterOption={false} loading={query.state.status === 'loading'} placeholder="搜索并选择部门" onSearch={(next) => { setKeyword(next.trim()); setPage(1); setCache({}) }} onChange={(next) => onChange?.(next)} onPopupScroll={(event) => { const target = event.currentTarget; if (target.scrollTop + target.clientHeight >= target.scrollHeight - 12 && query.state.data && page * 50 < query.state.data.total) setPage((current) => current + 1) }} notFoundContent={query.state.status === 'loading' ? '加载中…' : query.state.message ?? '没有可选部门'} />
+  return <Select showSearch allowClear mode={mode} value={value?.map(String)} options={Object.values(cache)} filterOption={false} loading={query.state.status === 'loading'} placeholder="搜索并选择部门" onSearch={(next) => { setKeyword(next.trim()); setPage(1); setCache({}) }} onChange={(next) => onChange?.(next)} onPopupScroll={(event) => { const target = event.currentTarget; if (target.scrollTop + target.clientHeight >= target.scrollHeight - 12 && query.state.data && page * 50 < query.state.data.total) setPage((current) => current + 1) }} notFoundContent={query.state.status === 'loading' ? <Spin size="small" /> : query.state.message ?? '没有可选部门'} />
 }
