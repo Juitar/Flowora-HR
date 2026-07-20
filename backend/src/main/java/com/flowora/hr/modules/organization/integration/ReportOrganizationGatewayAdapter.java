@@ -14,6 +14,6 @@ public class ReportOrganizationGatewayAdapter implements ReportOrganizationGatew
     private final OrganizationQueryService organizations;
     @Override public Map<Long,String> departmentNames(Set<Long> ids, LocalDateTime time, Long requesterId) {
         if (requesterId == null) throw new IllegalStateException("Report caller is required");
-        return organizations.reportDepartmentNames(ids);
+        return organizations.reportDepartmentNames(ids, time);
     }
 }
