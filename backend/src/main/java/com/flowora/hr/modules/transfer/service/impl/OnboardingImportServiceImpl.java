@@ -147,8 +147,19 @@ public class OnboardingImportServiceImpl implements OnboardingImportService {
     }
 
     private String failureSummary(List<String[]> rows) {
-        return rows.stream().filter(row -> "NOT_CREATED".equals(row[1])).findFirst()
-                .map(row -> "第" + row[0] + "行：" + row[3]).orElse(null);
+        StringBuilder summary = new StringBuilder();
+        int failures = 0;
+        for (String[] row : rows) {
+            if (!"NOT_CREATED".equals(row[1])) continue;
+            failures++;
+            String line = "第" + row[0] + "行：" + row[3];
+            if (summary.length() + line.length() + 1 > 480) continue;
+            if (!summary.isEmpty()) summary.append('\n');
+            summary.append(line);
+        }
+        int included = summary.isEmpty() ? 0 : (int) summary.toString().lines().count();
+        if (included < failures) summary.append("\n另有").append(failures - included).append("行失败，请下载完整结果文件。");
+        return summary.isEmpty() ? null : summary.toString();
     }
 
     static String publicMessage(Exception exception) {
