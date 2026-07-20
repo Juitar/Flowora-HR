@@ -1,5 +1,6 @@
 import { CheckOutlined, CloseOutlined, PlusOutlined } from '@ant-design/icons'
 import { Button, DatePicker, Drawer, Form, Input, Modal, Select, Space, Table, Tag, message } from 'antd'
+import dayjs from 'dayjs'
 import { useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { transferApi } from '../api'
@@ -9,10 +10,21 @@ import { TransferState } from '../TransferState'
 import { useTransferQuery } from '../useTransferQuery'
 import type { ResignationIntent } from '../types'
 
+const RESIGNATION_REASON_OPTIONS = [
+  { value: 'PERSONAL_DEVELOPMENT', label: '个人发展' },
+  { value: 'COMPENSATION_BENEFITS', label: '薪酬福利' },
+  { value: 'WORK_ENVIRONMENT', label: '工作环境' },
+  { value: 'FAMILY', label: '家庭因素' },
+  { value: 'HEALTH', label: '健康原因' },
+  { value: 'OTHER', label: '其他' },
+]
+
+const resignationReasonLabel = (value: string) => RESIGNATION_REASON_OPTIONS.find(option => option.value === value)?.label ?? value
+
 export function MyResignationIntentsPage() {
   const [page, setPage] = useState(1); const query = useTransferQuery(signal => transferApi.myIntents(page, signal), [page]); const [open, setOpen] = useState(false); const [form] = Form.useForm()
   const submit = async () => { try { const values = await form.validateFields(); await transferApi.createIntent({ ...values, expectedResignDate: values.expectedResignDate?.format('YYYY-MM-DD') }); message.success('离职意向已提交，等待 HR 处理'); setOpen(false); query.retry() } catch (error) { message.error(error instanceof Error ? error.message : '提交失败') } }
-  return <IntentTable title="我的离职意向" description="仅展示和处理当前登录员工本人的离职意向。" query={query} page={page} setPage={setPage} showNavigation={false} extra={<Button type="primary" icon={<PlusOutlined />} onClick={() => { form.resetFields(); setOpen(true) }}>提交意向</Button>} actions={row => <Button type="link" danger onClick={async () => { try { await transferApi.cancelIntent(row.intentId, row.version); message.success('意向已撤销'); query.retry() } catch (error) { message.error(error instanceof Error ? error.message : '撤销失败') } }}>撤销</Button>}><Drawer title="提交离职意向" width={520} open={open} onClose={() => setOpen(false)} extra={<Button type="primary" onClick={submit}>提交</Button>}><Form form={form} layout="vertical"><Form.Item name="expectedResignDate" label="期望离职日"><DatePicker /></Form.Item><Form.Item name="reasonType" label="原因分类" rules={[{ required: true }]}><Input /></Form.Item><Form.Item name="reasonDetail" label="原因说明"><Input.TextArea rows={4} /></Form.Item><Form.Item name="contactPhone" label="联系手机"><Input /></Form.Item></Form></Drawer></IntentTable>
+  return <IntentTable title="我的离职意向" description="仅展示和处理当前登录员工本人的离职意向。" query={query} page={page} setPage={setPage} showNavigation={false} extra={<Button type="primary" icon={<PlusOutlined />} onClick={() => { form.resetFields(); setOpen(true) }}>提交意向</Button>} actions={row => row.status === 0 ? <Button type="link" danger onClick={async () => { try { await transferApi.cancelIntent(row.intentId, row.version); message.success('意向已撤销'); query.retry() } catch (error) { message.error(error instanceof Error ? error.message : '撤销失败') } }}>撤销</Button> : null}><Drawer title="提交离职意向" width={520} open={open} onClose={() => setOpen(false)} extra={<Button type="primary" onClick={submit}>提交</Button>}><Form form={form} layout="vertical"><Form.Item name="expectedResignDate" label="期望离职日"><DatePicker disabledDate={(date) => date.isBefore(dayjs().startOf('day'))} /></Form.Item><Form.Item name="reasonType" label="离职原因" rules={[{ required: true, message: '请选择离职原因' }]}><Select placeholder="请选择离职原因" options={RESIGNATION_REASON_OPTIONS} /></Form.Item><Form.Item name="reasonDetail" label="原因说明"><Input.TextArea rows={4} /></Form.Item><Form.Item name="contactPhone" label="联系手机"><Input /></Form.Item></Form></Drawer></IntentTable>
 }
 
 export function PendingResignationIntentsPage() {
@@ -22,5 +34,5 @@ export function PendingResignationIntentsPage() {
 }
 
 function IntentTable({ title, description, query, page, setPage, extra, actions, children, showNavigation = true }: { title: string; description: string; query: ReturnType<typeof useTransferQuery<import('../types').PageResult<ResignationIntent>>>; page: number; setPage: (page: number) => void; extra?: ReactNode; actions: (row: ResignationIntent) => ReactNode; children?: ReactNode; showNavigation?: boolean }) {
-  return <TransferShell title={title} description={description} extra={extra} showNavigation={showNavigation}><section className="transfer-workspace"><TransferState status={query.state.status} message={query.state.message} onRetry={query.retry}><Table<ResignationIntent> rowKey="intentId" dataSource={query.state.data?.records ?? []} pagination={{ current: page, pageSize: 20, total: query.state.data?.total ?? 0, showSizeChanger: false, onChange: setPage }} columns={[{ title: '意向单号', dataIndex: 'intentNo' }, { title: '状态', dataIndex: 'statusDesc', render: value => <Tag>{value}</Tag> }, { title: '关联流程', dataIndex: 'relatedProcessId', render: value => value ?? '--' }, { title: '操作', render: (_, row) => actions(row) }]} /></TransferState></section>{children}</TransferShell>
+  return <TransferShell title={title} description={description} extra={extra} showNavigation={showNavigation}><section className="transfer-workspace"><TransferState status={query.state.status} message={query.state.message} onRetry={query.retry}><Table<ResignationIntent> rowKey="intentId" dataSource={query.state.data?.records ?? []} pagination={{ current: page, pageSize: 20, total: query.state.data?.total ?? 0, showSizeChanger: false, onChange: setPage }} columns={[{ title: '意向单号', dataIndex: 'intentNo' }, { title: '离职原因', dataIndex: 'reasonType', render: (value, row) => <Space direction="vertical" size={0}><span>{resignationReasonLabel(value)}</span>{row.reasonDetail ? <span>{row.reasonDetail}</span> : null}</Space> }, { title: '期望离职日', dataIndex: 'expectedResignDate', render: value => value ?? '未填写' }, { title: '状态', dataIndex: 'statusDesc', render: value => <Tag>{value}</Tag> }, { title: '关联流程', dataIndex: 'relatedProcessId', render: value => value ?? '待 HR 处理' }, { title: '操作', render: (_, row) => actions(row) }]} /></TransferState></section>{children}</TransferShell>
 }
