@@ -5,6 +5,7 @@ import com.flowora.hr.modules.permission.entity.SysRole;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
 
 import java.util.List;
 
@@ -59,6 +60,19 @@ public interface SysRoleMapper extends BaseMapper<SysRole> {
 
     @Select("SELECT user_id FROM sys_user_role WHERE role_id=#{roleId} AND is_deleted=0 ORDER BY user_id")
     List<Long> selectUserIdsByRoleId(@Param("roleId") Long roleId);
+
+    @Update("""
+            UPDATE sys_role
+            SET permission_version = permission_version + 1,
+                updater_id = #{operatorId},
+                update_time = NOW()
+            WHERE id = #{roleId}
+              AND permission_version = #{expectedVersion}
+              AND is_deleted = 0
+            """)
+    int advancePermissionVersion(@Param("roleId") Long roleId,
+                                 @Param("expectedVersion") int expectedVersion,
+                                 @Param("operatorId") Long operatorId);
 
     @Select("""
             SELECT DISTINCT r.*
