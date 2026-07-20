@@ -34,7 +34,6 @@ const metricLabels: Record<string, string> = {
   PENDING_APPROVAL_COUNT: '待审批事项',
   ATTENDANCE_ANOMALY_COUNT: '考勤异常人数',
 }
-const qualityLabels: Record<string, string> = { VALID: '可信', DEGRADED: '降级', INVALID: '无效' }
 const money = (value?: number | null) => value == null ? '--' : new Intl.NumberFormat('zh-CN', { style: 'currency', currency: 'CNY' }).format(value)
 const percentage = (value?: number | null) => value == null ? '--' : new Intl.NumberFormat('zh-CN', { style: 'percent', maximumFractionDigits: 2 }).format(value)
 
