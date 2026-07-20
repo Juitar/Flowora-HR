@@ -7,6 +7,7 @@ import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { FloraAgent, type FloraState } from '../../../shared/components/FloraAgent'
 import { aiApi, reconnectAiMessage, streamAiMessage, type AiCapabilities, type AiDraft, type AiMessage, type AiSession, type AiStreamEvent, type AiTodos } from '../api'
+import { isAllowedAiRoute as isAllowedRoute } from '../routeGuard'
 import { createAiSendGate } from '../sendGate'
 import { acceptAiSequence } from '../streamSequence'
 import { buildAiPageContext } from '../pageContextRegistry'
@@ -385,11 +386,6 @@ function aiErrorText(code?: string): string {
   if (code === 'AI_REQUEST_ERROR') return '当前请求未能完成，请稍后重试'
   if (code === 'AI_GATEWAY_ERROR') return 'AI 服务暂时不可用，请稍后重试'
   return code ? `生成失败：${code}` : '生成失败'
-}
-
-function isAllowedRoute(route: string): boolean {
-  return ['/dashboard', '/profile', '/approvals', '/attendance', '/me/attendance', '/salary', '/reports', '/organization', '/system', '/hr/flows']
-    .some((prefix) => route === prefix || route.startsWith(`${prefix}/`))
 }
 
 function asActions(value: unknown): AssistantAction[] {
