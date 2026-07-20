@@ -56,7 +56,7 @@ public enum PositionSequence {
         validateLevelRange(levelRange);
         Matcher range = LEVEL_RANGE.matcher(levelRange);
         Matcher level = LEVEL.matcher(jobLevel == null ? "" : jobLevel);
-        if (!level.matches() || !name().equals(level.group(1))) {
+        if (!range.matches() || !level.matches() || !name().equals(level.group(1))) {
             return false;
         }
         try {
