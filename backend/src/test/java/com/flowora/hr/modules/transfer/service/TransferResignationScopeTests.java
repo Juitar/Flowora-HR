@@ -37,6 +37,8 @@ import static org.mockito.Mockito.when;
 class TransferResignationScopeTests {
     @Mock private ResignationHierarchyGuard resignationHierarchyGuard;
     @Mock private ResignationHandoverGuard resignationHandoverGuard;
+    @Mock private CeoEmploymentGuard ceoEmploymentGuard;
+    @Mock private ResignationPendingTaskGuard resignationPendingTaskGuard;
     @Mock private TransferProcessMapper processMapper;
     @Mock private TransferOnboardingMapper onboardingMapper;
     @Mock private TransferRegularizationMapper regularizationMapper;
