@@ -5,11 +5,13 @@ import com.flowora.hr.modules.employee.mapper.EmployeeIoTaskMapper;
 import com.flowora.hr.modules.employee.service.impl.EmployeeOnboardingImportTaskServiceImpl;
 import com.flowora.hr.modules.file.dto.StoreGeneratedFileCommand;
 import com.flowora.hr.modules.file.service.FileIntegrationApplicationService;
+import com.flowora.hr.common.exception.BusinessException;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockMultipartFile;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
@@ -48,5 +50,18 @@ class EmployeeOnboardingImportTaskServiceImplTest {
 
         assertThat(task.getStatus()).isEqualTo("FAILED");
         assertThat(task.getErrorSummary()).contains("第2行：目标部门或职位不存在", "第3行：手机号已存在");
+    }
+
+    @Test
+    void allowsOwnerAndAdministratorButRejectsOtherUsers() {
+        EmployeeIoTaskMapper tasks = mock(EmployeeIoTaskMapper.class);
+        FileIntegrationApplicationService files = mock(FileIntegrationApplicationService.class);
+        EmployeeOnboardingImportTaskServiceImpl service = new EmployeeOnboardingImportTaskServiceImpl(tasks, files);
+        EmployeeIoTask task = new EmployeeIoTask(); task.setTaskId("onboard_test"); task.setTaskType("ONBOARD_IMPORT"); task.setOperatorId(9L);
+        when(tasks.selectOne(any())).thenReturn(task);
+
+        assertThat(service.task("onboard_test", 9L, false).taskId()).isEqualTo("onboard_test");
+        assertThatThrownBy(() -> service.task("onboard_test", 10L, false)).isInstanceOf(BusinessException.class);
+        assertThat(service.task("onboard_test", 10L, true).taskId()).isEqualTo("onboard_test");
     }
 }
