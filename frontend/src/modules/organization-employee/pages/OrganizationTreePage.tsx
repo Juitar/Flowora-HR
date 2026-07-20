@@ -1,6 +1,5 @@
 import { DeleteOutlined, EditOutlined, MergeCellsOutlined, PlusOutlined, ReloadOutlined, RetweetOutlined, UserSwitchOutlined } from '@ant-design/icons'
 import { Alert, Button, Descriptions, Drawer, Form, Input, InputNumber, Modal, Popconfirm, Select, Space, Radio, Tree, message } from 'antd'
-import type { DataNode } from 'antd/es/tree'
 import type { Key } from 'react'
 import { OrganizationChart, type OrganizationChartNodeData } from '../components/OrganizationChart'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -21,7 +20,7 @@ function isJobLevelCompatible(jobLevel: string | null | undefined, position: Pos
     && Number(level[2]) >= Number(range[2]) && Number(level[2]) <= Number(range[3])
 }
 
-const toNode = (item: OrganizationNode): any => ({
+const toNode = (item: OrganizationNode): OrganizationChartNodeData => ({
   key: item.nodeId,
   title: (
     <span
@@ -301,7 +300,7 @@ export default function OrganizationTreePage() {
       setSaving(false);
     }
   };
-  const loadChildren = async (node: OrganizationChartNodeData) => {
+  const loadChildren = async (node: { key: Key }) => {
     const current = flattenNodes(sourceNodes).find(
       (item) => item.nodeId === String(node.key),
     );

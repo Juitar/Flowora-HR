@@ -40,12 +40,6 @@ public class OrganizationApprovalQueryServiceImpl implements OrganizationApprova
 
     @Override
     @Transactional(readOnly = true)
-    public DepartmentManagerRef humanResourcesManager() {
-        return departmentManagerByCode(HUMAN_RESOURCES_DEPARTMENT_CODE);
-    }
-
-    @Override
-    @Transactional(readOnly = true)
     public List<DepartmentManagerRef> departmentManagerHierarchy(Long departmentId) {
         Department current = departmentId == null ? null : departments.selectById(departmentId);
         if (current == null) {
@@ -58,6 +52,12 @@ public class OrganizationApprovalQueryServiceImpl implements OrganizationApprova
             current = current.getParentId() == null ? null : departments.selectById(current.getParentId());
         }
         return List.copyOf(hierarchy);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public DepartmentManagerRef humanResourcesManager() {
+        return departmentManagerByCode(HUMAN_RESOURCES_DEPARTMENT_CODE);
     }
 
     private DepartmentManagerRef managerRef(Department department) {

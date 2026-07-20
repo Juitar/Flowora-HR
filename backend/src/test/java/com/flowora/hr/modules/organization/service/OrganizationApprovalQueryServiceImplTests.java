@@ -34,18 +34,6 @@ class OrganizationApprovalQueryServiceImplTests {
     }
 
     @Test
-    void resolvesTheHumanResourcesManagerUsingTheCurrentTwoDigitDepartmentCode() {
-        DepartmentMapper departments = mock(DepartmentMapper.class);
-        Department humanResources = new Department();
-        humanResources.setId(5L);
-        humanResources.setManagerId(501L);
-        when(departments.selectOne(any())).thenReturn(humanResources);
-
-        assertThat(new OrganizationApprovalQueryServiceImpl(departments).humanResourcesManager())
-                .isEqualTo(new OrganizationApprovalQueryService.DepartmentManagerRef(5L, 501L));
-    }
-
-    @Test
     void returnsManagerHierarchyFromDepartmentToRoot() {
         DepartmentMapper departments = mock(DepartmentMapper.class);
         Department child = department(20L, 10L, null);
@@ -56,6 +44,18 @@ class OrganizationApprovalQueryServiceImplTests {
         assertThat(new OrganizationApprovalQueryServiceImpl(departments).departmentManagerHierarchy(20L))
                 .containsExactly(new OrganizationApprovalQueryService.DepartmentManagerRef(20L, null),
                         new OrganizationApprovalQueryService.DepartmentManagerRef(10L, 3001L));
+    }
+
+    @Test
+    void resolvesTheHumanResourcesManagerUsingTheCurrentTwoDigitDepartmentCode() {
+        DepartmentMapper departments = mock(DepartmentMapper.class);
+        Department humanResources = new Department();
+        humanResources.setId(5L);
+        humanResources.setManagerId(501L);
+        when(departments.selectOne(any())).thenReturn(humanResources);
+
+        assertThat(new OrganizationApprovalQueryServiceImpl(departments).humanResourcesManager())
+                .isEqualTo(new OrganizationApprovalQueryService.DepartmentManagerRef(5L, 501L));
     }
 
     private Department department(Long id, Long parentId, Long managerId) {
