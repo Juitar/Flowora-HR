@@ -1,7 +1,7 @@
 import { Chart } from '@antv/g2'
-import { Empty } from 'antd'
 import { useEffect, useRef } from 'react'
 import type { SalaryOverview } from '../types/salary'
+import { FloworaEmptyState } from '../../../shared/components/FloworaEmptyState'
 
 const statusLabels: Record<string, string> = {
   DRAFT: '草稿', CALCULATING: '计算中', RETRYING: '自动重试', CALCULATED: '已计算', APPROVING: '审批中',
@@ -15,7 +15,7 @@ export function SalaryStatusChart({ data }: { data: SalaryOverview['statusDistri
   useEffect(() => {
     if (!ref.current || !data.length) return
     ref.current.innerHTML = ''
-    const source = data.map((item) => ({ label: statusLabels[item.status] ?? item.status, value: item.count }))
+    const source = data.map((item) => ({ label: statusLabels[item.status] ?? '其他', value: item.count }))
     const chart = new Chart({ container: ref.current, autoFit: true, height: 250 })
     chart.coordinate({ type: 'theta', innerRadius: 0.66 })
     chart.interval().data(source).transform({ type: 'stackY' }).encode('y', 'value').encode('color', 'label')
@@ -25,7 +25,7 @@ export function SalaryStatusChart({ data }: { data: SalaryOverview['statusDistri
     chart.render()
     return () => { chart.destroy() }
   }, [data])
-  return data.length ? <div ref={ref} className="salary-overview-chart" aria-label="薪资批次状态分布图" /> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="本月暂无薪资批次" />
+  return data.length ? <div ref={ref} className="salary-overview-chart" aria-label="薪资批次状态分布图" /> : <FloworaEmptyState title="本月暂无薪资批次" variant="data" />
 }
 
 export function SalaryNetTrendChart({ data }: { data: SalaryOverview['netSalaryTrend'] }) {
@@ -34,11 +34,13 @@ export function SalaryNetTrendChart({ data }: { data: SalaryOverview['netSalaryT
     if (!ref.current || !data.length) return
     ref.current.innerHTML = ''
     const chart = new Chart({ container: ref.current, autoFit: true, height: 250 })
+    chart.axis('x', { title: '月份' })
+    chart.axis('y', { title: '实发金额（元）' })
     chart.line().data(data).encode('x', 'month').encode('y', 'value').style('stroke', '#7568df').style('lineWidth', 3)
       .tooltip({ items: [{ channel: 'y', name: '实发合计' }] }).animate(reducedMotion() ? false : { enter: { type: 'fadeIn' } })
-    chart.point().data(data).encode('x', 'month').encode('y', 'value').style('fill', '#7568df').style('r', 4).animate(false)
+    chart.point().data(data).encode('x', 'month').encode('y', 'value').style('fill', '#7568df').style('r', 4).tooltip(false).animate(false)
     chart.render()
     return () => { chart.destroy() }
   }, [data])
-  return data.length ? <div ref={ref} className="salary-overview-chart" aria-label="近六个月实发金额趋势图" /> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无历史薪资结果" />
+  return data.length ? <div ref={ref} className="salary-overview-chart" aria-label="近六个月实发金额趋势图" /> : <FloworaEmptyState title="暂无历史薪资结果" variant="records" />
 }

@@ -24,6 +24,17 @@ public interface EmployeeOrganizationGateway {
     int reassignDepartmentForMerge(Long sourceDepartmentId, Long targetDepartmentId,
                                    Collection<Long> employeeIds, LocalDateTime effectiveTime, String requestId);
 
+    /**
+     * Reassigns the department and the explicitly selected target position atomically in the employee module.
+     * The legacy overload remains for backwards compatibility with existing integrations.
+     */
+    default int reassignDepartmentForMerge(Long sourceDepartmentId, Long targetDepartmentId,
+                                           Map<Long, Long> employeePositionMappings,
+                                           LocalDateTime effectiveTime, String requestId) {
+        return reassignDepartmentForMerge(sourceDepartmentId, targetDepartmentId,
+                employeePositionMappings.keySet(), effectiveTime, requestId);
+    }
+
     default EmployeeDepartmentMergeResult reassignDepartmentForMergeResult(Long sourceDepartmentId,
             Long targetDepartmentId, Collection<Long> employeeIds, LocalDateTime effectiveTime, String requestId) {
         return new EmployeeDepartmentMergeResult(reassignDepartmentForMerge(sourceDepartmentId, targetDepartmentId,

@@ -41,4 +41,23 @@ class ProcessDefinitionRegistryTests {
                 "LEAVE_APPROVAL", "DIRECT_MANAGER,SELF_SELECTED_APPROVER"))
                 .isInstanceOf(BusinessException.class);
     }
+
+    @Test
+    void endsNewResignationRoutesWithHrButRestoresLegacyCeoSnapshots() {
+        assertThat(definitions.require("RESIGN_APPROVAL").nodes())
+                .extracting(ApprovalNodeDefinition::key)
+                .containsExactly("DIRECT_MANAGER", "HR_REVIEW");
+        assertThat(definitions.require("RESIGNATION").nodes())
+                .extracting(ApprovalNodeDefinition::key)
+                .containsExactly("DIRECT_MANAGER", "HR_REVIEW");
+
+        assertThat(definitions.restore("RESIGN_APPROVAL",
+                "DIRECT_MANAGER,HR_REVIEW,CEO_REVIEW").nodes())
+                .extracting(ApprovalNodeDefinition::key)
+                .containsExactly("DIRECT_MANAGER", "HR_REVIEW", "CEO_REVIEW");
+        assertThat(definitions.restore("RESIGNATION",
+                "DIRECT_MANAGER,HR_REVIEW,CEO_REVIEW").nodes())
+                .extracting(ApprovalNodeDefinition::key)
+                .containsExactly("DIRECT_MANAGER", "HR_REVIEW", "CEO_REVIEW");
+    }
 }

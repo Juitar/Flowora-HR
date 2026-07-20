@@ -1,7 +1,8 @@
 import { useEffect, useRef } from 'react'
 import { Chart } from '@antv/g2'
-import { Alert, Card, Col, Divider, Empty, Row, Select, Skeleton, Space, Statistic, Tag, Typography } from 'antd'
+import { Alert, Card, Col, Divider, Row, Select, Skeleton, Space, Statistic, Tag, Typography } from 'antd'
 import type { ProcessStatisticsSummary, ProcessStatisticsTrend } from '../types'
+import { FloworaEmptyState } from '../../../shared/components/FloworaEmptyState'
 
 interface ApprovalStatisticsPanelProps {
   days: number
@@ -24,6 +25,16 @@ const statusColor: Record<string, string> = {
   CANCELLED: 'default', TERMINATED: 'default',
 }
 
+type ApprovalTrendDatum = { date: string; value: number; series: string }
+
+export function approvalTrendTooltipTitle(datum: ApprovalTrendDatum) {
+  return `日期：${datum.date}`
+}
+
+export function approvalTrendTooltipItem(datum: ApprovalTrendDatum) {
+  return { name: datum.series, value: `${datum.value} 次` }
+}
+
 function ApprovalTrendChart({ trend }: { trend: ProcessStatisticsTrend }) {
   const containerRef = useRef<HTMLDivElement>(null)
 
@@ -43,6 +54,7 @@ function ApprovalTrendChart({ trend }: { trend: ProcessStatisticsTrend }) {
       .encode('color', 'series')
       .scale('color', { range: ['#687BFF', '#65D6BE'] })
       .style('lineWidth', 2.5)
+      .tooltip({ title: approvalTrendTooltipTitle, items: [approvalTrendTooltipItem] })
       .animate('enter', { type: 'fadeIn' })
     chart
       .point()
@@ -52,6 +64,7 @@ function ApprovalTrendChart({ trend }: { trend: ProcessStatisticsTrend }) {
       .encode('color', 'series')
       .scale('color', { range: ['#687BFF', '#65D6BE'] })
       .style('r', 2.5)
+      .tooltip(false)
     chart.render()
     return () => chart.destroy()
   }, [trend])
@@ -92,7 +105,7 @@ export function ApprovalStatisticsPanel({ days, summary, trend, loading, error, 
         <Col xs={24} lg={16}>
           <Typography.Title level={5}>活动趋势</Typography.Title>
           {trend && trend.points.length > 0 ? <ApprovalTrendChart trend={trend} />
-            : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无趋势数据" />}
+            : <FloworaEmptyState title="暂无趋势数据" />}
         </Col>
         <Col xs={24} lg={8}>
           <Space direction="vertical" size="large" style={{ width: '100%' }}>

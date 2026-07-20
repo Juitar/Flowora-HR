@@ -1,12 +1,12 @@
 import { EditOutlined, PlusOutlined, ReloadOutlined } from '@ant-design/icons'
-import { Alert, Button, Card, Drawer, Empty, Form, Input, Select, Skeleton, Space, Switch, Table, Tag, Typography, message } from 'antd'
+import { Alert, Button, Card, Drawer, Form, Input, Select, Space, Switch, Table, Tag, Typography, message } from 'antd'
 import type { ColumnsType } from 'antd/es/table'
 import { useCallback, useEffect, useState } from 'react'
 import { useAuthStore } from '../../auth/store'
 import { ApiError } from '../../../shared/http/client'
-import emptyNoConfig from '../../../assets/illustrations/empties/empty-no-config.svg?url'
 import { systemApi, type NotificationChannel, type NotificationTemplate, type NotificationTemplatePayload } from '../api'
 import { SystemPageHeader } from './SystemPageHeader'
+import { FloworaState, type RemoteStatus } from '../../../shared/components/FloworaState'
 
 const channelOptions: Array<{ value: NotificationChannel; label: string }> = [
   { value: 'IN_APP', label: '站内信' },
@@ -27,6 +27,14 @@ export default function NotificationTemplatePage() {
   useEffect(() => { if (allowed) void load() }, [allowed, load])
 
   if (!allowed) return <SystemPermissionDenied title="通知模板" />
+  const pageStatus: RemoteStatus = error
+    ? 'error'
+    : templates === null
+      ? 'loading'
+      : templates.length === 0
+        ? 'empty'
+        : 'success'
+
   const columns: ColumnsType<NotificationTemplate> = [
     { title: '模板编码', dataIndex: 'templateCode', width: 190 },
     { title: '名称', dataIndex: 'templateName', width: 160 },
@@ -39,7 +47,9 @@ export default function NotificationTemplatePage() {
   return <main className="system-page">
     <SystemPageHeader title="通知模板" description="维护已确认的站内信与邮件模板，保存后由后续业务通知使用。" />
     <Card className="workspace-card" extra={<Space><Button type="primary" icon={<PlusOutlined />} onClick={() => setEditing('new')}>新增模板</Button><Button icon={<ReloadOutlined />} onClick={() => void load()}>刷新</Button></Space>}>
-      {error ? <Alert type="error" showIcon message="加载失败" description={error} action={<Button size="small" onClick={() => void load()}>重试</Button>} /> : templates === null ? <Skeleton active /> : <Table rowKey="id" columns={columns} dataSource={templates} pagination={false} scroll={{ x: 980 }} locale={{ emptyText: <Empty image={<img src={emptyNoConfig} alt="" />} description="暂无通知模板" /> }} />}
+      <FloworaState status={pageStatus} message={error ?? undefined} onRetry={() => void load()} emptyTitle="暂无通知模板" emptyVariant="config">
+        {templates && <Table rowKey="id" columns={columns} dataSource={templates} pagination={false} scroll={{ x: 980 }} />}
+      </FloworaState>
     </Card>
     <TemplateDrawer value={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); void load() }} />
   </main>

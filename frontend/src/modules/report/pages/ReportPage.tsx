@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Alert, Button, Card, DatePicker, Empty, Segmented, Select, Space, Statistic, Table, Tag } from 'antd'
+import { Alert, Button, Card, DatePicker, Segmented, Select, Space, Statistic, Table, Tag } from 'antd'
 import { BarChartOutlined, DownloadOutlined, EyeOutlined, ReloadOutlined, SafetyCertificateOutlined } from '@ant-design/icons'
 import dayjs from 'dayjs'
 import { useSearchParams } from 'react-router-dom'
@@ -11,6 +11,8 @@ import { DynamicReportTable } from '../components/DynamicReportTable'
 import { TrendChart } from '../components/TrendChart'
 import { QualityDrawer } from '../components/QualityDrawer'
 import { ExportDrawer } from '../components/ExportDrawer'
+import { FloworaEmptyState } from '../../../shared/components/FloworaEmptyState'
+import { availableReportOptions } from '../components/exportOptions'
 import { reportApi } from '../api/reportApi'
 import { useReportQuery } from '../hooks/useReportQuery'
 import type { DepartmentRow, HrDashboardData, Identifier, QualityResponse, ReportTableData, ReportView } from '../types/report'
@@ -24,24 +26,32 @@ const views: Array<{ value: ReportView; label: string; permission: string }> = [
   { value: 'salary', label: '薪资成本', permission: 'report:salary:export' },
   { value: 'decision', label: '决策看板', permission: 'report:decision:view' },
 ]
-const metricLabels: Record<string, string> = { activeEmployeeCount: '在职人数', newEmployeeCount: '本月入职', effectiveDepartureCount: '本月离职', attendanceRate: '出勤率', pendingApprovalCount: '我的待审批', departmentCount: '授权部门数' }
+const metricLabels: Record<string, string> = {
+  ACTIVE_EMPLOYEE_COUNT: '在职人数',
+  PROBATION_COUNT: '试用期员工',
+  NEW_EMPLOYEE_COUNT: '本月入职',
+  LEAVE_EMPLOYEE_COUNT: '本月离职',
+  PENDING_APPROVAL_COUNT: '待审批事项',
+  ATTENDANCE_ANOMALY_COUNT: '考勤异常人数',
+}
+const qualityLabels: Record<string, string> = { VALID: '可信', DEGRADED: '降级', INVALID: '无效' }
 const money = (value?: number | null) => value == null ? '--' : new Intl.NumberFormat('zh-CN', { style: 'currency', currency: 'CNY' }).format(value)
 const percentage = (value?: number | null) => value == null ? '--' : new Intl.NumberFormat('zh-CN', { style: 'percent', maximumFractionDigits: 2 }).format(value)
 
 function HrView({ month }: { month: string }) {
   const query = useReportQuery((signal) => reportApi.hr(month, signal), [month])
   const response = query.state.data
-  return <ReportState status={query.state.status} message={query.state.message} onRetry={query.retry}>{response && <><QualityBanner response={response} />{response.data ? <section className="report-metric-grid">{Object.entries((response.data as HrDashboardData).metrics).map(([key, value]) => <Card key={key} bordered={false}><span>{metricLabels[key] ?? key}</span><Statistic value={value} suffix={key.toLowerCase().includes('rate') ? '%' : undefined} /></Card>)}</section> : <InvalidData response={response} />}</>}</ReportState>
+  return <ReportState status={query.state.status} message={query.state.message} onRetry={query.retry}>{response && <><QualityBanner response={response} />{response.data ? <section className="report-metric-grid">{Object.entries((response.data as HrDashboardData).metrics).map(([key, value]) => <Card key={key} bordered={false}><span>{metricLabels[key] ?? '其他指标'}</span><Statistic value={value} suffix={key.endsWith('_RATE') ? '%' : undefined} /></Card>)}</section> : <InvalidData response={response} />}</>}</ReportState>
 }
 
 function InvalidData<T>({ response }: { response: QualityResponse<T> }) {
   const scopeMissing = response.qualityMessage?.includes('授权部门范围')
   if (scopeMissing) return <div className="report-invalid"><Alert showIcon type="warning" message="授权部门范围尚未就绪" description="当前账号已进入报表模块，但组织数据范围尚未返回可统计部门。系统未读取全公司数据，也不会用模拟指标补齐。" /></div>
-  return <div className="report-invalid"><Empty description={response.qualityMessage || '当前报表数据不可信，未返回聚合结果'} /></div>
+  return <div className="report-invalid"><FloworaEmptyState title="报表暂不可用" description={response.qualityMessage || '当前报表数据不可信，未返回聚合结果'} /></div>
 }
 
 function DepartmentTable({ rows }: { rows: DepartmentRow[] }) {
-  return <Table<DepartmentRow> rowKey={(row) => String(row.departmentId)} dataSource={rows} columns={[{ title: '部门 ID', dataIndex: 'departmentId', fixed: 'left', render: (value) => String(value) }, { title: '员工数', dataIndex: 'employeeCount' }, { title: '出勤率', dataIndex: 'attendanceRate', render: (value) => percentage(value) }, { title: '迟到/早退', render: (_, row) => `${row.lateCount ?? 0} / ${row.earlyLeaveCount ?? 0}` }, { title: '请假人数', dataIndex: 'leaveRequestEmployeeCount' }, { title: '旷工天数', dataIndex: 'absenceDays' }, { title: '加班小时', dataIndex: 'overtimeHours' }, { title: '实际成本', dataIndex: 'salaryCost', align: 'right', render: (value) => <SensitiveAmount value={value} formatter={money} /> }, { title: '人均薪资', dataIndex: 'averageSalary', align: 'right', render: (value) => <SensitiveAmount value={value} formatter={money} /> }, { title: '质量', dataIndex: 'qualityStatus', render: (value) => <Tag color={value === 'VALID' ? 'success' : value === 'INVALID' ? 'error' : 'warning'}>{value}</Tag> }]} pagination={{ pageSize: 20 }} scroll={{ x: 1200 }} />
+  return <Table<DepartmentRow> rowKey={(row) => String(row.departmentId)} dataSource={rows} columns={[{ title: '部门 ID', dataIndex: 'departmentId', fixed: 'left', render: (value) => String(value) }, { title: '员工数', dataIndex: 'employeeCount' }, { title: '出勤率', dataIndex: 'attendanceRate', render: (value) => percentage(value) }, { title: '迟到/早退', render: (_, row) => `${row.lateCount ?? 0} / ${row.earlyLeaveCount ?? 0}` }, { title: '请假人数', dataIndex: 'leaveRequestEmployeeCount' }, { title: '旷工天数', dataIndex: 'absenceDays' }, { title: '加班小时', dataIndex: 'overtimeHours' }, { title: '实际成本', dataIndex: 'salaryCost', align: 'right', render: (value) => <SensitiveAmount value={value} formatter={money} /> }, { title: '人均薪资', dataIndex: 'averageSalary', align: 'right', render: (value) => <Tag color={value === 'VALID' ? 'success' : value === 'INVALID' ? 'error' : 'warning'}>{qualityLabels[String(value)] ?? '未知'}</Tag> }]} pagination={{ pageSize: 20 }} scroll={{ x: 1200 }} />
 }
 
 function DepartmentView({ month }: { month: string }) {
@@ -68,7 +78,7 @@ function DecisionView({ month }: { month: string }) {
   const { revealed } = useAmountPrivacy()
   const query = useReportQuery((signal) => reportApi.decision(month, signal), [month])
   const response = query.state.data
-  return <ReportState status={query.state.status} message={query.state.message} onRetry={query.retry}>{response && <><QualityBanner response={response} />{response.data ? <><section className="report-decision-metrics"><Card bordered={false}><span>总人力成本·{response.data.costCaliber}</span><strong><SensitiveAmount value={response.data.totalLaborCost} formatter={money} /></strong></Card><Card bordered={false}><span>异常薪资批次</span><strong>{response.data.abnormalSalaryBatchCount}</strong></Card></section><section className="report-chart-grid"><Card title="薪资成本趋势" bordered={false}>{revealed ? <TrendChart data={response.data.salaryTrend} valueFormatter={money} /> : <div className="report-private-chart"><EyeOutlined /><span>金额已隐藏</span><small>点击页面右上角“显示金额”查看趋势</small></div>}</Card><Card title="员工数趋势" bordered={false}><TrendChart data={response.data.employeeTrend} color="#65D6BE" valueFormatter={(value) => `${value} 人`} /></Card></section><Card className="report-department-costs" title="部门实际成本" bordered={false}><DepartmentTable rows={response.data.departmentCosts} /></Card></> : <InvalidData response={response} />}</>}</ReportState>
+  return <ReportState status={query.state.status} message={query.state.message} onRetry={query.retry}>{response && <><QualityBanner response={response} />{response.data ? <><section className="report-decision-metrics"><Card bordered={false}><span>总人力成本·{response.data.costCaliber}</span><strong><SensitiveAmount value={response.data.totalLaborCost} formatter={money} /></strong></Card><Card bordered={false}><span>异常薪资批次</span><strong>{response.data.abnormalSalaryBatchCount}</strong></Card></section><section className="report-chart-grid"><Card title="薪资成本趋势" bordered={false}>{revealed ? <TrendChart data={response.data.salaryTrend} seriesName="薪资成本" valueFormatter={money} /> : <div className="report-private-chart"><EyeOutlined /><span>金额已隐藏</span><small>点击页面右上角“显示金额”查看趋势</small></div>}</Card><Card title="员工数趋势" bordered={false}><TrendChart data={response.data.employeeTrend} color="#65D6BE" seriesName="员工人数" valueFormatter={(value) => `${value} 人`} /></Card></section><Card className="report-department-costs" title="部门实际成本" bordered={false}><DepartmentTable rows={response.data.departmentCosts} /></Card></> : <InvalidData response={response} />}</>}</ReportState>
 }
 
 function ReportPageContent() {
@@ -83,11 +93,7 @@ function ReportPageContent() {
   const [qualityOpen, setQualityOpen] = useState(false)
   const [exportOpen, setExportOpen] = useState(Boolean(taskId))
   const canViewQuality = permissions.includes('report:data-quality:view')
-  const canExport = Boolean(view && (
-    (view === 'hr' && permissions.includes('report:hr:view'))
-    || (view === 'attendance' && permissions.includes('report:attendance:export'))
-    || (view === 'salary' && permissions.includes('report:salary:export'))
-  ))
+  const canExport = availableReportOptions(permissions).length > 0
   const update = (values: Record<string, string | undefined>) => { const next = new URLSearchParams(search); Object.entries(values).forEach(([key, value]) => value ? next.set(key, value) : next.delete(key)); setSearch(next, { replace: true }) }
   useEffect(() => {
     if (!view || rawView === view) return

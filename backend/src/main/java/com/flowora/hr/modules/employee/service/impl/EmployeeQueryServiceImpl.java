@@ -4,6 +4,8 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.flowora.hr.common.exception.BusinessException;
 import com.flowora.hr.common.result.PageResult;
+import com.flowora.hr.common.security.CurrentUser;
+import com.flowora.hr.common.security.CurrentUserProvider;
 import com.flowora.hr.modules.employee.constant.EmployeeErrorCode;
 import com.flowora.hr.modules.employee.crypto.EmployeeCryptoService;
 import com.flowora.hr.modules.employee.crypto.SensitiveMasker;
@@ -37,6 +39,7 @@ public class EmployeeQueryServiceImpl implements EmployeeQueryService {
     private final EmployeeAccessGateway accessGateway;
     private final EmployeeCryptoService crypto;
     private final OrganizationEmployeeRelationQueryService relationQueryService;
+    private final CurrentUserProvider currentUsers;
 
     public EmployeePageVO page(EmployeeListQuery q) {
         if (q.page() < 1 || q.pageSize() < 1 || q.pageSize() > 200 || !SORTS.contains(q.sortField()) || !Set.of("ASC", "DESC").contains(q.sortOrder())) throw new BusinessException(EmployeeErrorCode.ENUM_INVALID, "Invalid paging or sorting parameters");
@@ -59,6 +62,26 @@ public class EmployeeQueryServiceImpl implements EmployeeQueryService {
         return new EmployeeDetailVO(e.getId(), e.getEmployeeNo(), e.getUserId(), e.getAccountStatus(), e.getStatus(), e.getHireDate(), e.getHireType(), e.getVersion(), pv, wv, sv);
     }
 
+    /** Exported personal-center contract. It is intentionally separate from directory detail authorization. */
+    public EmployeeDetailVO detailSelf(Long id) {
+        CurrentUser current = currentUsers.currentUser();
+        if (current == null || current.employeeId() == null || !Objects.equals(current.employeeId(), id)) {
+            throw new BusinessException(EmployeeErrorCode.ACCESS_FORBIDDEN, "Only the current employee profile may be viewed");
+        }
+        Employee e = required(id);
+        EmployeePersonalInfo p = personalMapper.selectOne(new LambdaQueryWrapper<EmployeePersonalInfo>()
+                .eq(EmployeePersonalInfo::getEmployeeId, id));
+        EmployeeWorkInfo w = workMapper.selectOne(new LambdaQueryWrapper<EmployeeWorkInfo>()
+                .eq(EmployeeWorkInfo::getEmployeeId, id));
+        var pv = p == null ? null : new EmployeeDetailVO.PersonalInfo(
+                p.getName(), p.getGender(), p.getPhone(), p.getEmail(), null, p.getBirthday(),
+                null, p.getCurrentAddress(), p.getEmergencyContact(), p.getEmergencyPhone());
+        var wv = w == null ? null : new EmployeeDetailVO.WorkInfo(w.getDepartmentId(), w.getPositionId(),
+                w.getJobLevel(), w.getDirectReportId(), w.getWorkLocation(), w.getEffectiveStartDate());
+        return new EmployeeDetailVO(e.getId(), e.getEmployeeNo(), null, e.getAccountStatus(), e.getStatus(),
+                e.getHireDate(), e.getHireType(), e.getVersion(), pv, wv, null);
+    }
+
     public FieldPermissionsVO editableFields(Long id) { EmployeeAccessContext a = accessGateway.resolve("emp:detail:view", id); require(a); return permissions(a); }
     public PageResult<EmployeeChangeLogView> changeLogs(Long id, long page, long size) { EmployeeAccessContext a = accessGateway.resolve("emp:detail:view", id); require(a); required(id); Page<EmployeeChangeLog> p = changeMapper.selectPage(new Page<>(page, size), new LambdaQueryWrapper<EmployeeChangeLog>().eq(EmployeeChangeLog::getEmployeeId, id).orderByDesc(EmployeeChangeLog::getCreateTime)); return new PageResult<>(p.getTotal(), page, size, p.getRecords().stream().map(v -> new EmployeeChangeLogView(v.getId(), v.getFieldName(), v.getFieldDesc(), summarizeChangeValue(v.getOldValue()), summarizeChangeValue(v.getNewValue()), v.getChangeType(), v.getOperatorId(), v.getCreateTime())).toList()); }
 
@@ -79,6 +102,8 @@ public class EmployeeQueryServiceImpl implements EmployeeQueryService {
 
     public EmployeeLifecycleSnapshot lifecycleSnapshot(Long id) { Employee e = required(id); EmployeePersonalInfo p = personalMapper.selectOne(new LambdaQueryWrapper<EmployeePersonalInfo>().eq(EmployeePersonalInfo::getEmployeeId, id)); EmployeeWorkInfo w = workMapper.selectOne(new LambdaQueryWrapper<EmployeeWorkInfo>().eq(EmployeeWorkInfo::getEmployeeId, id)); EmployeeSalaryInfo s = salaryMapper.selectOne(new LambdaQueryWrapper<EmployeeSalaryInfo>().eq(EmployeeSalaryInfo::getEmployeeId, id).isNull(EmployeeSalaryInfo::getEffectiveEndDate).orderByDesc(EmployeeSalaryInfo::getEffectiveStartDate).last("LIMIT 1")); var relation = relationQueryService.current(id); return new EmployeeLifecycleSnapshot(id, e.getEmployeeNo(), e.getStatus(), e.getVersion(), w.getDepartmentId(), w.getPositionId(), w.getJobLevel(), w.getDirectReportId(), w.getWorkLocation(), w.getVersion(), relation.relationVersion(), e.getHireDate(), s == null ? null : s.getBaseSalary(), p == null ? null : p.getPhone(), p == null ? null : p.getEmail()); }
     public List<ProbationEmployeeCandidateVO> probationCandidates() { return employeeMapper.selectList(new LambdaQueryWrapper<Employee>().eq(Employee::getStatus, 1).orderByAsc(Employee::getEmployeeNo)).stream().map(employee -> { EmployeePersonalInfo personal = personalMapper.selectOne(new LambdaQueryWrapper<EmployeePersonalInfo>().eq(EmployeePersonalInfo::getEmployeeId, employee.getId())); EmployeeWorkInfo work = workMapper.selectOne(new LambdaQueryWrapper<EmployeeWorkInfo>().eq(EmployeeWorkInfo::getEmployeeId, employee.getId())); return personal == null || work == null ? null : new ProbationEmployeeCandidateVO(employee.getId(), employee.getEmployeeNo(), personal.getName(), work.getDepartmentId(), work.getPositionId(), work.getJobLevel(), employee.getHireDate()); }).filter(Objects::nonNull).toList(); }
+    public List<AttendanceEmployeeCandidateVO> activeEmployeeCandidates(String keyword, long limit) { if (limit < 1 || limit > 200) throw new BusinessException(EmployeeErrorCode.ENUM_INVALID, "Candidate limit must be between 1 and 200"); String normalized = keyword == null ? "" : keyword.trim().toLowerCase(); return employeeMapper.selectList(new LambdaQueryWrapper<Employee>().in(Employee::getStatus, List.of(1, 2)).orderByAsc(Employee::getEmployeeNo)).stream().map(employee -> { EmployeePersonalInfo personal = personalMapper.selectOne(new LambdaQueryWrapper<EmployeePersonalInfo>().eq(EmployeePersonalInfo::getEmployeeId, employee.getId())); EmployeeWorkInfo work = workMapper.selectOne(new LambdaQueryWrapper<EmployeeWorkInfo>().eq(EmployeeWorkInfo::getEmployeeId, employee.getId())); if (personal == null || work == null || (!normalized.isEmpty() && !employee.getEmployeeNo().toLowerCase().contains(normalized) && !personal.getName().toLowerCase().contains(normalized))) return null; return new AttendanceEmployeeCandidateVO(employee.getId(), employee.getEmployeeNo(), personal.getName(), work.getDepartmentId(), null, employee.getStatus()); }).filter(Objects::nonNull).limit(limit).toList(); }
+    public boolean hasActiveEmployeeInDepartment(Long departmentId, Long excludedEmployeeId) { if (departmentId == null) return false; return workMapper.selectList(new LambdaQueryWrapper<EmployeeWorkInfo>().eq(EmployeeWorkInfo::getDepartmentId, departmentId)).stream().map(EmployeeWorkInfo::getEmployeeId).filter(id -> !Objects.equals(id, excludedEmployeeId)).map(employeeMapper::selectById).filter(Objects::nonNull).anyMatch(employee -> employee.getStatus() == 1 || employee.getStatus() == 2); }
     public boolean phoneExists(String phone) { return personalMapper.selectCount(new LambdaQueryWrapper<EmployeePersonalInfo>().eq(EmployeePersonalInfo::getPhone, phone)) > 0; }
     public PageResult<AttendanceEmployeeCandidateVO> attendanceCandidates(String keyword, List<Long> departmentIds, long page, long pageSize) { EmployeePageVO result = page(new EmployeeListQuery(keyword, departmentIds, null, List.of(1, 2, 3), null, null, null, page, pageSize, "name", "ASC")); return new PageResult<>(result.total(), result.page(), result.pageSize(), result.records().stream().map(item -> new AttendanceEmployeeCandidateVO(item.getId(), item.getEmployeeNo(), item.getName(), item.getDepartmentId(), item.getDepartmentName(), item.getStatus())).toList()); }
     public ManagedDepartmentScopeVO managedDepartmentScope() { EmployeeAccessContext access = accessGateway.resolve("emp:detail:view", null); require(access); return new ManagedDepartmentScopeVO(access.all(), access.departmentIds() == null ? Set.of() : Set.copyOf(access.departmentIds())); }

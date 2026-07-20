@@ -3,7 +3,7 @@ import com.flowora.hr.common.result.PageResult; import com.flowora.hr.modules.em
 import com.flowora.hr.modules.organization.integration.EmployeeSummary; import java.time.LocalDateTime; import java.util.*;
 import com.fasterxml.jackson.databind.annotation.JsonSerialize; import com.fasterxml.jackson.databind.ser.std.ToStringSerializer;
 public interface EmployeeQueryService {
- EmployeePageVO page(EmployeeListQuery query); EmployeeDetailVO detail(Long id); FieldPermissionsVO editableFields(Long id);
+ EmployeePageVO page(EmployeeListQuery query); EmployeeDetailVO detail(Long id); EmployeeDetailVO detailSelf(Long id); FieldPermissionsVO editableFields(Long id);
  PageResult<EmployeeChangeLogView> changeLogs(Long id,long page,long pageSize);
  Map<Long,EmployeeSummary> batchSummaries(Collection<Long> ids,LocalDateTime effectiveTime);
  default EmployeeSummaryBatchResult batchSummary(EmployeeSummaryBatchQuery query) {
@@ -20,6 +20,8 @@ public interface EmployeeQueryService {
   return new EmployeeSummaryBatchResult(values, missing, version);
  }
  EmployeeLifecycleSnapshot lifecycleSnapshot(Long employeeId); List<ProbationEmployeeCandidateVO> probationCandidates();
+ List<AttendanceEmployeeCandidateVO> activeEmployeeCandidates(String keyword, long limit);
+ boolean hasActiveEmployeeInDepartment(Long departmentId, Long excludedEmployeeId);
  boolean phoneExists(String phone);
  List<SalaryProfileVO> batchSalaryProfiles(SalaryProfileBatchQuery query);
  PageResult<AttendanceEmployeeCandidateVO> attendanceCandidates(String keyword, List<Long> departmentIds, long page, long pageSize);

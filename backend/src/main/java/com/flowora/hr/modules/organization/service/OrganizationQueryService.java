@@ -13,6 +13,7 @@ import com.flowora.hr.common.result.PageResult;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 public interface OrganizationQueryService {
@@ -30,6 +31,12 @@ public interface OrganizationQueryService {
             String keyword, List<Long> departmentIds, long page, long pageSize);
 
     List<AttendanceDepartmentCandidateVO> activeDepartmentCandidates();
+
+    /**
+     * Internal report-export projection. Callers must pass only department IDs frozen by the
+     * report module after its authorization and review checks.
+     */
+    Map<Long, String> reportDepartmentNames(Set<Long> departmentIds, LocalDateTime effectiveTime);
 
     OrganizationValidationVO validate(ValidateOrganizationRequest request);
 

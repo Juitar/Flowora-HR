@@ -19,6 +19,7 @@ import com.flowora.hr.modules.attendance.service.AttendanceDurationAllocator;
 import com.flowora.hr.modules.attendance.service.LeaveBalanceService;
 import com.flowora.hr.modules.attendance.service.RepairRequestPolicy;
 import com.flowora.hr.modules.attendance.service.WorkCalendarQueryService;
+import com.flowora.hr.modules.file.service.FileAttachmentApplicationService;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -51,6 +52,7 @@ public class AttendanceApplicationServiceImpl implements AttendanceApplicationSe
     private final RepairRequestPolicy repairPolicy;
     private final AttendanceDurationAllocator durationAllocator;
     private final WorkCalendarQueryService calendarService;
+    private final FileAttachmentApplicationService attachments;
     private final ObjectProvider<AttendanceApprovalGateway> approvalGatewayProvider;
 
     public AttendanceApplicationServiceImpl(LeaveRequestMapper leaveMapper,
@@ -60,6 +62,7 @@ public class AttendanceApplicationServiceImpl implements AttendanceApplicationSe
                                             RepairRequestPolicy repairPolicy,
                                             AttendanceDurationAllocator durationAllocator,
                                             WorkCalendarQueryService calendarService,
+                                            FileAttachmentApplicationService attachments,
                                             ObjectProvider<AttendanceApprovalGateway> approvalGatewayProvider) {
         this.leaveMapper = leaveMapper;
         this.overtimeMapper = overtimeMapper;
@@ -68,6 +71,7 @@ public class AttendanceApplicationServiceImpl implements AttendanceApplicationSe
         this.repairPolicy = repairPolicy;
         this.durationAllocator = durationAllocator;
         this.calendarService = calendarService;
+        this.attachments = attachments;
         this.approvalGatewayProvider = approvalGatewayProvider;
     }
 
@@ -121,6 +125,9 @@ public class AttendanceApplicationServiceImpl implements AttendanceApplicationSe
         request.setApprovalStatus("APPROVING");
         request.setSubmitTime(LocalDateTime.now());
         leaveMapper.updateById(request);
+        if (command.attachmentId() != null) {
+            attachments.bind(command.attachmentId(), "PROCESS_INSTANCE", result.processInstanceId());
+        }
         return request;
     }
 

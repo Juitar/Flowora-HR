@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { Chart } from '@antv/g2'
-import { Empty } from 'antd'
 import type { AttendanceOverview } from '../types/attendance'
+import { FloworaEmptyState } from '../../../shared/components/FloworaEmptyState'
 
 const statusLabels: Record<string, string> = { NORMAL: '正常', LATE: '迟到', EARLY_LEAVE: '早退', MIXED: '迟到且早退', ABSENCE: '旷工', LEAVE: '请假', FIELD: '外勤', UNKNOWN: '其他' }
 const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
@@ -11,7 +11,7 @@ export function AttendanceStatusChart({ data }: { data: AttendanceOverview['stat
   useEffect(() => {
     if (!ref.current || !data.length) return
     ref.current.innerHTML = ''
-    const source = data.map((item) => ({ ...item, label: statusLabels[item.status] ?? item.status }))
+    const source = data.map((item) => ({ ...item, label: statusLabels[item.status] ?? '其他' }))
     const chart = new Chart({ container: ref.current, autoFit: true, height: 250 })
     chart.coordinate({ type: 'theta', innerRadius: 0.66 })
     chart.interval().data(source).transform({ type: 'stackY' }).encode('y', 'value').encode('color', 'label')
@@ -21,7 +21,7 @@ export function AttendanceStatusChart({ data }: { data: AttendanceOverview['stat
     chart.render()
     return () => { chart.destroy() }
   }, [data])
-  return data.length ? <div ref={ref} className="attendance-overview-chart" aria-label="日报状态分布图" /> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="本月暂无日报状态" />
+  return data.length ? <div ref={ref} className="attendance-overview-chart" aria-label="日报状态分布图" /> : <FloworaEmptyState title="本月暂无日报状态" variant="data" />
 }
 
 export function AttendanceAnomalyChart({ data }: { data: AttendanceOverview['anomalyTrend'] }) {
@@ -30,11 +30,13 @@ export function AttendanceAnomalyChart({ data }: { data: AttendanceOverview['ano
     if (!ref.current || !data.length) return
     ref.current.innerHTML = ''
     const chart = new Chart({ container: ref.current, autoFit: true, height: 250 })
+    chart.axis('x', { title: '日期' })
+    chart.axis('y', { title: '异常日报数' })
     chart.line().data(data).encode('x', 'date').encode('y', 'value').style('stroke', '#6979f8').style('lineWidth', 3)
       .tooltip({ items: [{ channel: 'y', name: '异常日报' }] }).animate(reducedMotion() ? false : { enter: { type: 'fadeIn' } })
-    chart.point().data(data).encode('x', 'date').encode('y', 'value').style('fill', '#6979f8').style('r', 4).animate(false)
+    chart.point().data(data).encode('x', 'date').encode('y', 'value').style('fill', '#6979f8').style('r', 4).tooltip(false).animate(false)
     chart.render()
     return () => { chart.destroy() }
   }, [data])
-  return data.length ? <div ref={ref} className="attendance-overview-chart" aria-label="近十四天异常趋势图" /> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="后端未返回异常趋势" />
+  return data.length ? <div ref={ref} className="attendance-overview-chart" aria-label="近十四天异常趋势图" /> : <FloworaEmptyState title="后端未返回异常趋势" variant="data" />
 }

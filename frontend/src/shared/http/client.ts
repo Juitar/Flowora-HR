@@ -24,6 +24,11 @@ export class ApiError extends Error {
   }
 }
 
+export function isConflictError(error: unknown): boolean {
+  return (error instanceof ApiError && error.status === 409)
+    || (error instanceof ApiBusinessError && error.code === 2_09_001)
+}
+
 const refreshClient = axios.create({
   baseURL,
   timeout: 15_000,

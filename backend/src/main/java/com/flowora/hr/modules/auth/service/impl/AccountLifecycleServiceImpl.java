@@ -10,11 +10,11 @@ import com.flowora.hr.modules.auth.model.AccountStatus;
 import com.flowora.hr.modules.auth.model.AuthErrorCode;
 import com.flowora.hr.modules.auth.service.AccountLifecycleService;
 import com.flowora.hr.modules.auth.service.RefreshTokenService;
-import com.flowora.hr.modules.permission.dto.AssignUserRolesRequest;
 import com.flowora.hr.modules.permission.service.PermissionApplicationService;
-import com.flowora.hr.modules.permission.service.PermissionManagementService;
+import com.flowora.hr.modules.permission.service.PermissionAccountProvisioningService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -23,7 +23,6 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.LocalDateTime;
-import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -36,18 +35,21 @@ public class AccountLifecycleServiceImpl implements AccountLifecycleService {
     private final PasswordEncoder passwordEncoder;
     private final RefreshTokenService refreshTokens;
     private final PermissionApplicationService permissions;
-    private final PermissionManagementService permissionManagement;
+    private final PermissionAccountProvisioningService permissionProvisioning;
+    private final String initialPassword;
 
     public AccountLifecycleServiceImpl(SysUserMapper userMapper,
                                        PasswordEncoder passwordEncoder,
                                        RefreshTokenService refreshTokens,
                                        PermissionApplicationService permissions,
-                                       PermissionManagementService permissionManagement) {
+                                       PermissionAccountProvisioningService permissionProvisioning,
+                                       @Value("${AUTH_INITIAL_PASSWORD:}") String initialPassword) {
         this.userMapper = userMapper;
         this.passwordEncoder = passwordEncoder;
         this.refreshTokens = refreshTokens;
         this.permissions = permissions;
-        this.permissionManagement = permissionManagement;
+        this.permissionProvisioning = permissionProvisioning;
+        this.initialPassword = initialPassword;
     }
 
     @Override
@@ -80,15 +82,12 @@ public class AccountLifecycleServiceImpl implements AccountLifecycleService {
                     "账号创建失败", HttpStatus.CONFLICT);
         }
 
-        Long employeeRoleId = permissionManagement.listRoles().stream()
-                .filter(role -> DEFAULT_ROLE.equals(role.roleCode()))
-                .map(role -> Long.valueOf(role.id()))
-                .findFirst()
-                .orElseThrow(() -> new BusinessException(AuthErrorCode.DEFAULT_ROLE_UNAVAILABLE,
-                        "默认员工角色尚未配置", HttpStatus.SERVICE_UNAVAILABLE));
-        permissionManagement.assignUserRoles(user.getId(),
-                new AssignUserRolesRequest(List.of(employeeRoleId), user.getTokenVersion(), command.requestId()), 0L);
-        user.setTokenVersion(user.getTokenVersion() + 1);
+        try {
+            permissionProvisioning.assignInitialRole(user.getId(), DEFAULT_ROLE);
+        } catch (BusinessException exception) {
+            throw new BusinessException(AuthErrorCode.DEFAULT_ROLE_UNAVAILABLE,
+                    "默认员工角色不可用", HttpStatus.SERVICE_UNAVAILABLE);
+        }
         return result(user, false, now);
     }
 
@@ -99,17 +98,17 @@ public class AccountLifecycleServiceImpl implements AccountLifecycleService {
         String employeeNo = command.employeeNo().trim();
         SysUser byEmployee = userMapper.selectByEmployeeIdForUpdate(command.employeeId());
         SysUser byNumber = userMapper.selectByEmployeeNoForUpdate(employeeNo);
+        if (archivedBinding(byEmployee, employeeNo)) {
+            return result(byEmployee, command.employeeId(), employeeNo, true, byEmployee.getUpdateTime());
+        }
         SysUser user = sameBinding(byEmployee, byNumber, command.employeeId(), employeeNo);
         if (user == null || Boolean.TRUE.equals(user.getIsDeleted())) {
             throw new BusinessException(AuthErrorCode.USER_NOT_FOUND,
                     "账号不存在", HttpStatus.NOT_FOUND);
         }
-        if (AccountStatus.DISABLED.name().equals(user.getStatus())) {
-            return result(user, true, user.getUpdateTime());
-        }
-
         LocalDateTime now = LocalDateTime.now();
         user.setStatus(AccountStatus.DISABLED.name());
+        user.setEmployeeNo(archivedEmployeeNo(user.getId(), employeeNo));
         user.setTokenVersion(value(user.getTokenVersion()) + 1);
         user.setUpdaterId(0L);
         user.setUpdateTime(now);
@@ -118,7 +117,21 @@ public class AccountLifecycleServiceImpl implements AccountLifecycleService {
                     "账号禁用失败", HttpStatus.CONFLICT);
         }
         revokeSessionsAfterCommit(user.getId());
-        return result(user, false, now);
+        return result(user, command.employeeId(), employeeNo, false, now);
+    }
+
+    private boolean archivedBinding(SysUser user, String employeeNo) {
+        return user != null
+                && !Boolean.TRUE.equals(user.getIsDeleted())
+                && AccountStatus.DISABLED.name().equals(user.getStatus())
+                && Objects.equals(user.getEmployeeNo(), archivedEmployeeNo(user.getId(), employeeNo));
+    }
+
+    private String archivedEmployeeNo(Long userId, String employeeNo) {
+        String bindingHash = UUID.nameUUIDFromBytes(
+                employeeNo.getBytes(java.nio.charset.StandardCharsets.UTF_8))
+                .toString().substring(0, 8);
+        return "R" + bindingHash + "_" + userId;
     }
 
     private SysUser sameBinding(SysUser byEmployee, SysUser byNumber, Long employeeId, String employeeNo) {
@@ -192,8 +205,31 @@ public class AccountLifecycleServiceImpl implements AccountLifecycleService {
                 user.getStatus(), value(user.getTokenVersion()), true, replay, processedAt, null);
     }
 
+    private AccountLifecycleResult result(SysUser user, Long employeeId, String employeeNo,
+                                          boolean replay, LocalDateTime processedAt) {
+        return new AccountLifecycleResult(user.getId(), employeeId, employeeNo,
+                user.getStatus(), value(user.getTokenVersion()), true, replay, processedAt, null);
+    }
+
     private String initialCredential() {
-        return "A1a!" + UUID.randomUUID();
+        if (!validInitialPassword(initialPassword)) {
+            throw new BusinessException(AuthErrorCode.ACCOUNT_OPERATION_FORBIDDEN,
+                    "账号初始密码未正确配置", HttpStatus.SERVICE_UNAVAILABLE);
+        }
+        return initialPassword;
+    }
+
+    private boolean validInitialPassword(String password) {
+        if (password == null || password.length() < 8 || password.length() > 128) return false;
+        boolean upper = false;
+        boolean lower = false;
+        boolean digit = false;
+        for (char value : password.toCharArray()) {
+            upper |= Character.isUpperCase(value);
+            lower |= Character.isLowerCase(value);
+            digit |= Character.isDigit(value);
+        }
+        return upper && lower && digit;
     }
 
     private String normalize(String value) {

@@ -7,6 +7,7 @@ import com.flowora.hr.modules.employee.vo.EmployeeLifecycleSnapshot;
 import com.flowora.hr.modules.employee.vo.LifecycleChangeResult;
 import com.flowora.hr.modules.employee.service.EmployeeApplicationService;
 import com.flowora.hr.modules.employee.service.EmployeeQueryService;
+import com.flowora.hr.modules.employee.dto.CreateEmployeeCommand;
 import com.flowora.hr.modules.organization.integration.EmployeeSummary;
 import com.flowora.hr.modules.organization.service.OrganizationApprovalQueryService;
 import com.flowora.hr.modules.permission.dto.PermissionRecipientAccount;
@@ -32,6 +33,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -85,6 +87,9 @@ class TransferEffectServiceImplTest {
         assertEquals(EffectStatus.SUCCEEDED.name(), fixture.process.getEffectStatus());
         assertEquals(100L, fixture.process.getEmployeeId());
         verify(fixture.employeeService).createEmployee(any());
+        var command = org.mockito.ArgumentCaptor.forClass(CreateEmployeeCommand.class);
+        verify(fixture.employeeService).createEmployee(command.capture());
+        assertEquals("P1", command.getValue().jobLevel());
         verify(fixture.employeeService, never()).syncAccount(any());
         verifyNoInteractions(fixture.notifications);
     }
@@ -96,7 +101,7 @@ class TransferEffectServiceImplTest {
         employeeStep.setProcessId(1L);
         employeeStep.setStepType("EMPLOYEE_CREATE");
         employeeStep.setRequestId("confirm-1-employee");
-        when(fixture.executions.selectOne(any())).thenReturn(null, employeeStep, null);
+        when(fixture.executions.selectOne(any())).thenReturn(null, null, employeeStep, null);
         when(fixture.employeeQuery.lifecycleSnapshot(100L)).thenReturn(new EmployeeLifecycleSnapshot(
                 100L, "E100", 1, 1, 10L, 20L, "P1", null,
                 "Shanghai", 1, 1, LocalDate.of(2026, 7, 16), BigDecimal.TEN,
@@ -120,6 +125,48 @@ class TransferEffectServiceImplTest {
                 eq(1L), anyMap(), eq("confirm-1-welcome"));
         verify(fixture.notifications).send(eq("ONBOARD_CONFIRM"), eq(List.of(300L, 400L)),
                 eq(1L), anyMap(), eq("confirm-1-confirm-notice"));
+    }
+
+    @Test
+    void scheduledRetryRecoversAMissingAccountStepAndSendsTheWelcomeNotification() {
+        Fixture fixture = onboardingFixture();
+        fixture.process.setStatus(TransferStatus.EFFECTIVE.code());
+        fixture.process.setEmployeeId(100L);
+        fixture.process.setOrganizationVersion("org-2");
+        when(fixture.processes.selectList(any())).thenReturn(List.of(), List.of(fixture.process));
+        when(fixture.processes.selectById(1L)).thenReturn(fixture.process);
+
+        TransferEffectExecution employeeStep = new TransferEffectExecution();
+        employeeStep.setProcessId(1L);
+        employeeStep.setStepType("EMPLOYEE_CREATE");
+        employeeStep.setStatus("SUCCEEDED");
+        employeeStep.setRequestId("confirm-1-employee");
+        TransferEffectExecution failedAccountStep = new TransferEffectExecution();
+        failedAccountStep.setId(9L);
+        failedAccountStep.setProcessId(1L);
+        failedAccountStep.setStepType("ACCOUNT_CREATE");
+        failedAccountStep.setStatus("FAILED");
+        failedAccountStep.setRequestId("confirm-1-account");
+        failedAccountStep.setAttemptCount(1);
+        failedAccountStep.setNextRetryTime(LocalDateTime.now().minusMinutes(1));
+        when(fixture.executions.selectOne(any()))
+                .thenReturn(null, employeeStep, failedAccountStep, failedAccountStep);
+        when(fixture.executions.selectList(any())).thenReturn(List.of(failedAccountStep));
+        when(fixture.employeeQuery.lifecycleSnapshot(100L)).thenReturn(new EmployeeLifecycleSnapshot(
+                100L, "E100", 1, 1, 10L, 20L, "P1", null,
+                "Shanghai", 1, 1, LocalDate.of(2026, 7, 16), BigDecimal.TEN,
+                "13800000000", "employee@example.com"));
+        when(fixture.accounts.create(any())).thenReturn(new AccountLifecycleGateway.AccountResult(
+                200L, "PASSWORD_EXPIRED", 1, true, false, null));
+
+        fixture.service.retryFailed();
+
+        verify(fixture.employeeService).syncAccount(any());
+        verify(fixture.notifications).send(eq("ONBOARD_WELCOME"), eq(List.of(200L)), eq(1L),
+                anyMap(), eq("confirm-1-welcome"));
+        assertEquals("SUCCEEDED", failedAccountStep.getStatus());
+        assertNull(failedAccountStep.getErrorCode());
+        assertNull(failedAccountStep.getNextRetryTime());
     }
 
     @Test
@@ -241,6 +288,7 @@ class TransferEffectServiceImplTest {
         form.setIdCard("encrypted-id");
         form.setDepartmentId(10L);
         form.setPositionId(20L);
+        form.setJobLevel("P1");
         form.setProbationMonths(3);
         form.setContractType(2);
         form.setBaseSalary(BigDecimal.TEN);

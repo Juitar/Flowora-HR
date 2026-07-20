@@ -20,13 +20,14 @@ class EmployeeProfileDataFacadeTests {
         EmployeeQueryService queries = mock(EmployeeQueryService.class);
         EmployeeApplicationService applications = mock(EmployeeApplicationService.class);
         EmployeeProfileDataFacade facade = new EmployeeProfileDataFacade(queries, applications);
-        when(queries.detail(1001L)).thenReturn(new EmployeeDetailVO(
+        when(queries.detailSelf(1001L)).thenReturn(new EmployeeDetailVO(
                 1001L, "E1001", 9L, "ACTIVE", 2, LocalDate.of(2026, 1, 5),
                 1, 7, null, null, null));
 
         Map<String, Object> profile = facade.profile(1001L);
 
         assertThat(profile).containsEntry("version", 7);
+        verify(queries).detailSelf(1001L);
     }
 
     @Test

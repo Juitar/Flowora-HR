@@ -66,4 +66,15 @@ public interface ProcessCallbackEventMapper extends BaseMapper<ProcessCallbackEv
             """)
     int resetForManualRetry(@Param("id") Long id,
                             @Param("retriedAt") LocalDateTime retriedAt);
+
+    @Update("""
+            UPDATE process_callback_event
+            SET payload_hash=#{newHash}, update_time=#{repairedAt}
+            WHERE id=#{id} AND payload_hash=#{oldHash}
+              AND (delivery_status='DEAD' OR consumer_status='FAILED')
+            """)
+    int repairPayloadHashForManualRetry(@Param("id") Long id,
+                                        @Param("oldHash") String oldHash,
+                                        @Param("newHash") String newHash,
+                                        @Param("repairedAt") LocalDateTime repairedAt);
 }

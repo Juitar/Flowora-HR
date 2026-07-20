@@ -14,6 +14,8 @@ import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class SpringAiAutoConfigurationTests {
 
@@ -59,6 +61,11 @@ class SpringAiAutoConfigurationTests {
                         "spring.ai.openai-sdk.api-key=test-api-key",
                         "spring.ai.openai-sdk.base-url=https://api.openai.com",
                         "spring.ai.openai-sdk.chat.options.model=gpt-4o-mini")
+                .withBean(AiRuntimeSettings.class, () -> {
+                    AiRuntimeSettings settings = mock(AiRuntimeSettings.class);
+                    when(settings.modelTimeout()).thenReturn(java.time.Duration.ofSeconds(10));
+                    return settings;
+                })
                 .run(context -> {
                     assertThat(context).hasNotFailed();
                     assertThat(context).hasSingleBean(ChatModel.class);

@@ -226,7 +226,7 @@
 .approval-detail-heading h3.ant-typography { margin: 3px 0; color: #172238; font-size: 22px; letter-spacing: -.03em; }
 .approval-business-no { color: #7a879a; font-size: 11px; }
 .approval-detail-hero > .approval-status { position: absolute; top: 34px; right: 32px; }
-.approval-applicant-card { display: grid; grid-template-columns: auto repeat(3, 1fr); gap: 22px; align-items: center; margin-top: 24px; padding: 15px 18px; border: 1px solid rgba(104, 123, 161, .12); border-radius: 14px; background: #f9fafe; }
+.approval-applicant-card { display: grid; grid-template-columns: auto repeat(4, minmax(0, 1fr)); gap: 18px; align-items: center; margin-top: 24px; padding: 15px 18px; border: 1px solid rgba(104, 123, 161, .12); border-radius: 14px; background: #f9fafe; }
 .approval-applicant-card > div { min-width: 0; }
 .approval-applicant-card span,
 .approval-applicant-card strong { display: block; }
@@ -260,6 +260,8 @@
 .approval-node--done strong { color: #2d3b51; }
 .approval-node--current i { color: #6076ef; filter: drop-shadow(0 0 5px rgba(96, 118, 239, .25)); }
 .approval-node--current strong { color: #536de6; }
+.approval-node--stopped i { color: #cc555b; }
+.approval-node--stopped strong { color: #9f474d; }
 .approval-history-panel { margin: 16px 24px 0; }
 .approval-history-panel .ant-timeline { padding: 18px 22px 2px; }
 .approval-history-item > div { display: flex; align-items: center; gap: 8px; }
@@ -312,6 +314,7 @@ body:has(.flowora-dark) .approval-business-detail dd,
 body:has(.flowora-dark) .approval-attachment-empty strong,
 body:has(.flowora-dark) .approval-node--done strong,
 body:has(.flowora-dark) .approval-history-item strong { color: #edf4fa; }
+body:has(.flowora-dark) .approval-node--stopped strong { color: #f08a90; }
 body:has(.flowora-dark) .approval-applicant-card,
 body:has(.flowora-dark) .urge-confirm-grid > div { border-color: rgba(174, 209, 255, .11); background: #091a2a; }
 body:has(.flowora-dark) .approval-business-detail dl > div,
@@ -340,6 +343,7 @@ body:has(.flowora-dark) .approval-modal-field > label { color: #a8b6c8; }
   .approval-filter-actions { grid-column: 1; }
   .approval-detail-layout { grid-template-columns: 1fr; }
   .approval-applicant-card { grid-template-columns: auto 1fr; }
+  .approval-applicant-card > div { grid-column: 2; }
 }
 
 @media (prefers-reduced-motion: reduce) {

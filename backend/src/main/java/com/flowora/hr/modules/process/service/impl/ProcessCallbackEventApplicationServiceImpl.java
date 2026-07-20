@@ -11,11 +11,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.LocalDateTime;
-import java.util.HexFormat;
 import java.util.Objects;
 import java.util.Set;
 
@@ -24,11 +20,14 @@ public class ProcessCallbackEventApplicationServiceImpl implements ProcessCallba
     private static final Set<String> ACK_STATUSES = Set.of("CONSUMED", "RETRYABLE_FAILED", "FAILED");
     private final ProcessCallbackEventMapper mapper;
     private final ProcessCallbackRetryAuditMapper retryAuditMapper;
+    private final ProcessCallbackPayloadIntegrity payloadIntegrity;
 
     public ProcessCallbackEventApplicationServiceImpl(ProcessCallbackEventMapper mapper,
-                                                      ProcessCallbackRetryAuditMapper retryAuditMapper) {
+                                                      ProcessCallbackRetryAuditMapper retryAuditMapper,
+                                                      ProcessCallbackPayloadIntegrity payloadIntegrity) {
         this.mapper = mapper;
         this.retryAuditMapper = retryAuditMapper;
+        this.payloadIntegrity = payloadIntegrity;
     }
 
     @Override
@@ -83,7 +82,8 @@ public class ProcessCallbackEventApplicationServiceImpl implements ProcessCallba
         if (!("DEAD".equals(event.getDeliveryStatus()) || "FAILED".equals(event.getConsumerStatus()))) {
             throw invalid("仅允许重投 DEAD 或 FAILED 的审批完成事件");
         }
-        verifyPayload(event);
+        repairLegacyHashIfNecessary(event);
+        payloadIntegrity.verify(event);
 
         ProcessCallbackRetryAudit audit = new ProcessCallbackRetryAudit();
         audit.setEventId(eventId);
@@ -121,20 +121,17 @@ public class ProcessCallbackEventApplicationServiceImpl implements ProcessCallba
         };
     }
 
-    private void verifyPayload(ProcessCallbackEvent event) {
-        if (event.getPayloadJson() == null || event.getPayloadHash() == null
-                || !event.getPayloadHash().equals(sha256(event.getPayloadJson()))) {
-            throw invalid("审批完成事件载荷哈希校验失败");
-        }
-    }
-
-    private String sha256(String value) {
+    private void repairLegacyHashIfNecessary(ProcessCallbackEvent event) {
         try {
-            byte[] digest = MessageDigest.getInstance("SHA-256")
-                    .digest(value.getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(digest);
-        } catch (NoSuchAlgorithmException exception) {
-            throw new IllegalStateException("缺少 SHA-256 算法", exception);
+            if (payloadIntegrity.matches(event)) return;
+            String repairedHash = payloadIntegrity.trustedLegacyHash(event);
+            if (mapper.repairPayloadHashForManualRetry(event.getId(), event.getPayloadHash(),
+                    repairedHash, LocalDateTime.now()) != 1) {
+                throw invalid("审批完成事件载荷哈希在人工修复时已变化");
+            }
+            event.setPayloadHash(repairedHash);
+        } catch (IllegalStateException exception) {
+            throw invalid(exception.getMessage());
         }
     }
 

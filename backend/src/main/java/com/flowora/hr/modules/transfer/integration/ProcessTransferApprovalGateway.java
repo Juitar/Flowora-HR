@@ -15,6 +15,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
+import java.util.ArrayList;
 import java.util.Set;
 
 /** Adapter from the employee-flow module to the approval module's public service. */
@@ -96,16 +97,52 @@ public class ProcessTransferApprovalGateway implements ApprovalGateway {
         return runtime(detail(processInstanceId, principal(applicantId)));
     }
 
+    @Override
+    public String status(Long processInstanceId, Long applicantId) {
+        return detail(processInstanceId, principal(applicantId)).status();
+    }
+
     private List<ApprovalTimelineItem> timeline(ProcessDetailVO detail) {
-        return detail.history().stream().map(item -> new ApprovalTimelineItem(item.action(), item.operatorName(),
-                item.toStatus(), item.comment(), item.operatedAt())).toList();
+        List<ApprovalTimelineItem> items = new ArrayList<>(detail.history().stream()
+                .map(item -> new ApprovalTimelineItem(actionLabel(item.action()), item.operatorName(),
+                        item.toStatus(), item.comment(), item.operatedAt()))
+                .toList());
+        String terminal = terminalLabel(detail.status());
+        if (terminal != null) {
+            items.add(new ApprovalTimelineItem(terminal, null, detail.status(), null, detail.completedAt()));
+        }
+        return List.copyOf(items);
     }
 
     private ApprovalRuntime runtime(ProcessDetailVO detail) {
         boolean firstTaskProcessed = detail.history().stream().map(ProcessHistoryVO::action)
                 .anyMatch(action -> "APPROVE".equals(action) || "REJECT".equals(action));
-        return new ApprovalRuntime(detail.currentTask() == null ? null : detail.currentTask().nodeName(), null,
+        String currentNodeName = detail.currentTask() == null ? terminalLabel(detail.status()) : detail.currentTask().nodeName();
+        return new ApprovalRuntime(currentNodeName, null,
                 firstTaskProcessed);
+    }
+
+    private String actionLabel(String action) {
+        return switch (action) {
+            case "SUBMIT" -> "发起申请";
+            case "APPROVE" -> "审批通过";
+            case "REJECT" -> "审批驳回";
+            case "CANCEL" -> "撤回申请";
+            case "URGE" -> "催办提醒";
+            case "ESCALATE" -> "超时升级";
+            default -> action;
+        };
+    }
+
+    private String terminalLabel(String status) {
+        if (status == null) return null;
+        return switch (status) {
+            case "APPROVED" -> "完成";
+            case "REJECTED" -> "已驳回";
+            case "CANCELLED" -> "已撤回";
+            case "TERMINATED" -> "已终止";
+            default -> null;
+        };
     }
 
     private ProcessDetailVO detail(Long processInstanceId) {
