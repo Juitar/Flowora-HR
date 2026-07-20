@@ -4,21 +4,24 @@
 
 - Candidate branch: `chore/clean-dev-baseline-candidate`
 - Frozen source: `dev-juitar@8e532bac8a0d357e264cb925e349ee2111c93695`
-- Candidate version: `20260718000700`
+- Candidate version: `20260720111719`
 - Target database: `flowora_hr_dev_clean`
-- Database execution: completed against `flowora_hr_dev_clean`
-- Flyway state: current version `20260718000700`, baseline success `1`
-- Runtime verification: completed against the user-controlled backend on port `8080`
+- Database execution: not executed for this superseding candidate
+- Static audit: 96 tables, 96 Entity tables, approved seeds only, PASS
+- Historical runtime evidence: retained below for `B20260718000700`; it is not execution evidence for the new candidate
 
-The candidate was reviewed locally, used to initialize the clean shared database, and is ready to enter the formal migration branch. It has not modified any historical B/V migration.
+This candidate supersedes `B20260718000700__flowora_hr_clean_baseline.sql` for future clean-database initialization. It incorporates the schema-only result of `V20260718224528__process_add_role_task_candidates.sql` without modifying that migration or either historical baseline. Database execution still requires separate approval.
+
+The new `B*` file is for empty schemas only. Existing databases must retain their current baseline history and receive `process_task_candidate` through the ordinary `V20260718224528` migration; the superseding baseline must never be executed as an upgrade script.
 
 ## Files And Sources
 
-`B20260718000700__flowora_hr_clean_baseline.sql` contains:
+`B20260720111719__flowora_hr_clean_baseline.sql` contains:
 
-- 95 table definitions extracted from the DDL portion of `B20260717110000__flowora_hr_baseline.sql`.
+- 95 table definitions extracted from the DDL portion of `B20260717110000__flowora_hr_baseline.sql`, plus `process_task_candidate` for a total of 96 tables.
 - The final `department.code CHAR(2)` constraint from `V20260717173000__organization_normalize_department_codes.sql`.
 - The final `dept_code CHAR(2)` definitions from `V20260717173001__employee_rekey_test_employee_numbers.sql`.
+- Nullable `process_task.assignee_user_id/assignee_employee_id`, their pair constraint, and the candidate table/foreign key from `V20260718224528__process_add_role_task_candidates.sql`.
 - Six roles, permissions, menus, field policies, role-permission bindings, and notification templates from the frozen contract snapshot.
 - Six base departments, six department organization nodes and relations, three positions, and the required organization revision singleton.
 
@@ -54,14 +57,14 @@ python backend/scripts/audit_clean_baseline.py
 The static audit must report:
 
 ```text
-tables=95
-entity_tables=94
+tables=96
+entity_tables=96
 forbidden_seed_tables=0
 drop_update_delete_replace=False
 audit=PASS
 ```
 
-The execute invocation requires environment-specific employee values and prompts for the password securely:
+The expected table line is `tables=96`. The execute invocation requires environment-specific employee values and prompts for the password securely:
 
 ```powershell
 & backend/scripts/Initialize-CleanDevDatabase.ps1 `
@@ -76,15 +79,15 @@ The execute invocation requires environment-specific employee values and prompts
 
 Do not run the execute command until the candidate has entered the formal migration chain and database execution has been separately approved.
 
-## Execution Result
+## Historical Execution Result: B20260718000700
 
 - `flowora_hr_dev_clean` contains 95 application tables plus `flyway_schema_history`.
-- Flyway applied only `B20260718000700__flowora_hr_clean_baseline.sql`; all earlier B/V files are below baseline.
+- Flyway applied only `B20260718000700__flowora_hr_clean_baseline.sql`; this evidence predates and does not validate the superseding candidate.
 - Flyway 11.7.2 reports current version `20260718000700`, validates 63 resolved migrations, and reports no migration necessary.
 - Baseline seeds, one minimal employee identity, and the bootstrap administrator are present. The only runtime records are two normal login-log rows created by the verification requests.
 - Local `DB_URL` points only to `flowora_hr_dev_clean`; `SPRING_FLYWAY_TARGET=20260718000700` is a separate key.
 - No `repair` was run and neither `flowora_hr` nor `flowora_hr_recovered` was modified.
 
-## Runtime Result
+## Historical Runtime Result: B20260718000700
 
 The user-controlled backend startup created the `admin` account and its `SYSTEM_ADMIN` binding. Administrator and employee logins both succeeded; their current-user and menu endpoints returned the expected role and menu trees. The employee profile endpoint works and returns empty attendance and payslip data. Detailed evidence is recorded in `CLEAN_DEV_DATABASE_DELIVERY.md`.

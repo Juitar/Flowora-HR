@@ -7,8 +7,9 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[2]
-BASELINE = ROOT / "backend/src/main/resources/db/migration/B20260718000700__flowora_hr_clean_baseline.sql"
+BASELINE = ROOT / "backend/src/main/resources/db/migration/B20260720111719__flowora_hr_clean_baseline.sql"
 JAVA_ROOT = ROOT / "backend/src/main/java"
+EXPECTED_TABLE_COUNT = 96
 
 EXPECTED_SEED_ROWS = {
     "department": 6,
@@ -134,8 +135,8 @@ def main() -> int:
     errors: list[str] = []
 
     table_names = set(re.findall(r"(?im)^CREATE TABLE `([^`]+)`", sql))
-    if len(table_names) != 95:
-        errors.append(f"expected 95 tables, found {len(table_names)}")
+    if len(table_names) != EXPECTED_TABLE_COUNT:
+        errors.append(f"expected {EXPECTED_TABLE_COUNT} tables, found {len(table_names)}")
 
     entities = entity_tables()
     missing_entity_tables = entities - table_names
@@ -182,6 +183,9 @@ def main() -> int:
         "CREATE TABLE `employee_no_sequence`",
         "CREATE TABLE `employee_no_reuse_pool`",
         "CREATE TABLE `employee_no_reservation`",
+        "CREATE TABLE `process_task_candidate`",
+        "CONSTRAINT `ck_process_task_assignee_pair`",
+        "CONSTRAINT `fk_process_task_candidate_task`",
     )
     for fragment in required_fragments:
         if fragment not in sql:
@@ -191,6 +195,33 @@ def main() -> int:
         block = re.search(rf"(?s)CREATE TABLE `{table}` \(.*?\n\) ENGINE=.*?;", sql)
         if not block or "`dept_code` char(2) NOT NULL" not in block.group(0):
             errors.append(f"{table}.dept_code is not CHAR(2)")
+
+    process_task = re.search(r"(?s)CREATE TABLE `process_task` \(.*?\n\) ENGINE=.*?;", sql)
+    if not process_task:
+        errors.append("process_task definition is missing")
+    else:
+        for column in ("assignee_user_id", "assignee_employee_id"):
+            if not re.search(rf"`{column}` bigint DEFAULT NULL", process_task.group(0)):
+                errors.append(f"process_task.{column} is not nullable")
+
+    candidate = re.search(r"(?s)CREATE TABLE `process_task_candidate` \(.*?\n\) ENGINE=.*?;", sql)
+    if not candidate:
+        errors.append("process_task_candidate definition is missing")
+    else:
+        candidate_fragments = (
+            "`task_id` bigint NOT NULL",
+            "`candidate_user_id` bigint NOT NULL",
+            "`candidate_employee_id` bigint NOT NULL",
+            "`role_code` varchar(32) NOT NULL",
+            "`scope_type` varchar(32) NOT NULL",
+            "`scope_data_version` int NOT NULL DEFAULT '0'",
+            "UNIQUE KEY `uk_process_task_candidate_user` (`task_id`,`candidate_user_id`)",
+            "KEY `idx_process_task_candidate_user` (`candidate_user_id`,`task_id`)",
+            "CONSTRAINT `fk_process_task_candidate_task` FOREIGN KEY (`task_id`) REFERENCES `process_task` (`id`)",
+        )
+        for fragment in candidate_fragments:
+            if fragment not in candidate.group(0):
+                errors.append(f"process_task_candidate is missing: {fragment}")
 
     print(f"baseline={BASELINE.name}")
     print(f"tables={len(table_names)}")
