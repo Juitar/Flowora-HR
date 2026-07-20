@@ -1,6 +1,20 @@
-import { FloworaEmptyState } from '../../shared/components/FloworaEmptyState'
-import { ReloadOutlined, SafetyCertificateOutlined } from '@ant-design/icons'
-import { Alert, Button, Skeleton } from 'antd'
 import type { ReactNode } from 'react'
 import type { RemoteStatus } from './types'
-export function TransferState({ status, message, onRetry, children }: { status: RemoteStatus; message?: string; onRetry?: () => void; children: ReactNode }) { if (status === 'idle' || status === 'loading') return <div className="transfer-state"><Skeleton active paragraph={{ rows: 5 }} /></div>; if (status === 'empty') return <div className="transfer-state"><FloworaEmptyState variant="records" title="暂无符合条件的流程记录" /></div>; if (status === 'forbidden') return <Alert type="warning" showIcon icon={<SafetyCertificateOutlined />} message="无权访问人事流程" description={message} />; if (status === 'error' || status === 'unavailable') return <Alert type={status === 'unavailable' ? 'info' : 'error'} showIcon message={status === 'unavailable' ? '后端服务暂不可用' : '数据加载失败'} description={message} action={onRetry ? <Button size="small" icon={<ReloadOutlined />} onClick={onRetry}>重试</Button> : undefined} />; return <>{children}</> }
+import { FloworaState } from '../../shared/components/FloworaState'
+
+export function TransferState({ status, message, onRetry, children }: { status: RemoteStatus; message?: string; onRetry?: () => void; children: ReactNode }) {
+  return (
+    <FloworaState
+      status={status}
+      message={message}
+      onRetry={onRetry}
+      skeletonRows={5}
+      emptyTitle="暂无符合条件的流程记录"
+      emptyVariant="records"
+      forbiddenMessage="无权访问人事流程"
+      unavailableMessage="后端服务暂不可用"
+    >
+      {children}
+    </FloworaState>
+  )
+}
