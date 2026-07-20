@@ -12,7 +12,7 @@ import { useTransferQuery } from '../useTransferQuery'
 
 const labels: Record<Exclude<TransferAction, 'confirm-onboard'>, string> = { submit: '提交审批', withdraw: '撤回流程', delete: '删除流程', resubmit: '重新提交', urge: '催办', abandon: '标记放弃' }
 const names: Record<string, string> = { ONBOARDING: '入职流程', REGULARIZATION: '转正流程', TRANSFER: '调岗流程', RESIGNATION: '离职流程' }
-const hidden = new Set(['id', 'processId', 'createTime', 'updateTime', 'isDeleted', 'version', 'attachmentIds', 'idCard', 'bankAccount', 'bankName', 'resignType'])
+const hidden = new Set(['id', 'processId', 'createTime', 'updateTime', 'isDeleted', 'version', 'attachmentIds', 'idCard', 'bankAccount', 'bankName'])
 function Details({ detail }: { detail: TransferDetail }) { return <Descriptions bordered size="small" column={{ xs: 1, md: 2 }} items={Object.entries(detail.form).filter(([key]) => !hidden.has(key)).map(([key, value]) => ({ key, label: transferFieldLabel(key), children: transferFieldValue(key, value) }))} /> }
 
 export default function TransferDetailPage() {

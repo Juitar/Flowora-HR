@@ -24,7 +24,7 @@ class EmployeeOnboardingImportTaskServiceImplTest {
         var handle = service.create(new MockMultipartFile("file", "onboarding.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", new byte[]{1, 2}), 9L);
         EmployeeIoTask task = new EmployeeIoTask(); task.setId(handle.id());
         when(tasks.selectById(handle.id())).thenReturn(task);
-        service.complete(handle, 2, 2, 0, new byte[]{3, 4});
+        service.complete(handle, 2, 2, 0, new byte[]{3, 4}, null);
 
         ArgumentCaptor<StoreGeneratedFileCommand> captor = ArgumentCaptor.forClass(StoreGeneratedFileCommand.class);
         verify(files, times(2)).storeGeneratedFile(captor.capture());
@@ -32,5 +32,21 @@ class EmployeeOnboardingImportTaskServiceImplTest {
                 .containsExactly("ONBOARD_IMPORT_SOURCE", "ONBOARD_IMPORT_RESULT");
         assertThat(captor.getAllValues()).extracting(StoreGeneratedFileCommand::businessId)
                 .containsOnly(21L);
+    }
+
+    @Test
+    void marksTaskFailedWhenEveryImportedRowFails() {
+        EmployeeIoTaskMapper tasks = mock(EmployeeIoTaskMapper.class);
+        FileIntegrationApplicationService files = mock(FileIntegrationApplicationService.class);
+        when(files.storeGeneratedFile(any())).thenReturn(72L);
+        EmployeeOnboardingImportTaskServiceImpl service = new EmployeeOnboardingImportTaskServiceImpl(tasks, files);
+        var handle = new com.flowora.hr.modules.employee.service.EmployeeOnboardingImportTaskService.Handle(21L, "onboard_test", "request", 9L);
+        EmployeeIoTask task = new EmployeeIoTask(); task.setId(handle.id());
+        when(tasks.selectById(handle.id())).thenReturn(task);
+
+        service.complete(handle, 2, 0, 2, new byte[]{3, 4}, "第2行：目标部门或职位不存在\n第3行：手机号已存在");
+
+        assertThat(task.getStatus()).isEqualTo("FAILED");
+        assertThat(task.getErrorSummary()).contains("第2行：目标部门或职位不存在", "第3行：手机号已存在");
     }
 }
