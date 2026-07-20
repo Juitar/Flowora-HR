@@ -21,6 +21,7 @@ import com.flowora.hr.modules.salary.entity.SalaryAdjustment;
 import com.flowora.hr.modules.salary.entity.SalaryBatchMember;
 import com.flowora.hr.modules.salary.entity.SalaryCalculationAttempt;
 import com.flowora.hr.modules.salary.entity.SalaryDetail;
+import com.flowora.hr.modules.salary.entity.SalaryProfileSnapshot;
 import com.flowora.hr.modules.salary.mapper.PayslipMapper;
 import com.flowora.hr.modules.salary.mapper.SalaryAccountMapper;
 import com.flowora.hr.modules.salary.mapper.SalaryBatchMapper;
@@ -29,6 +30,7 @@ import com.flowora.hr.modules.salary.mapper.SalaryAdjustmentMapper;
 import com.flowora.hr.modules.salary.mapper.SalaryBatchMemberMapper;
 import com.flowora.hr.modules.salary.mapper.SalaryCalculationAttemptMapper;
 import com.flowora.hr.modules.salary.mapper.SalaryDetailMapper;
+import com.flowora.hr.modules.salary.mapper.SalaryProfileSnapshotMapper;
 import com.flowora.hr.modules.salary.service.SalaryQueryService;
 import org.springframework.stereotype.Service;
 
@@ -51,12 +53,14 @@ public class SalaryQueryServiceImpl implements SalaryQueryService {
     private final SalaryDetailMapper detailMapper;
     private final SalaryCalculationAttemptMapper attemptMapper;
     private final PayslipMapper payslipMapper;
+    private final SalaryProfileSnapshotMapper profileSnapshotMapper;
 
     public SalaryQueryServiceImpl(SalaryAccountMapper accountMapper, SalaryBatchMapper batchMapper,
                                   SalaryItemMapper itemMapper,
                                   SalaryAdjustmentMapper adjustmentMapper,
                                   SalaryBatchMemberMapper memberMapper, SalaryDetailMapper detailMapper,
-                                  SalaryCalculationAttemptMapper attemptMapper, PayslipMapper payslipMapper) {
+                                  SalaryCalculationAttemptMapper attemptMapper, PayslipMapper payslipMapper,
+                                  SalaryProfileSnapshotMapper profileSnapshotMapper) {
         this.accountMapper = accountMapper;
         this.batchMapper = batchMapper;
         this.itemMapper = itemMapper;
@@ -65,6 +69,7 @@ public class SalaryQueryServiceImpl implements SalaryQueryService {
         this.detailMapper = detailMapper;
         this.attemptMapper = attemptMapper;
         this.payslipMapper = payslipMapper;
+        this.profileSnapshotMapper = profileSnapshotMapper;
     }
 
     @Override
@@ -215,13 +220,14 @@ public class SalaryQueryServiceImpl implements SalaryQueryService {
         List<SalaryDetail> currentDetails = currentBatchIds.isEmpty() ? List.of() : detailMapper.selectList(
                 new LambdaQueryWrapper<SalaryDetail>().in(SalaryDetail::getBatchId, currentBatchIds)
                         .in(SalaryDetail::getEmployeeId, allowedEmployees));
+        Map<String, String> itemTypes = itemTypes(currentDetails, currentBatchIds, allowedEmployees);
         return new SalaryOverviewView(month, currentBatches.size(),
                 Math.toIntExact(currentPayslips.stream().map(Payslip::getEmployeeId).distinct().count()),
                 sum(currentPayslips, Payslip::getGrossSalary),
                 sum(currentPayslips, Payslip::getDeductionAmount),
                 sum(currentPayslips, Payslip::getTaxAmount),
                 sum(currentPayslips, Payslip::getNetSalary), statuses, values,
-                costTrend(payslips, selected), itemComposition(currentDetails),
+                costTrend(payslips, selected), itemComposition(currentDetails, itemTypes),
                 salaryChangeDistribution(payslips, selected));
     }
 
@@ -248,12 +254,51 @@ public class SalaryQueryServiceImpl implements SalaryQueryService {
                 gross.get(month), net.get(month))).toList();
     }
 
-    private List<SalaryOverviewView.ItemCompositionValue> itemComposition(List<SalaryDetail> details) {
+    private Map<String, String> itemTypes(List<SalaryDetail> details, Set<Long> batchIds, Set<Long> employeeIds) {
+        if (details.isEmpty()) return Map.of();
+        List<SalaryProfileSnapshot> snapshots = profileSnapshotMapper.selectList(
+                new LambdaQueryWrapper<SalaryProfileSnapshot>().in(SalaryProfileSnapshot::getBatchId, batchIds)
+                        .in(SalaryProfileSnapshot::getEmployeeId, employeeIds));
+        Map<String, Long> accountByDetail = snapshots.stream().collect(java.util.stream.Collectors.toMap(
+                item -> detailKey(item.getBatchId(), item.getEmployeeId()), SalaryProfileSnapshot::getAccountId,
+                (left, right) -> left));
+        Set<Long> accountIds = new LinkedHashSet<>(accountByDetail.values());
+        if (accountIds.isEmpty()) return Map.of();
+        Map<String, String> typeByAccountAndCode = itemMapper.selectList(new LambdaQueryWrapper<SalaryItem>()
+                        .in(SalaryItem::getAccountId, accountIds)).stream()
+                .collect(java.util.stream.Collectors.toMap(
+                        item -> itemKey(item.getAccountId(), item.getItemCode()), SalaryItem::getItemType,
+                        (left, right) -> left));
+        Map<String, String> result = new LinkedHashMap<>();
+        details.forEach(item -> {
+            Long accountId = accountByDetail.get(detailKey(item.getBatchId(), item.getEmployeeId()));
+            if (accountId != null) result.put(detailKey(item.getBatchId(), item.getEmployeeId(), item.getItemCode()),
+                    typeByAccountAndCode.get(itemKey(accountId, item.getItemCode())));
+        });
+        return result;
+    }
+
+    private List<SalaryOverviewView.ItemCompositionValue> itemComposition(List<SalaryDetail> details,
+                                                                            Map<String, String> itemTypes) {
         Map<String, BigDecimal> totals = new LinkedHashMap<>();
-        details.forEach(item -> totals.merge(item.getItemName() == null ? item.getItemCode() : item.getItemName(),
-                value(item.getAmount()).abs(), BigDecimal::add));
+        details.stream().filter(item -> "EARNING".equals(itemTypes.get(
+                        detailKey(item.getBatchId(), item.getEmployeeId(), item.getItemCode()))))
+                .forEach(item -> totals.merge(item.getItemName() == null ? item.getItemCode() : item.getItemName(),
+                        value(item.getAmount()), BigDecimal::add));
         return totals.entrySet().stream().sorted(Map.Entry.<String, BigDecimal>comparingByValue().reversed())
                 .limit(8).map(entry -> new SalaryOverviewView.ItemCompositionValue(entry.getKey(), entry.getValue())).toList();
+    }
+
+    private String detailKey(Long batchId, Long employeeId) {
+        return batchId + ":" + employeeId;
+    }
+
+    private String detailKey(Long batchId, Long employeeId, String itemCode) {
+        return detailKey(batchId, employeeId) + ":" + itemCode;
+    }
+
+    private String itemKey(Long accountId, String itemCode) {
+        return accountId + ":" + itemCode;
     }
 
     private List<SalaryOverviewView.SalaryChangeValue> salaryChangeDistribution(List<Payslip> payslips,
