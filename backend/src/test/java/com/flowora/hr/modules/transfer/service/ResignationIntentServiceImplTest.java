@@ -17,6 +17,8 @@ import com.flowora.hr.modules.transfer.mapper.EmployeeResignationIntentMapper;
 import com.flowora.hr.modules.transfer.mapper.TransferOperationRecordMapper;
 import com.flowora.hr.modules.transfer.mapper.TransferProcessMapper;
 import com.flowora.hr.modules.transfer.service.impl.ResignationIntentServiceImpl;
+import com.flowora.hr.modules.transfer.dto.CreateResignationRequest;
+import com.flowora.hr.modules.transfer.vo.TransferCreateResult;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -31,6 +33,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.verify;
 
 @ExtendWith(MockitoExtension.class)
 class ResignationIntentServiceImplTest {
@@ -40,6 +43,8 @@ class ResignationIntentServiceImplTest {
     @Mock private TransferNumberService numberService;
     @Mock private TransferApplicationService transferService;
     @Mock private EmployeeQueryService employeeQuery;
+    @Mock private CeoEmploymentGuard ceoEmploymentGuard;
+    @Mock private ResignationPendingTaskGuard resignationPendingTaskGuard;
     @Mock private TransferActorProvider actor;
     @Mock private TransferAuditGateway audit;
     @Mock private ObjectMapper objectMapper;
@@ -82,6 +87,20 @@ class ResignationIntentServiceImplTest {
                 java.time.LocalDate.now(), "reason", "VOLUNTARY", null, 101L, null, null, 0, "request-2")))
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("本人");
+    }
+
+    @Test
+    void conversionChecksPendingTasksForIntentEmployee() throws Exception {
+        EmployeeResignationIntent intent = intent(200L, 101L);
+        when(actor.employeeId()).thenReturn(900L);
+        when(actor.userId()).thenReturn(901L);
+        when(mapper.selectById(200L)).thenReturn(intent);
+        when(transferService.createResignation(any(CreateResignationRequest.class)))
+                .thenReturn(new TransferCreateResult(300L, "TRF", 0, "DRAFT", null, 0, false));
+
+        service.convert(200L, new ConvertResignationIntentRequest(java.time.LocalDate.now(), "reason", "VOLUNTARY", null, 102L, null, null, 0, "request-target"));
+
+        verify(resignationPendingTaskGuard).assertNoPendingTasks(101L, "request-target");
     }
 
     @Test

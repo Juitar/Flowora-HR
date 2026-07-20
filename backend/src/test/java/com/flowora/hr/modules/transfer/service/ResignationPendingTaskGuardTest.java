@@ -44,4 +44,12 @@ class ResignationPendingTaskGuardTest {
         assertThatCode(() -> guard.assertNoPendingTasks(22L, "request-3")).doesNotThrowAnyException();
         verify(pending).countPending(22L, "request-3");
     }
+
+    @Test
+    void rejectsTargetEmployeeWithPendingTasks() {
+        when(identities.findActiveByEmployeeId(22L)).thenReturn(Optional.of(new UserIdentityQueryService.UserIdentity(22L, 22L, "target")));
+        when(pending.countPending(22L, "request-4")).thenReturn(1);
+
+        assertThatThrownBy(() -> guard.assertNoPendingTasks(22L, "request-4")).isInstanceOf(BusinessException.class);
+    }
 }
