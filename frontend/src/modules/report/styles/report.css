@@ -44,6 +44,7 @@
 .report-export-form { display: grid; gap: 13px; }
 .report-export-form > label { margin-top: 5px; color: var(--text-secondary-light); font-size: 13px; font-weight: 650; }
 .flowora-dark .report-export-form > label { color: var(--text-secondary-dark); }
+.report-export-form > .ant-picker { width: 100%; }
 .report-export-form > .ant-tag { width: max-content; }
 .report-export-loading { display: grid; min-height: 260px; place-items: center; align-content: center; gap: 12px; }
 .report-task-detail { display: grid; gap: 24px; }

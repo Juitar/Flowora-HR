@@ -1,6 +1,7 @@
 package com.flowora.hr.modules.attendance.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.toolkit.IdWorker;
 import com.flowora.hr.modules.attendance.entity.AttendanceRecord;
 import com.flowora.hr.modules.attendance.entity.DailySummary;
 import com.flowora.hr.modules.attendance.entity.LeaveRequest;
@@ -65,13 +66,20 @@ public class AttendanceDailySummaryServiceImpl implements AttendanceDailySummary
         var result = calculator.calculate(workCalendarQueryService.isWorkday(workDate), rule, onDuty, offDuty);
         BigDecimal leaveHours = approvedLeaveHours(employeeId, workDate);
         BigDecimal overtimeHours = approvedOvertimeHours(employeeId, workDate);
-        DailySummary summary = dailySummaryMapper.selectOne(new LambdaQueryWrapper<DailySummary>()
-                .eq(DailySummary::getEmployeeId, employeeId).eq(DailySummary::getWorkDate, workDate));
-        if (summary == null) {
-            summary = new DailySummary();
-            summary.setEmployeeId(employeeId);
-            summary.setWorkDate(workDate);
-        }
+        DailySummary summary = new DailySummary();
+        summary.setId(IdWorker.getId());
+        summary.setEmployeeId(employeeId);
+        summary.setWorkDate(workDate);
+        applyComputedFields(summary, result, leaveHours, overtimeHours, workDate);
+        dailySummaryMapper.upsert(summary);
+        DailySummary persisted = dailySummaryMapper.selectByEmployeeAndWorkDateForUpdate(employeeId, workDate);
+        if (persisted == null) throw new IllegalStateException("日报原子保存后未找到持久化记录");
+        return persisted;
+    }
+
+    private void applyComputedFields(DailySummary summary,
+                                     AttendanceDailyResultCalculator.DailyResult result,
+                                     BigDecimal leaveHours, BigDecimal overtimeHours, LocalDate workDate) {
         summary.setOnDutyTime(result.onDutyTime());
         summary.setOffDutyTime(result.offDutyTime());
         boolean fullDayLeave = workCalendarQueryService.isWorkday(workDate)
@@ -86,12 +94,6 @@ public class AttendanceDailySummaryServiceImpl implements AttendanceDailySummary
         summary.setLeaveHours(leaveHours.setScale(2));
         summary.setOvertimeHours(overtimeHours.setScale(2));
         summary.setCalcTime(LocalDateTime.now());
-        if (summary.getId() == null) {
-            dailySummaryMapper.insert(summary);
-        } else {
-            dailySummaryMapper.updateById(summary);
-        }
-        return summary;
     }
 
     private BigDecimal approvedLeaveHours(Long employeeId, LocalDate workDate) {
