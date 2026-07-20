@@ -151,7 +151,9 @@ public class PositionServiceImpl implements PositionService {
                 .orderByAsc(Position::getSequence, Position::getName, Position::getId);
         List<Position> positions = positionMapper.selectList(query);
         LookupMaps maps = mapsFor(positions);
-        List<PositionVO> result = positions.stream().map(position -> toVO(position, maps)).toList();
+        List<PositionVO> result = positions.stream()
+                .filter(position -> position.getDepartmentId() == null || maps.departments().containsKey(position.getDepartmentId()))
+                .map(position -> toVO(position, maps)).toList();
         cacheService.put(cacheKey, new PositionListCache(result), Duration.ofHours(1));
         return result;
     }

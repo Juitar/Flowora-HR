@@ -72,7 +72,7 @@ class OnboardingImportServiceImplTest {
             var sheet = workbook.createSheet();
             String[] headers = {"name", "gender", "phone", "email", "idCard", "hireDate", "departmentId", "positionId", "jobLevel", "hireType", "contractType", "probationRatio", "salaryAccountId", "baseSalary"};
             var head = sheet.createRow(0); for (int i = 0; i < headers.length; i++) head.createCell(i).setCellValue(headers[i]);
-            var row = sheet.createRow(1); String[] values = {"A", String.valueOf(gender), "13800138000", "a@example.com", "id", "", "1", "2", "P1", "1", "2", "0.8", "3", "100"};
+            var row = sheet.createRow(1); String[] values = {"A", String.valueOf(gender), "13800138000", "a@example.com", "11010519491231002X", "", "1", "2", "P1", "1", "2", "0.8", "3", "100"};
             for (int i = 0; i < values.length; i++) if (i != 5) row.createCell(i).setCellValue(values[i]);
             var dateCell = row.createCell(5); dateCell.setCellValue(Date.from(date.atStartOfDay(ZoneId.systemDefault()).toInstant()));
             CellStyle style = workbook.createCellStyle(); style.setDataFormat(workbook.getCreationHelper().createDataFormat().getFormat("yyyy/mm/dd")); dateCell.setCellStyle(style);

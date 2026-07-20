@@ -9,7 +9,7 @@ export type TransferAction = 'submit' | 'withdraw' | 'delete' | 'resubmit' | 'ur
 export interface TransferDetail { process: TransferListItem; form: Record<string, unknown>; timeline: ApprovalTimelineItem[]; allowedActions: TransferAction[] }
 export interface TransferCreateResult { processId: Id; processNo: string; status: number; statusDesc: string; processInstanceId?: Id | null; version: number; replayed: boolean }
 export interface TransferActionResult { processId: Id; status: number; statusDesc: string; effectStatus?: string | null; version: number; replayed: boolean }
-export interface ResignationIntent { intentId: Id; intentNo: string; employeeId: Id; expectedResignDate?: string | null; reasonType: string; reasonDetail?: string | null; status: number; statusDesc: string; relatedProcessId?: Id | null; version: number; replayed: boolean }
+export interface ResignationIntent { intentId: Id; intentNo: string; employeeId: Id; employeeName?: string | null; employeeNo?: string | null; expectedResignDate?: string | null; reasonType: string; reasonDetail?: string | null; status: number; statusDesc: string; relatedProcessId?: Id | null; version: number; replayed: boolean }
 export interface ExportTask { taskId: string; status: string; total: number; attachmentId?: Id | null; fileName?: string | null; message?: string | null }
 export interface OnboardingImportTask { taskId: string; status: string; total: number; successCount: number; failureCount: number; attachmentId?: Id | null; message?: string | null }
 export interface TransferQuery { type?: string; status?: number; page: number; size: number; sortField: string; sortOrder: 'ASC' | 'DESC' }

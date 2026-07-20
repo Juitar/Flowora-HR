@@ -9,6 +9,8 @@ public record ResignationIntentResult(
         @JsonSerialize(using = ToStringSerializer.class) Long intentId,
         String intentNo,
         @JsonSerialize(using = ToStringSerializer.class) Long employeeId,
+        String employeeName,
+        String employeeNo,
         LocalDate expectedResignDate,
         String reasonType,
         String reasonDetail,
