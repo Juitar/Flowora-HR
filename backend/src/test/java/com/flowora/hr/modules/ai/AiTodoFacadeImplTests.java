@@ -11,6 +11,7 @@ import com.flowora.hr.modules.permission.model.PermissionContext;
 import com.flowora.hr.modules.permission.service.PermissionApplicationService;
 import com.flowora.hr.modules.process.service.ProcessQueryService;
 import com.flowora.hr.modules.process.vo.PageVO;
+import com.flowora.hr.modules.process.vo.ProcessTaskVO;
 import com.flowora.hr.modules.salary.service.SalaryQueryService;
 import com.flowora.hr.modules.notification.service.NotificationQueryService;
 import org.junit.jupiter.api.Test;
@@ -18,6 +19,7 @@ import org.junit.jupiter.api.Test;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -27,6 +29,30 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 class AiTodoFacadeImplTests {
+    @Test
+    void routesPendingApprovalTodosToTheirProcessDetail() {
+        CurrentUserProvider users = mock(CurrentUserProvider.class);
+        UserIdentityQueryService identities = mock(UserIdentityQueryService.class);
+        PermissionApplicationService permissions = mock(PermissionApplicationService.class);
+        ProcessQueryService processes = mock(ProcessQueryService.class);
+        when(users.currentUser()).thenReturn(new CurrentUser(10L, 20L, "E20", Set.of("process:task:list")));
+        when(permissions.getPermissionContext(10L)).thenReturn(new PermissionContext(
+                10L, 20L, List.of("EMPLOYEE"), Set.of("process:instance:view"), "SELF", 1, List.of()));
+        ProcessTaskVO task = new ProcessTaskVO("task-8", "2078487206035177473", "approve", "审批", "请假审批",
+                "LEAVE", "申请人", LocalDateTime.now(), LocalDateTime.now().plusDays(1), "PENDING", 1, List.of("APPROVE"), null);
+        when(processes.myPending(anyLong(), anyLong(), any(), any(), any()))
+                .thenReturn(new PageVO<>(1, 1, 20, List.of(task)));
+        AiTodoFacadeImpl facade = new AiTodoFacadeImpl(users, identities, permissions, processes,
+                mock(AttendanceQueryService.class), mock(SalaryQueryService.class), mock(NotificationQueryService.class));
+
+        Map<String, Object> result = facade.currentUserTodos();
+        Map<String, Object> approval = ((List<Map<String, Object>>) result.get("approvals")).getFirst();
+        Map<String, Object> todo = ((List<Map<String, Object>>) result.get("items")).getFirst();
+
+        assertThat(approval.get("instanceId")).isEqualTo("2078487206035177473");
+        assertThat(todo.get("route")).isEqualTo("/approvals?tab=pending&instanceId=2078487206035177473");
+    }
+
     @Test
     void aggregatesOnlyCurrentEmployeeDataAndDegradesIndividualSources() {
         CurrentUserProvider users = mock(CurrentUserProvider.class);

@@ -58,7 +58,7 @@ public class AiTodoFacadeImpl implements AiTodoFacade {
                 || user.hasAuthority("report:personal:view") ? attendance(user, warnings) : Map.of("leaveRequests", List.of(), "leaveBalances", List.of());
         List<Map<String, Object>> payslips = user.hasAuthority("salary:payslip:view") ? payslips(user, warnings) : List.of();
         List<Map<String, Object>> items = new ArrayList<>();
-        approvals.forEach(value -> items.add(todo("APPROVAL", String.valueOf(value.get("taskId")), String.valueOf(value.get("title")), "/approvals", value.get("dueTime"), "process")));
+        approvals.forEach(value -> items.add(todo("APPROVAL", String.valueOf(value.get("taskId")), String.valueOf(value.get("title")), approvalRoute(value), value.get("dueTime"), "process")));
         payslips.stream().filter(value -> value.get("firstReadTime") == null).forEach(value -> items.add(todo("PAYSLIP", String.valueOf(value.get("payslipId")), value.get("salaryMonth") + " 工资条待查看", "/profile/payslips", null, "salary")));
         if (user.hasAuthority("notify:message:view")) {
             long unread = notifications.unreadCount(user.userId());
@@ -131,11 +131,19 @@ public class AiTodoFacadeImpl implements AiTodoFacade {
     private Map<String, Object> approval(ProcessTaskVO task) {
         Map<String, Object> value = new LinkedHashMap<>();
         value.put("taskId", task.taskId());
+        value.put("instanceId", task.instanceId());
         value.put("title", task.title());
         value.put("processType", task.processType());
         value.put("status", task.status());
         value.put("dueTime", task.dueTime());
         value.put("allowedActions", task.allowedActions());
         return value;
+    }
+
+    private String approvalRoute(Map<String, Object> approval) {
+        Object instanceId = approval.get("instanceId");
+        return instanceId == null || String.valueOf(instanceId).isBlank()
+                ? "/approvals?tab=pending"
+                : "/approvals?tab=pending&instanceId=" + instanceId;
     }
 }
