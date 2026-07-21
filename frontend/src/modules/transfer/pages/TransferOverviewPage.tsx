@@ -12,6 +12,7 @@ import { currentFlowNode } from '../transferStatusDisplay'
 import { formatDateTime } from '../formatDateTime'
 import { canUseTransferOverviewCacheFallback, readTransferOverviewCache, transferOverviewCacheKey, writeTransferOverviewCache } from '../transferOverviewCache'
 import { useAuthStore } from '../../auth/store'
+import { taskStatusLabel, transferStatusLabel } from '../transferDisplay'
 
 const types = ['ONBOARDING', 'REGULARIZATION', 'TRANSFER', 'RESIGNATION']
 const names: Record<string, string> = { ONBOARDING: '入职', REGULARIZATION: '转正', TRANSFER: '调岗', RESIGNATION: '离职' }
@@ -64,7 +65,7 @@ export default function TransferOverviewPage() {
         <div className="transfer-toolbar">
           <Space wrap>
             <Select allowClear value={queryParams.type} placeholder="流程类型" onChange={(value) => update({ type: value })} options={types.map((value) => ({ value, label: names[value] }))} />
-            <Select allowClear value={queryParams.status} placeholder="流程状态" onChange={(value) => update({ status: value === undefined ? undefined : String(value) })} options={[0, 1, 2, 3, 4, 5, 6, 7].map((value) => ({ value, label: `状态 ${value}` }))} />
+            <Select allowClear value={queryParams.status} placeholder="流程状态" onChange={(value) => update({ status: value === undefined ? undefined : String(value) })} options={[0, 1, 2, 3, 4, 5, 6, 7].map((value) => ({ value, label: transferStatusLabel(value) }))} />
             <Button icon={<ReloadOutlined />} onClick={query.retry}>刷新</Button>
           </Space>
           <Button icon={<ExportOutlined />} onClick={async () => {
@@ -94,7 +95,7 @@ export default function TransferOverviewPage() {
             ]}
           />
         </TransferState>
-        {task && <div className="transfer-task"><span>导出任务：{task.status}，共 {task.total} 条</span>{task.status === 'SUCCESS' && task.attachmentId && <Button type="link" icon={<DownloadOutlined />} onClick={async () => window.open(await fileApi.downloadUrl(task.attachmentId!), '_blank', 'noopener,noreferrer')}>下载文件</Button>}</div>}
+        {task && <div className="transfer-task"><span>导出任务：{taskStatusLabel(task.status)}，共 {task.total} 条</span>{task.status === 'SUCCESS' && task.attachmentId && <Button type="link" icon={<DownloadOutlined />} onClick={async () => window.open(await fileApi.downloadUrl(task.attachmentId!), '_blank', 'noopener,noreferrer')}>下载文件</Button>}</div>}
       </section>
     </TransferShell>
   )
