@@ -10,7 +10,8 @@ import type { ExportTask, TransferQuery } from '../types'
 import { useTransferQuery } from '../useTransferQuery'
 import { currentFlowNode } from '../transferStatusDisplay'
 import { formatDateTime } from '../formatDateTime'
-import { readTransferOverviewCache, transferOverviewCacheKey, writeTransferOverviewCache } from '../transferOverviewCache'
+import { canUseTransferOverviewCacheFallback, readTransferOverviewCache, transferOverviewCacheKey, writeTransferOverviewCache } from '../transferOverviewCache'
+import { useAuthStore } from '../../auth/store'
 
 const types = ['ONBOARDING', 'REGULARIZATION', 'TRANSFER', 'RESIGNATION']
 const names: Record<string, string> = { ONBOARDING: '入职', REGULARIZATION: '转正', TRANSFER: '调岗', RESIGNATION: '离职' }
@@ -19,6 +20,8 @@ export default function TransferOverviewPage() {
   const [params, setParams] = useSearchParams()
   const navigate = useNavigate()
   const [task, setTask] = useState<ExportTask>()
+  const user = useAuthStore((state) => state.user)
+  const permissionVersion = useAuthStore((state) => state.permissionVersion)
   const queryParams = useMemo<TransferQuery>(() => ({
     type: params.get('type') || undefined,
     status: params.get('status') ? Number(params.get('status')) : undefined,
@@ -27,12 +30,13 @@ export default function TransferOverviewPage() {
     sortField: 'updateTime',
     sortOrder: 'DESC',
   }), [params])
-  const cacheKey = useMemo(() => transferOverviewCacheKey(queryParams), [queryParams])
+  const cacheKey = useMemo(() => transferOverviewCacheKey(queryParams, `${user?.userId ?? 'anonymous'}:${permissionVersion}`), [queryParams, user?.userId, permissionVersion])
   const cachedData = useMemo(() => readTransferOverviewCache(cacheKey), [cacheKey])
   const query = useTransferQuery((signal) => transferApi.list(queryParams, signal), [cacheKey], cachedData)
-  const displayData = query.state.data ?? cachedData
+  const cacheFallbackAllowed = canUseTransferOverviewCacheFallback(query.state.status, Boolean(cachedData))
+  const displayData = query.state.data ?? (cacheFallbackAllowed ? cachedData : undefined)
   const records = displayData?.records ?? []
-  const showingCachedDataAfterFailure = Boolean(displayData && ['error', 'unavailable'].includes(query.state.status))
+  const showingCachedDataAfterFailure = Boolean(cachedData && query.state.data === undefined && cacheFallbackAllowed)
   const displayStatus = showingCachedDataAfterFailure ? (records.length ? 'success' : 'empty') : query.state.status
 
   useEffect(() => {

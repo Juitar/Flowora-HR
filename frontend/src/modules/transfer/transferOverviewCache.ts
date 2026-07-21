@@ -8,8 +8,9 @@ interface TransferOverviewCacheEntry {
   data: PageResult<TransferListItem>
 }
 
-export function transferOverviewCacheKey(params: TransferQuery): string {
+export function transferOverviewCacheKey(params: TransferQuery, identity: string): string {
   return `${CACHE_PREFIX}${JSON.stringify({
+    identity,
     type: params.type ?? null,
     status: params.status ?? null,
     page: params.page,
@@ -41,4 +42,7 @@ export function writeTransferOverviewCache(key: string, data: PageResult<Transfe
   } catch {
     // Storage may be unavailable or full; the server remains authoritative.
   }
+}
+export function canUseTransferOverviewCacheFallback(status: string, hasCachedData: boolean): boolean {
+  return hasCachedData && (status === 'error' || status === 'unavailable')
 }
