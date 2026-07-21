@@ -8,8 +8,9 @@ interface TransferOverviewCacheEntry {
   data: PageResult<TransferListItem>
 }
 
-export function transferOverviewCacheKey(params: TransferQuery): string {
+export function transferOverviewCacheKey(params: TransferQuery, identity: string): string {
   return `${CACHE_PREFIX}${JSON.stringify({
+    identity,
     type: params.type ?? null,
     status: params.status ?? null,
     page: params.page,

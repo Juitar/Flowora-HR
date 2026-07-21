@@ -32,6 +32,7 @@ export function RegularizationFormPage() {
   const candidates = useTransferQuery((signal) => transferApi.regularizationCandidates(signal), [])
   const selectedCandidate = candidates.state.data?.find((item) => item.employeeId === selectedEmployeeId)
   const probationEnd = selectedCandidate ? dayjs(selectedCandidate.hireDate).add(selectedCandidate.probationMonths, 'month') : undefined
+  const maximumExtendedProbationEnd = selectedCandidate && probationEnd ? probationEnd.add(Math.floor(probationEnd.diff(dayjs(selectedCandidate.hireDate), 'day') / 2), 'day') : undefined
 
   return <FormPage form={form} title="发起转正流程" description="候选员工为当前试用期且没有进行中人事流程的员工。" onSubmit={(values) => transferApi.regularization(values as unknown as RegularizationRequest)}>
     <Form.Item name="employeeId" label="待转正员工" rules={[{ required: true }]}>
@@ -44,7 +45,7 @@ export function RegularizationFormPage() {
     <Form.Item noStyle shouldUpdate={(prev, next) => prev.resultType !== next.resultType}>
       {({ getFieldValue }) => getFieldValue('resultType') === 2 ? (
         <Form.Item name="extendedProbationEnd" label="延长试用至" rules={[{ required: true }]}>
-          <DatePicker disabled={!selectedCandidate} disabledDate={(date) => !probationEnd || !date.isAfter(probationEnd, 'day')} />
+          <DatePicker disabled={!selectedCandidate} disabledDate={(date) => !probationEnd || !maximumExtendedProbationEnd || !date.isAfter(probationEnd, 'day') || date.isAfter(maximumExtendedProbationEnd, 'day')} />
         </Form.Item>
       ) : null}
     </Form.Item>
