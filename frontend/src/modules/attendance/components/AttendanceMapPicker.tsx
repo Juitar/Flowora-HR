@@ -43,6 +43,16 @@ function positionOf(point: GeoCoordinates) {
   return [gcj02.longitude, gcj02.latitude] as [number, number]
 }
 
+export function syncMapPreview(point: GeoCoordinates, radiusMeters: number, preview: {
+  marker?: { setPosition: (position: [number, number]) => void }
+  circle?: { setCenter: (center: [number, number]) => void; setRadius: (radius: number) => void }
+}) {
+  const position = positionOf(point)
+  preview.marker?.setPosition(position)
+  preview.circle?.setCenter(position)
+  preview.circle?.setRadius(radiusMeters)
+}
+
 export function AttendanceMapPicker({ value, radiusMeters, onChange }: {
   value: GeoCoordinates
   radiusMeters: number
@@ -52,15 +62,16 @@ export function AttendanceMapPicker({ value, radiusMeters, onChange }: {
   const mapRef = useRef<AMapInstance>()
   const markerRef = useRef<{ setPosition: (position: [number, number]) => void }>()
   const circleRef = useRef<{ setCenter: (center: [number, number]) => void; setRadius: (radius: number) => void }>()
+  const onChangeRef = useRef(onChange)
+  const radiusRef = useRef(radiusMeters)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string>()
   const [locating, setLocating] = useState(false)
 
-  const renderPoint = (point: GeoCoordinates, radius = radiusMeters) => {
-    const position = positionOf(point)
-    markerRef.current?.setPosition(position)
-    circleRef.current?.setCenter(position)
-    circleRef.current?.setRadius(radius)
+  const selectPoint = (point: GeoCoordinates) => {
+    const selected = roundedCoordinates(point)
+    onChangeRef.current(selected)
+    syncMapPreview(selected, radiusRef.current, { marker: markerRef.current, circle: circleRef.current })
   }
 
   useEffect(() => {
@@ -72,7 +83,7 @@ export function AttendanceMapPicker({ value, radiusMeters, onChange }: {
       const circle = new AMap.Circle({ center: positionOf(value), radius: radiusMeters, strokeColor: '#6f82ff', strokeOpacity: 0.72, strokeWeight: 2, fillColor: '#a887ff', fillOpacity: 0.16 })
       marker.setMap(map)
       circle.setMap(map)
-      map.on('click', (event) => onChange(roundedCoordinates(gcj02ToWgs84({ longitude: event.lnglat.getLng(), latitude: event.lnglat.getLat() }))))
+      map.on('click', (event) => selectPoint(gcj02ToWgs84({ longitude: event.lnglat.getLng(), latitude: event.lnglat.getLat() })))
       mapRef.current = map
       markerRef.current = marker
       circleRef.current = circle
@@ -83,14 +94,18 @@ export function AttendanceMapPicker({ value, radiusMeters, onChange }: {
     return () => { disposed = true; mapRef.current?.destroy(); mapRef.current = undefined }
   }, [])
 
-  useEffect(() => { if (mapRef.current) renderPoint(value) }, [value.longitude, value.latitude, radiusMeters])
+  useEffect(() => {
+    onChangeRef.current = onChange
+    radiusRef.current = radiusMeters
+    if (mapRef.current) syncMapPreview(value, radiusMeters, { marker: markerRef.current, circle: circleRef.current })
+  }, [onChange, value.longitude, value.latitude, radiusMeters])
 
   const locateCurrentPosition = () => {
     if (!navigator.geolocation) { message.error('当前浏览器不支持定位，请在地图上点击选点'); return }
     setLocating(true)
     navigator.geolocation.getCurrentPosition((position) => {
-      const point = roundedCoordinates({ longitude: position.coords.longitude, latitude: position.coords.latitude })
-      onChange(point)
+      const point = { longitude: position.coords.longitude, latitude: position.coords.latitude }
+      selectPoint(point)
       mapRef.current?.setCenter(positionOf(point))
       mapRef.current?.setZoom(17)
       setLocating(false)
