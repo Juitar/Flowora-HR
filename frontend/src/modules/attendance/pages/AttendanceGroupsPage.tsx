@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Alert, Button, DatePicker, Descriptions, Drawer, Form, Input, InputNumber, message, Popconfirm, Select, Space, Switch, Table, Tag, TimePicker } from 'antd'
+import { Alert, Button, DatePicker, Descriptions, Drawer, Form, Input, InputNumber, message, Modal, Popconfirm, Select, Space, Switch, Table, Tag, TimePicker } from 'antd'
 import { DeleteOutlined, EditOutlined, PlusOutlined, ReloadOutlined, SearchOutlined } from '@ant-design/icons'
 import dayjs from 'dayjs'
 import { AttendanceShell } from '../components/AttendanceShell'
@@ -9,6 +9,7 @@ import { useAttendanceQuery } from '../hooks/useAttendanceQuery'
 import type { AttendanceGroup, AttendanceGroupPayload, AttendancePoint, GroupFormValues } from '../types/attendance'
 import { DepartmentCandidateSelect, EmployeeCandidateSelect } from '../components/AttendanceCandidateSelect'
 import { attendanceWorkTypeLabel } from '../displayLabels'
+import { AttendanceMapPicker } from '../components/AttendanceMapPicker'
 
 export default function AttendanceGroupsPage() {
   const [page, setPage] = useState(1)
@@ -18,6 +19,7 @@ export default function AttendanceGroupsPage() {
   const [editing, setEditing] = useState<AttendanceGroup>()
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [mapPointIndex, setMapPointIndex] = useState<number>()
   const [form] = Form.useForm<GroupFormValues>()
   const needGps = Form.useWatch('needGps', form)
   const workType = Form.useWatch('workType', form)
@@ -156,6 +158,7 @@ export default function AttendanceGroupsPage() {
                   <Form.Item {...field} name={[field.name, 'latitude']} label="纬度" rules={[{ required: true, message: '请输入纬度' }]}><InputNumber min={-90} max={90} precision={6} /></Form.Item>
                   <Form.Item {...field} name={[field.name, 'radiusMeters']} label="半径（米）" rules={[{ required: true, message: '请输入半径' }]}><InputNumber min={1} max={10000} /></Form.Item>
                   <Form.Item {...field} name={[field.name, 'status']} label="状态" rules={[{ required: true }]}><Select options={[{ value: 'ENABLED', label: '启用' }, { value: 'DISABLED', label: '停用' }]} /></Form.Item>
+                  <Button type="link" onClick={() => setMapPointIndex(field.name)}>地图选点</Button>
                   <Button aria-label="删除打卡点" danger type="text" icon={<DeleteOutlined />} onClick={() => remove(field.name)} />
                 </div>)}
                 <Form.ErrorList errors={errors} />
@@ -166,6 +169,13 @@ export default function AttendanceGroupsPage() {
           </Form>
         </>
       </Drawer>
+      <Modal title="地图选取 GPS 打卡点" open={mapPointIndex != null} footer={null} width={760} destroyOnClose onCancel={() => setMapPointIndex(undefined)}>
+        {mapPointIndex != null && <AttendanceMapPicker
+          value={{ longitude: Number(form.getFieldValue(['points', mapPointIndex, 'longitude'])) || 116.397428, latitude: Number(form.getFieldValue(['points', mapPointIndex, 'latitude'])) || 39.90923 }}
+          radiusMeters={Number(form.getFieldValue(['points', mapPointIndex, 'radiusMeters'])) || 100}
+          onChange={({ longitude, latitude }) => form.setFields([{ name: ['points', mapPointIndex, 'longitude'], value: longitude }, { name: ['points', mapPointIndex, 'latitude'], value: latitude }])}
+        />}
+      </Modal>
     </AttendanceShell>
   )
 }
