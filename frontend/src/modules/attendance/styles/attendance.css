@@ -118,9 +118,16 @@
 .attendance-point-editor { display: grid; gap: 12px; margin-bottom: 20px; padding: 16px; border: 1px solid var(--border-light); border-radius: var(--radius-card); background: rgba(104, 123, 255, .035); }
 .flowora-dark .attendance-point-editor { border-color: var(--border-dark); background: rgba(72, 127, 217, .06); }
 .attendance-point-editor-title { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.attendance-point-row { display: grid; grid-template-columns: 1.4fr 1fr 1fr .8fr .8fr auto; align-items: end; gap: 10px; }
+.attendance-point-row { display: grid; grid-template-columns: 1.4fr 1fr 1fr .8fr .8fr auto auto; align-items: end; gap: 10px; }
 .attendance-point-row .ant-form-item { margin-bottom: 0; }
 .attendance-point-row .ant-input-number { width: 100%; }
+.attendance-map-picker { display: grid; gap: 12px; }
+.attendance-map-picker-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: var(--text-secondary-light); }
+.attendance-map-picker-toolbar > span { display: inline-flex; align-items: center; gap: 7px; font-weight: 600; }
+.attendance-map-picker-canvas { display: grid; min-height: 410px; overflow: hidden; place-items: center; border: 1px solid var(--border-light); border-radius: var(--radius-card); background: rgba(104, 123, 255, .045); }
+.attendance-map-picker > small { color: var(--text-secondary-light); line-height: 1.6; }
+.flowora-dark .attendance-map-picker-toolbar, .flowora-dark .attendance-map-picker > small { color: var(--text-secondary-dark); }
+.flowora-dark .attendance-map-picker-canvas { border-color: var(--border-dark); background: rgba(72, 127, 217, .08); }
 .attendance-form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
 .attendance-form-grid .ant-picker, .attendance-form-grid .ant-input-number { width: 100%; }
 .attendance-calendar-card { padding-top: 14px; }
@@ -160,6 +167,7 @@
   .attendance-toolbar { align-items: stretch; flex-direction: column; }
   .attendance-form-grid { grid-template-columns: 1fr; }
   .attendance-point-row { grid-template-columns: 1fr 1fr; }
+  .attendance-map-picker-canvas { min-height: 300px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
