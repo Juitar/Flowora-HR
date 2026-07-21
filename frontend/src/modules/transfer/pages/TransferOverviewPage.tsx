@@ -10,7 +10,7 @@ import type { ExportTask, TransferQuery } from '../types'
 import { useTransferQuery } from '../useTransferQuery'
 import { currentFlowNode } from '../transferStatusDisplay'
 import { formatDateTime } from '../formatDateTime'
-import { readTransferOverviewCache, transferOverviewCacheKey, writeTransferOverviewCache } from '../transferOverviewCache'
+import { canUseTransferOverviewCacheFallback, readTransferOverviewCache, transferOverviewCacheKey, writeTransferOverviewCache } from '../transferOverviewCache'
 import { useAuthStore } from '../../auth/store'
 
 const types = ['ONBOARDING', 'REGULARIZATION', 'TRANSFER', 'RESIGNATION']
@@ -33,7 +33,7 @@ export default function TransferOverviewPage() {
   const cacheKey = useMemo(() => transferOverviewCacheKey(queryParams, `${user?.userId ?? 'anonymous'}:${permissionVersion}`), [queryParams, user?.userId, permissionVersion])
   const cachedData = useMemo(() => readTransferOverviewCache(cacheKey), [cacheKey])
   const query = useTransferQuery((signal) => transferApi.list(queryParams, signal), [cacheKey], cachedData)
-  const cacheFallbackAllowed = ['error', 'unavailable'].includes(query.state.status)
+  const cacheFallbackAllowed = canUseTransferOverviewCacheFallback(query.state.status, Boolean(cachedData))
   const displayData = query.state.data ?? (cacheFallbackAllowed ? cachedData : undefined)
   const records = displayData?.records ?? []
   const showingCachedDataAfterFailure = Boolean(cachedData && query.state.data === undefined && cacheFallbackAllowed)

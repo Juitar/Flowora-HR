@@ -43,3 +43,7 @@ export function writeTransferOverviewCache(key: string, data: PageResult<Transfe
     // Storage may be unavailable or full; the server remains authoritative.
   }
 }
+
+export function canUseTransferOverviewCacheFallback(status: string, hasCachedData: boolean): boolean {
+  return hasCachedData && (status === 'error' || status === 'unavailable')
+}
