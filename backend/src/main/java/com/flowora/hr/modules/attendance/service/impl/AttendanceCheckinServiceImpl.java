@@ -59,11 +59,11 @@ public class AttendanceCheckinServiceImpl implements AttendanceCheckinService {
         }
         LocalDate workDate = LocalDate.now();
         if (!calendarQueryService.isWorkday(workDate)) {
-            return new TodayCheckinStatusView(workDate, false, "NON_WORKDAY", "NONE", null, null);
+            return new TodayCheckinStatusView(workDate, false, "NON_WORKDAY", "NONE", null, null, null, null);
         }
         var rule = ruleResolver.resolve(employeeId, workDate);
         if (rule.isField()) {
-            return new TodayCheckinStatusView(workDate, false, "FIELD", "NONE", null, null);
+            return new TodayCheckinStatusView(workDate, false, "FIELD", "NONE", null, null, null, null);
         }
         List<AttendanceRecord> records = recordMapper.selectList(new LambdaQueryWrapper<AttendanceRecord>()
                 .eq(AttendanceRecord::getEmployeeId, employeeId)
@@ -76,7 +76,7 @@ public class AttendanceCheckinServiceImpl implements AttendanceCheckinService {
                 .filter(record -> "OFF_DUTY".equals(record.getCheckType())).findFirst().orElse(null);
         String nextAction = onDuty == null ? "ON_DUTY" : offDuty == null ? "OFF_DUTY" : "COMPLETED";
         return new TodayCheckinStatusView(workDate, true, null, nextAction,
-                statusRecord(onDuty), statusRecord(offDuty));
+                statusRecord(onDuty), statusRecord(offDuty), rule.onDutyTime(), rule.offDutyTime());
     }
 
     @Override
