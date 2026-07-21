@@ -3,7 +3,7 @@ export type RemoteStatus = 'idle' | 'loading' | 'success' | 'empty' | 'forbidden
 export interface RemoteState<T> { status: RemoteStatus; data?: T; message?: string }
 export interface PageResult<T> { total: number; page: number; pageSize: number; records: T[] }
 export interface TransferListItem { processId: Id; processNo: string; transferType: string; targetEmployeeId?: Id | null; targetEmployeeName?: string | null; employeeNo?: string | null; departmentName?: string | null; positionName?: string | null; applicantId?: Id | null; applicantName?: string | null; processInstanceId?: Id | null; currentNodeName?: string | null; currentApproverName?: string | null; status: number; statusDesc: string; effectStatus?: string | null; effectErrorCode?: string | null; effectErrorMessage?: string | null; version: number; createTime: string; updateTime: string }
-export interface RegularizationCandidate { employeeId: Id; employeeNo: string; name: string; departmentId: Id; positionId: Id; jobLevel?: string | null; hireDate: string }
+export interface RegularizationCandidate { employeeId: Id; employeeNo: string; name: string; departmentId: Id; positionId: Id; jobLevel?: string | null; hireDate: string; probationMonths: number }
 export interface ApprovalTimelineItem { nodeName: string; approverName?: string | null; status: string; comment?: string | null; actionTime?: string | null }
 export type TransferAction = 'submit' | 'withdraw' | 'delete' | 'resubmit' | 'urge' | 'abandon' | 'confirm-onboard'
 export interface TransferDetail { process: TransferListItem; form: Record<string, unknown>; timeline: ApprovalTimelineItem[]; allowedActions: TransferAction[] }

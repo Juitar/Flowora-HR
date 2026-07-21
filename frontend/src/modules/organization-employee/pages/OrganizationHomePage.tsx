@@ -20,7 +20,7 @@ export default function OrganizationHomePage() {
   const rootNodes = (treeQuery.state.data?.nodes ?? []).filter((node) => node.nodeType === 'DEPARTMENT')
   const previewRoot = rootNodes[0]
   const previewNodes = (previewRoot?.children.length ? previewRoot.children : rootNodes).filter((node) => node.nodeType === 'DEPARTMENT').slice(0, 5)
-  const loading = [departmentsQuery, employeesQuery, positionsQuery, treeQuery].every((query) => query.state.status === 'idle' || query.state.status === 'loading')
+  const loading = [departmentsQuery, employeesQuery, positionsQuery, treeQuery].some((query) => isLoading(query.state.status))
 
   return <main className="organization-dashboard">
     <OrganizationBanner headingLevel={2} title="组织概览" description="基于当前有权访问的部门、员工名录、职位目录与组织快照生成；不展示未经接口支持的推算指标。" />

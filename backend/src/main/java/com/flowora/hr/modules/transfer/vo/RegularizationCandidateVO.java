@@ -9,5 +9,5 @@ public record RegularizationCandidateVO(
         String employeeNo, String name,
         @JsonSerialize(using = ToStringSerializer.class) Long departmentId,
         @JsonSerialize(using = ToStringSerializer.class) Long positionId,
-        String jobLevel, LocalDate hireDate) {
+        String jobLevel, LocalDate hireDate, Integer probationMonths) {
 }

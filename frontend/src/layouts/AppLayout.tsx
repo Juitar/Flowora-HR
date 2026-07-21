@@ -1,5 +1,5 @@
-import { ArrowRightOutlined, BellOutlined, LogoutOutlined, MenuFoldOutlined, MenuUnfoldOutlined, MoonOutlined, SearchOutlined, SunOutlined } from '@ant-design/icons'
-import { Avatar, Badge, Button, ConfigProvider, Input, Layout, Menu, Tooltip, Typography, theme } from 'antd'
+import { ArrowRightOutlined, BellOutlined, LogoutOutlined, MenuFoldOutlined, MenuUnfoldOutlined, MoonOutlined, SunOutlined } from '@ant-design/icons'
+import { Avatar, Badge, Button, ConfigProvider, Layout, Menu, Tooltip, Typography, theme } from 'antd'
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useState, useEffect, useMemo, useRef } from 'react'
 import { navigationGroups, pages } from '../app/pageRegistry'
@@ -21,6 +21,7 @@ import { aiApi, type AiPageSuggestion, type AiTodos } from '../modules/ai/api'
 import { resetAiAssistantState, useAiAssistantStore } from '../modules/ai/store'
 import { AppErrorBoundary } from '../shared/components/AppErrorBoundary'
 import { FloworaEmptyState, renderFloworaEmpty } from '../shared/components/FloworaEmptyState'
+import { GlobalSearch, type GlobalSearchRoute } from '../shared/components/GlobalSearch'
 
 
 const { Header, Sider, Content } = Layout
@@ -173,6 +174,10 @@ export function AppLayout() {
   )
 
   const currentTitle = pages[location.pathname]?.title ?? (selectedKey ? pages[selectedKey]?.title : undefined) ?? 'Flowora HR'
+  const globalSearchRoutes = useMemo<GlobalSearchRoute[]>(() => permittedNavigationGroups
+    .flatMap((group) => group.items)
+    .map((item) => ({ path: item.key, label: item.label, description: pages[item.key]?.description }))
+    .filter((item, index, values) => values.findIndex((value) => value.path === item.path) === index), [permittedNavigationGroups])
   const floraTodoCount = floraTodos?.total ?? floraTodos?.items?.length ?? 0
   const firstFloraTodo = floraTodos?.items?.find((item) => isInternalRoute(item.route))
   const openFlora = () => { openFloraPanel(); setFloraState('listening') }
@@ -258,10 +263,7 @@ export function AppLayout() {
             <Header className="topbar">
               <Button className="collapse-button" type="text" icon={collapsed ? <MenuUnfoldOutlined /> : <MenuFoldOutlined />} onClick={() => setCollapsed(!collapsed)} />
               <Typography.Title level={3} className="topbar-title">{currentTitle}</Typography.Title>
-              <Input className="global-search" prefix={<SearchOutlined />}
-                placeholder={location.pathname.startsWith('/approvals')
-                  ? '搜索成员、审批单号、流程名称或业务数据'
-                  : '搜索成员、文档或功能'} allowClear />
+              <GlobalSearch routes={globalSearchRoutes} />
               <div className="topbar-actions">
                 <Button
                   type="text"
