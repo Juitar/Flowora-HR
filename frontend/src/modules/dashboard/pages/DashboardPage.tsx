@@ -9,6 +9,7 @@ import LeafPurple from '../../../assets/illustrations/elements/leaf-variants/lea
 import { FloworaEmptyState } from '../../../shared/components/FloworaEmptyState'
 import { FloraAgent } from '../../../shared/components/FloraAgent'
 import { attendanceApi, AttendanceApiError } from '../../attendance/api/attendanceApi'
+import { attendanceRecordStatusLabel, attendanceAbnormalReasonLabel } from '../../attendance/displayLabels'
 import type { CheckinResult, TodayCheckinStatus } from '../../attendance/types/attendance'
 import type { PermissionMenu } from '../../auth/types'
 import { useAuthStore } from '../../auth/store'
@@ -138,10 +139,10 @@ function CheckinCard({ canCheckin, status, statusLoading, statusError, pending, 
   const nextType = status?.nextAction === 'ON_DUTY' || status?.nextAction === 'OFF_DUTY' ? status.nextAction : null
   const canSubmit = Boolean(status?.checkRequired && nextType)
   const summary = statusError ?? checkinStatusDescription(status, result)
-  return <Card className="glass-card checkin-status-card" bordered={false}><div className="dashboard-card-heading"><span className="dashboard-card-icon checkin"><ClockCircleOutlined /></span><div><Typography.Text strong>今日考勤</Typography.Text><Typography.Text type={statusError ? 'danger' : 'secondary'}>{summary}</Typography.Text></div></div><div className="checkin-timeline"><CheckinStep label="上班" done={Boolean(status?.onDuty)} active={nextType === 'ON_DUTY'} /><span /><CheckinStep label="下班" done={Boolean(status?.offDuty)} active={nextType === 'OFF_DUTY'} /></div><div className="checkin-card-footer">{canCheckin ? <Button type="primary" loading={pending || statusLoading} disabled={!canSubmit || Boolean(statusError)} onClick={() => void onCheckin()}>{checkinButtonLabel(status, statusLoading)}</Button> : <Typography.Text type="secondary">暂无本人打卡权限</Typography.Text>}{statusError && <Button type="link" onClick={() => void onRetry()}>重试</Button>}<Button type="link" onClick={onOpenAttendance}>我的考勤</Button></div></Card>
+  return <Card className="glass-card checkin-status-card" bordered={false}><div className="dashboard-card-heading"><span className="dashboard-card-icon checkin"><ClockCircleOutlined /></span><div><Typography.Text strong>今日考勤</Typography.Text><Typography.Text type={statusError ? 'danger' : 'secondary'}>{summary}</Typography.Text></div></div><div className="checkin-timeline"><CheckinStep label="上班" time={status?.workStartTime} done={Boolean(status?.onDuty)} active={nextType === 'ON_DUTY'} /><span /><CheckinStep label="下班" time={status?.workEndTime} done={Boolean(status?.offDuty)} active={nextType === 'OFF_DUTY'} /></div><div className="checkin-card-footer">{canCheckin ? <Button type="primary" loading={pending || statusLoading} disabled={!canSubmit || Boolean(statusError)} onClick={() => void onCheckin()}>{checkinButtonLabel(status, statusLoading)}</Button> : <Typography.Text type="secondary">暂无本人打卡权限</Typography.Text>}{statusError && <Button type="link" onClick={() => void onRetry()}>重试</Button>}<Button type="link" onClick={onOpenAttendance}>我的考勤</Button></div></Card>
 }
 
-function CheckinStep({ label, done, active }: { label: string; done: boolean; active: boolean }) { return <div className={done ? 'is-done' : active ? 'is-active' : ''}>{done ? <CheckCircleFilled /> : <i />}{label}</div> }
+function CheckinStep({ label, time, done, active }: { label: string; time?: string | null; done: boolean; active: boolean }) { return <div className={done ? 'is-done' : active ? 'is-active' : ''}>{done ? <CheckCircleFilled /> : <i />}{label}{time && <span style={{ fontSize: '11px', opacity: 0.6, marginTop: '-4px' }}>{time.substring(0, 5)}</span>}</div> }
 
 function TodoCard({ todos, loading, error, onRetry, onOpen }: { todos: AiTodoData | null; loading: boolean; error: string | null; onRetry: () => Promise<void>; onOpen: () => void }) {
   const approvals = arrayValue(todos ?? {}, 'approvals').map(asRecord).filter(Boolean) as Record<string, unknown>[]
@@ -172,7 +173,12 @@ function checkinButtonLabel(status: TodayCheckinStatus | null, loading: boolean)
 function checkinStatusDescription(status: TodayCheckinStatus | null, result: CheckinResult | null): string {
   if (!status) return '正在读取今日打卡状态'
   if (!status.checkRequired) return status.reason === 'FIELD' ? '当前为外勤考勤，无需上班和下班打卡。' : '今天不是工作日，无需打卡。'
-  if (result?.checkRequired) return `最近打卡：${result.status}，时间：${result.checkTime}`
+  if (result?.checkRequired) {
+    const statusText = result.status === 'ABNORMAL' && result.reason
+      ? `异常（${attendanceAbnormalReasonLabel(result.reason)}）`
+      : attendanceRecordStatusLabel(result.status)
+    return `最近打卡：${statusText}，时间：${formatCheckinTime(result.checkTime)}`
+  }
   if (status.nextAction === 'ON_DUTY') return `${status.workDate} 尚未上班打卡。`
   if (status.nextAction === 'OFF_DUTY') return `上班 ${formatCheckinTime(status.onDuty?.checkTime)}，请在下班时完成打卡。`
   return `上班 ${formatCheckinTime(status.onDuty?.checkTime)} · 下班 ${formatCheckinTime(status.offDuty?.checkTime)}`
