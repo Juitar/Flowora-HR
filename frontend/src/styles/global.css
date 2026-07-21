@@ -452,23 +452,28 @@ body {
   width: 240px;
   margin-left: auto;
   border-radius: 999px;
-  border: 1.5px solid transparent;
   transition: all 0.3s;
 }
+.global-search .ant-select-selector, .global-search .ant-input-affix-wrapper { border: 1.5px solid transparent !important; border-radius: 999px !important; box-shadow: none !important; }
 .flowora-light .global-search {
   background: rgba(255, 255, 255, 0.45);
-  border-color: var(--border-light);
 }
+.flowora-light .global-search .ant-select-selector, .flowora-light .global-search .ant-input-affix-wrapper { background: rgba(255, 255, 255, 0.45) !important; border-color: var(--border-light) !important; }
 .flowora-dark .global-search {
   background: rgba(15, 31, 48, 0.45);
-  border-color: var(--border-dark);
 }
-.global-search:focus-within {
-  border-color: var(--accent-blue) !important;
-}
+.flowora-dark .global-search .ant-select-selector, .flowora-dark .global-search .ant-input-affix-wrapper { background: rgba(15, 31, 48, 0.45) !important; border-color: var(--border-dark) !important; }
+.global-search.ant-select-focused .ant-select-selector, .global-search .ant-input-affix-wrapper:focus-within { border-color: var(--accent-blue) !important; }
 .global-search input {
   background: transparent !important;
 }
+.global-search-result { display: flex; align-items: center; gap: 10px; min-width: 220px; padding: 2px 0; }
+.global-search-result-icon { display: grid; width: 26px; height: 26px; place-items: center; border-radius: 8px; background: color-mix(in srgb, var(--accent-blue) 12%, transparent); color: var(--accent-blue); }
+.global-search-result strong, .global-search-result small { display: block; }
+.global-search-result small { color: var(--text-secondary-light); font-size: 12px; line-height: 18px; }
+.flowora-dark .global-search-result small { color: var(--text-secondary-dark); }
+.global-search-empty { display: flex; align-items: center; gap: 8px; padding: 8px 12px; color: var(--text-secondary-light); }
+.flowora-dark .global-search-empty { color: var(--text-secondary-dark); }
 
 .topbar-actions {
   display: flex;
