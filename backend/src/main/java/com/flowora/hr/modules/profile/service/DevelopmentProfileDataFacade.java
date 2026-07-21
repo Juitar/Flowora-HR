@@ -1,0 +1,3 @@
+package com.flowora.hr.modules.profile.service;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean; import org.springframework.context.annotation.Bean; import org.springframework.context.annotation.Configuration; import java.util.*;
+@Configuration class DevelopmentProfileDataFacade { @Bean @ConditionalOnMissingBean(ProfileDataFacade.class) ProfileDataFacade profileDataFacade(){return new ProfileDataFacade(){public Map<String,Object> profile(Long id){return Map.of("employeeId",id,"status","UNBOUND_STUB");}public void updateEditableInfo(Long id,Map<String,Object> changes,Integer version){}};}}

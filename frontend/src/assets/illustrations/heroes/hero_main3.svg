@@ -1,0 +1,222 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="7 119.5 280 166">
+<!-- SVG created with Arrow, by QuiverAI (https://quiver.ai) -->
+  <style type="text/css">.cls-0 {fill:url(#hero_main3_SVGID_1_);}
+.cls-1 {opacity:0.4;fill:url(#hero_main3_SVGID_2_);enable-background:new    ;}
+.cls-2 {fill:url(#hero_main3_SVGID_3_);}
+.cls-3 {fill:url(#hero_main3_SVGID_4_);}
+.cls-4 {fill:url(#hero_main3_SVGID_5_);}
+.cls-5 {fill:url(#hero_main3_SVGID_6_);}
+.cls-6 {fill:var(--hero_main3-c8);}
+.cls-7 {fill:url(#hero_main3_SVGID_7_);}
+.cls-8 {fill:url(#hero_main3_SVGID_8_);}
+.cls-9 {fill:url(#hero_main3_SVGID_9_);}
+.cls-10 {fill:url(#hero_main3_SVGID_10_);}
+.cls-11 {fill:url(#hero_main3_SVGID_11_);}
+.cls-12 {fill:none;stroke:var(--hero_main3-c0);stroke-width:1.2113;stroke-linecap:round;stroke-miterlimit:10;}
+.cls-13 {fill:url(#hero_main3_SVGID_12_);}
+.cls-14 {fill:url(#hero_main3_SVGID_13_);}
+.cls-15 {fill:url(#hero_main3_SVGID_14_);}
+.cls-16 {fill:url(#hero_main3_SVGID_15_);}
+.cls-17 {fill:url(#hero_main3_SVGID_16_);}
+.cls-18 {fill:var(--hero_main3-c73);}
+.cls-19 {fill:url(#hero_main3_SVGID_17_);}
+.cls-20 {fill:var(--hero_main3-c5);}</style>
+  <linearGradient id="hero_main3_SVGID_1_" x1="6" x2="288" y1="107.4" y2="286.4" gradientUnits="userSpaceOnUse">
+    <stop stop-color="var(--hero_main3-c15)" offset="0"/>
+    <stop stop-color="var(--hero_main3-c3)" offset="1"/>
+  </linearGradient>
+  <radialGradient id="hero_main3_SVGID_2_" cx="-3842" cy="498.1" r="81.18" fx="-3884" fy="497.9" gradientTransform="matrix(1.117 -.3189 .3311 1.132 4180 -1742)" gradientUnits="userSpaceOnUse">
+    <stop stop-color="var(--hero_main3-c44)" offset=".2488"/>
+    <stop stop-color="var(--hero_main3-c44)" stop-opacity=".1204" offset=".8662"/>
+    <stop stop-color="var(--hero_main3-c44)" stop-opacity="0" offset=".9996"/>
+  </radialGradient>
+  <linearGradient id="hero_main3_SVGID_3_" x1="102" x2="185.1" y1="245.7" y2="283.1" gradientUnits="userSpaceOnUse">
+    <stop stop-color="var(--hero_main3-c47)" offset="0"/>
+    <stop stop-color="var(--hero_main3-c64)" offset="1"/>
+  </linearGradient>
+  <path class="cls-2" d="m107 234.3c-4.2 9.7-6 18.4-6 26.7 0 10.2 1.9 19.9 5.6 28h85.4c-10-41.4-47.9-66.8-85-54.7z"/>
+  <linearGradient id="hero_main3_SVGID_4_" x1="123" x2="180" y1="281.1" y2="281.1" gradientUnits="userSpaceOnUse">
+    <stop stop-color="var(--hero_main3-c6)" offset="0"/>
+    <stop stop-color="var(--hero_main3-c53)" offset="1"/>
+  </linearGradient>
+  <path class="cls-3" d="m158 262.2c-11.9 1.9-28 12.8-34 26.8h56c-5.1-12.9-13-27-22-26.8z"/>
+  <linearGradient id="hero_main3_SVGID_5_" x1="8.318" x2="109.9" y1="243.2" y2="243.2" gradientUnits="userSpaceOnUse">
+    <stop stop-color="var(--hero_main3-c18)" offset="0"/>
+    <stop stop-color="var(--hero_main3-c48)" offset="1"/>
+  </linearGradient>
+  <path class="cls-4" d="m110 230.2c-13-10.7-26.2-19.2-44.5-19.4s-55.2 15.8-57.2 48.2l30.7 9.5 71-38.3z"/>
+  <linearGradient id="hero_main3_SVGID_6_" x1="14.19" x2="109.2" y1="261" y2="282.5" gradientUnits="userSpaceOnUse">
+    <stop stop-color="var(--hero_main3-c31)" offset="0"/>
+    <stop stop-color="var(--hero_main3-c70)" offset="1"/>
+  </linearGradient>
+  <path class="cls-5" d="m107.4 234.8c-20.6-5-58.4-10.5-88.4 29.2-4 7-9 11-12 16v10h99c-7-14-6.3-35.5 1.4-55.2z"/>
+  <path class="cls-6" d="m38 274 29 10h18c-15-2.9-33-8-47-10z"/>
+  <linearGradient id="hero_main3_SVGID_7_" x1="7" x2="55" y1="280.4" y2="280.4" gradientUnits="userSpaceOnUse">
+    <stop stop-color="var(--hero_main3-c55)" offset="0"/>
+    <stop stop-color="var(--hero_main3-c12)" offset="1"/>
+  </linearGradient>
+  <path class="cls-7" d="m7 258v31h48c-19-21-39-31-48-31z"/>
+  <linearGradient id="hero_main3_SVGID_8_" x1="62.99" x2="70.88" y1="277.4" y2="290.6" gradientUnits="userSpaceOnUse">
+    <stop stop-color="var(--hero_main3-c17)" offset="0"/>
+    <stop stop-color="var(--hero_main3-c60)" offset=".8547"/>
+  </linearGradient>
+  <polygon class="cls-8" points="39 274 58 283 69 289 85 289"/>
+  <linearGradient id="hero_main3_SVGID_9_" x1="232.1" x2="291" y1="242.6" y2="242.6" gradientUnits="userSpaceOnUse">
+    <stop stop-color="var(--hero_main3-c4)" offset="0"/>
+    <stop stop-color="var(--hero_main3-c20)" offset="1"/>
+  </linearGradient>
+  <path class="cls-9" d="m239 232.6c7.8-16.5 22-32.6 48-34.6l4 0.1v49.9l-38 31-20.9-19 6.9-27.4z"/>
+  <linearGradient id="hero_main3_SVGID_10_" x1="267.8" x2="289" y1="251.4" y2="251.4" gradientUnits="userSpaceOnUse">
+    <stop stop-color="var(--hero_main3-c1)" offset="0"/>
+    <stop stop-color="var(--hero_main3-c57)" offset="1"/>
+  </linearGradient>
+  <path class="cls-10" d="m268 256c6-13 12.6-19.2 21-27v44.8l-21-4.8-0.2-10.1"/>
+  <linearGradient id="hero_main3_SVGID_11_" x1="252.1" x2="289.1" y1="273.5" y2="273.5" gradientUnits="userSpaceOnUse">
+    <stop stop-color="var(--hero_main3-c54)" offset="0"/>
+    <stop stop-color="var(--hero_main3-c68)" offset="1"/>
+  </linearGradient>
+  <path class="cls-11" d="m263 266.4c12-8.4 19-12.4 24-12.8l3 0.3v34.9l-37.9 0.2 10.9-22.6z"/>
+  <linearGradient id="hero_main3_SVGID_12_" x1="166" x2="253" y1="255.3" y2="255.3" gradientUnits="userSpaceOnUse">
+    <stop stop-color="var(--hero_main3-c28)" offset=".0007564"/>
+    <stop stop-color="var(--hero_main3-c71)" offset="1"/>
+  </linearGradient>
+  <path class="cls-13" d="m190 233.1v-7.1l35 0.2v6.9c12 3.3 28 14 28 35s-7 19.9-7 20.8l-72 0.1c-16-23-9-48 16-55.9z"/>
+  <linearGradient id="hero_main3_SVGID_13_" x1="188" x2="230.2" y1="228" y2="228" gradientUnits="userSpaceOnUse">
+    <stop stop-color="var(--hero_main3-c34)" offset="0"/>
+    <stop stop-color="var(--hero_main3-c36)" offset="1"/>
+  </linearGradient>
+  <path class="cls-14" d="m188 226c-2.1 4.3 10 5.9 18.6 6 12.4 0 24.4 0 23.6-5-0.2-1-15.2-7-42.2-1z"/>
+  <linearGradient id="hero_main3_SVGID_14_" x1="190" x2="229" y1="227" y2="227" gradientUnits="userSpaceOnUse">
+    <stop stop-color="var(--hero_main3-c58)" offset=".1283"/>
+    <stop stop-color="var(--hero_main3-c21)" offset="1"/>
+  </linearGradient>
+  <path class="cls-15" d="m188 226c3 2 12 2.8 20 2.7 10.5-0.2 19.5 0.5 21-1.7 0-2-22.6-4.4-39-2l-2 1z"/>
+  <path d="m198 282m26-69m-14 48-5-40c-5.8-27.2-19.8-57.1-33-65 0.7 1.8-4-1 0.2-0.5 7 1.7 18 19.2 23.8 31.5l-1-10 1 3-1 9c2.8 7.1 4 10.9 5 15l1-6h1l-1 7 6 25c1 8 18 46 19 52l-14-34-8 23-6 11" fill="var(--hero_main3-c61) "/>
+  <linearGradient id="hero_main3_SVGID_15_" x1="184.5" x2="202.4" y1="149.2" y2="146.1" gradientUnits="userSpaceOnUse">
+    <stop stop-color="var(--hero_main3-c22)" offset="0"/>
+    <stop stop-color="var(--hero_main3-c67)" offset="1"/>
+  </linearGradient>
+  <path class="cls-16" d="m187 165c1-5-8-18.8 14-32h1c1 18-5 25.5-15 32z"/>
+  <linearGradient id="hero_main3_SVGID_16_" x1="149" x2="181" y1="174.4" y2="174.4" gradientUnits="userSpaceOnUse">
+    <stop stop-color="var(--hero_main3-c49)" offset="0"/>
+    <stop stop-color="var(--hero_main3-c7)" offset="1"/>
+  </linearGradient>
+  <path class="cls-17" d="m149 173.8c8-3.8 19-10.8 32 1.2-14.1 7.4-24 5-32-1.2z"/>
+  <path class="cls-12" d="m186 179c-2-3.4-3-3-7-5"/>
+  <linearGradient id="hero_main3_SVGID_17_" x1="94" x2="140" y1="188.4" y2="188.4" gradientUnits="userSpaceOnUse">
+    <stop stop-color="var(--hero_main3-c66)" offset="0"/>
+    <stop stop-color="var(--hero_main3-c32)" offset=".4884"/>
+    <stop stop-color="var(--hero_main3-c43)" offset="1"/>
+  </linearGradient>
+  <path class="cls-19" d="m116 164.4c14-0.4 24 9.6 24 23.6-1 12-9 24-23 24.3s-23.5-9.3-23-24.3c1-12 9-23.3 22-23.6z"/>
+  <path class="cls-12" d="m171 156c-4-2.1-9-6.4-11-13"/>
+  <ellipse class="cls-18" transform="matrix(.6084 -.7936 .7936 .6084 -89.35 145.3)" cx="104.6" cy="175.9" rx="5.4" ry="3.2"/>
+  <linearGradient id="hero_main3_SVGID_18_" x1="169" x2="179.1" y1="144.1" y2="144.1" gradientUnits="userSpaceOnUse">
+    <stop stop-color="var(--hero_main3-c41)" offset="0"/>
+    <stop stop-color="var(--hero_main3-c14)" offset="1"/>
+  </linearGradient>
+  <path d="m177 133c4 13 1 17-3 21.9-3-6.9-9-12.9 3-21.9z" fill="url(#hero_main3_SVGID_18_)"/>
+  <linearGradient id="hero_main3_SVGID_19_" x1="150.1" x2="163.1" y1="133.6" y2="133.6" gradientUnits="userSpaceOnUse">
+    <stop stop-color="var(--hero_main3-c33)" offset="0"/>
+    <stop stop-color="var(--hero_main3-c69)" offset="1"/>
+  </linearGradient>
+  <path d="m153 121.5c10 6.5 13 14.5 9 22.5-9-4-13-10.5-9-22.5z" fill="url(#hero_main3_SVGID_19_)"/>
+  <linearGradient id="hero_main3_SVGID_20_" x1="128" x2="149" y1="153.1" y2="153.1" gradientUnits="userSpaceOnUse">
+    <stop stop-color="var(--hero_main3-c9)" offset="0"/>
+    <stop stop-color="var(--hero_main3-c39)" offset="1"/>
+  </linearGradient>
+  <path d="m149 154c-9 4.5-17 2-21-5 10-2 14-3 21 4v1z" fill="url(#hero_main3_SVGID_20_)"/>
+  <linearGradient id="hero_main3_SVGID_21_" x1="145" x2="157" y1="161.7" y2="161.7" gradientUnits="userSpaceOnUse">
+    <stop stop-color="var(--hero_main3-c16)" offset="0"/>
+    <stop stop-color="var(--hero_main3-c24)" offset="1"/>
+  </linearGradient>
+  <path d="m156 156.4c-2 7.6-4 8.6-11 10.1 0-4 5-10.1 11-10.1z" fill="url(#hero_main3_SVGID_21_)"/>
+  <path class="cls-12" d="m149 154c6-2 11-1 17 0"/>
+  <path class="cls-12" d="m155 156c4-2 4-2 7-2"/>
+  <path class="cls-12" d="m187 164c-1 5-1 10 0 13"/>
+  <linearGradient id="CSVSPOT_4_" x1="169.6" x2="194" y1="197.5" y2="197.5" gradientUnits="userSpaceOnUse">
+    <stop stop-color="var(--hero_main3-c42)" offset="0"/>
+    <stop stop-color="var(--hero_main3-c19)" offset="1"/>
+  </linearGradient>
+  <path d="m171 194c8-4 17-4 23 9-13 1-15-1-24-9h1z" fill="url(#CSVSPOT_4_)"/>
+  <linearGradient id="CSVSPOT_5_" x1="170.8" x2="195" y1="215" y2="215" gradientUnits="userSpaceOnUse">
+    <stop stop-color="var(--hero_main3-c35)" offset="0"/>
+    <stop stop-color="var(--hero_main3-c50)" offset="1"/>
+  </linearGradient>
+  <path d="m171 213.5c6-2.5 14-8.5 23 0.5l1 3c-8 4-16 3.5-24-3v-0.5z" fill="url(#CSVSPOT_5_)"/>
+  <path class="cls-12" d="m193 199 4 7"/>
+  <path class="cls-12" d="m194 216c3 3 5 6 7 10"/>
+  <linearGradient id="hero_main3_SVGID_22_" x1="198" x2="212" y1="197.5" y2="180.5" gradientUnits="userSpaceOnUse">
+    <stop stop-color="var(--hero_main3-c51)" offset="0"/>
+    <stop stop-color="var(--hero_main3-c56)" offset="1"/>
+  </linearGradient>
+  <path d="m212 176c0 10-3 20-12 22-2-8 3-18 12-22z" fill="url(#hero_main3_SVGID_22_)"/>
+  <linearGradient id="hero_main3_SVGID_23_" x1="215.6" x2="226.4" y1="192.7" y2="188.7" gradientUnits="userSpaceOnUse">
+    <stop stop-color="var(--hero_main3-c29)" offset="0"/>
+    <stop stop-color="var(--hero_main3-c38)" offset="1"/>
+  </linearGradient>
+  <path d="m216 180.5c8 5.5 12 7.5 10 23.5-11-5-11-12-10-23v-0.5z" fill="url(#hero_main3_SVGID_23_)"/>
+  <linearGradient id="hero_main3_SVGID_24_" x1="230" x2="257" y1="201.3" y2="201.3" gradientUnits="userSpaceOnUse">
+    <stop stop-color="var(--hero_main3-c72)" offset="0"/>
+    <stop stop-color="var(--hero_main3-c10)" offset="1"/>
+  </linearGradient>
+  <path d="m230 206.5c4-10.5 16-13.5 27-8.5-8 5-11 12-27 8.5z" fill="url(#hero_main3_SVGID_24_)"/>
+  <linearGradient id="hero_main3_SVGID_25_" x1="240" x2="265.1" y1="182" y2="182" gradientUnits="userSpaceOnUse">
+    <stop stop-color="var(--hero_main3-c25)" offset="0"/>
+    <stop stop-color="var(--hero_main3-c10)" offset="1"/>
+  </linearGradient>
+  <path d="m240 185c5-6 7-11 25-6.4-10 8.4-16 10.4-25 7.4v-1z" fill="url(#hero_main3_SVGID_25_)"/>
+  <linearGradient id="hero_main3_SVGID_26_" x1="224.4" x2="235.6" y1="169.2" y2="166.5" gradientUnits="userSpaceOnUse">
+    <stop stop-color="var(--hero_main3-c45)" offset="0"/>
+    <stop stop-color="var(--hero_main3-c26)" offset="1"/>
+  </linearGradient>
+  <path d="m224 156.4c10.4 5.6 13 12.6 11 25.1-9-3.5-13-9.5-10-24.5l-1-0.6z" fill="url(#hero_main3_SVGID_26_)"/>
+  <linearGradient id="hero_main3_SVGID_27_" x1="235.8" x2="246" y1="151" y2="151" gradientUnits="userSpaceOnUse">
+    <stop stop-color="var(--hero_main3-c59)" offset="0"/>
+    <stop stop-color="var(--hero_main3-c2)" offset="1"/>
+  </linearGradient>
+  <path d="m237 141.1c8 5.9 9 10.9 8 18.9-7-4-10-6-8-18.9z" fill="url(#hero_main3_SVGID_27_)"/>
+  <linearGradient id="hero_main3_SVGID_28_" x1="251" x2="257.4" y1="132.4" y2="131.3" gradientUnits="userSpaceOnUse">
+    <stop stop-color="var(--hero_main3-c11)" offset="0"/>
+    <stop stop-color="var(--hero_main3-c37)" offset="1"/>
+  </linearGradient>
+  <path d="m253 121.5c5 6.5 5 12.5 2 20-6-3.5-6-12.5-2-20z" fill="url(#hero_main3_SVGID_28_)"/>
+  <linearGradient id="hero_main3_SVGID_29_" x1="260" x2="277" y1="139.5" y2="139.5" gradientUnits="userSpaceOnUse">
+    <stop stop-color="var(--hero_main3-c30)" offset="0"/>
+    <stop stop-color="var(--hero_main3-c27)" offset="1"/>
+  </linearGradient>
+  <path d="m261 144.5c1-5.5 8-11.5 16-10.5-2 6-8 12-16 11v-0.5z" fill="url(#hero_main3_SVGID_29_)"/>
+  <linearGradient id="hero_main3_SVGID_30_" x1="251.8" x2="265.2" y1="158.5" y2="157.7" gradientUnits="userSpaceOnUse">
+    <stop stop-color="var(--hero_main3-c62)" offset="0"/>
+    <stop stop-color="var(--hero_main3-c63)" offset="1"/>
+  </linearGradient>
+  <path d="m251 162.5c3-4.5 5-8.5 10-9 0 4.5 2 8.5 5 6.5-5 4-9 4-15 2.5z" fill="url(#hero_main3_SVGID_30_)"/>
+  <path class="cls-12" d="m245 169 6-8"/>
+  <path class="cls-12" d="m256 146.4 5-3.4"/>
+  <path class="cls-12" d="m254 149v-9"/>
+  <path class="cls-12" d="m236 188 9-19"/>
+  <path class="cls-12" d="m226 209 10-20"/>
+  <path class="cls-12" d="m216 233 9-24"/>
+  <path class="cls-12" d="m232 207-5 2"/>
+  <linearGradient id="hero_main3_SVGID_31_" x1="226" x2="242" y1="215.6" y2="215.6" gradientUnits="userSpaceOnUse">
+    <stop stop-color="var(--hero_main3-c46)" offset="0"/>
+    <stop stop-color="var(--hero_main3-c13)" offset="1"/>
+  </linearGradient>
+  <path d="m226 219c4-5 6-6 11-8 2 0 3 1 5 2.5-5 6.5-10 6.5-16 5.5z" fill="url(#hero_main3_SVGID_31_)"/>
+  <path class="cls-12" d="m220 225 6-6"/>
+  <linearGradient id="hero_main3_SVGID_32_" x1="205.2" x2="215" y1="217.5" y2="217.5" gradientUnits="userSpaceOnUse">
+    <stop stop-color="var(--hero_main3-c23)" offset="0"/>
+    <stop stop-color="var(--hero_main3-c65)" offset="1"/>
+  </linearGradient>
+  <path d="m211.9 205.7c4.1 10.3 4.1 9.3-2.9 18.3l-3 6c2-15-4-14 5.9-25v0.7z" fill="url(#hero_main3_SVGID_32_)"/>
+  <path d="m261 158s4-6 8-5" fill="var(--hero_main3-c58)" fill-opacity=".2"/>
+  <path d="m7 258h1c4-26 30-46 52-47-23 3-44 19-46 48" fill="var(--hero_main3-c58)" opacity=".15" stroke-width=".5"/>
+  <linearGradient id="hero_main3_SVGID_135_" x1="238.7" x2="287.7" y1="243.2" y2="218.1" gradientUnits="userSpaceOnUse">
+    <stop stop-color="var(--hero_main3-c40)" offset="0"/>
+    <stop stop-color="var(--hero_main3-c52)" stop-opacity=".2" offset="1"/>
+  </linearGradient>
+  <path d="m246 245c5 9 7 19 6 30l14-12c6-14 14-23 21-29v-29c-18 3-33 25-41 40z" fill="url(#hero_main3_SVGID_135_)"/>
+  <path d="m239 235h1c10-19 22-32 48-35-19-1-38 10-49 35" fill="var(--hero_main3-c58)" opacity=".2" stroke-width=".75"/>
+  <ellipse transform="rotate(-45 259.5 233.5)" cx="259.5" cy="233.5" rx="2.5" ry="1" fill="var(--hero_main3-c58)" opacity=".25"/>
+  <path d="m195 236c4-1 7 1 4 2-6 0-10 6-16 9 0-4 6-10 12-11z" fill="var(--hero_main3-c58)" opacity=".4"/>
+</svg>

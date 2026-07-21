@@ -1,0 +1,26 @@
+package com.flowora.hr.modules.employee.service.impl;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper; import com.flowora.hr.common.exception.BusinessException;
+import com.flowora.hr.modules.employee.constant.EmployeeErrorCode; import com.flowora.hr.modules.employee.dto.EmployeeNoCommand;
+import com.flowora.hr.modules.employee.entity.*; import com.flowora.hr.modules.employee.mapper.*; import com.flowora.hr.modules.employee.service.EmployeeNumberService;
+import com.flowora.hr.modules.employee.vo.EmployeeNoResult; import com.flowora.hr.modules.organization.dto.ValidateOrganizationRequest;
+import com.flowora.hr.modules.organization.service.OrganizationQueryService; import lombok.RequiredArgsConstructor; import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.*; import java.time.*; import java.util.*;
+@Service @RequiredArgsConstructor
+public class EmployeeNumberServiceImpl implements EmployeeNumberService {
+ private final EmployeeNoSequenceMapper sequenceMapper; private final EmployeeNoReusePoolMapper reuseMapper;
+ private final EmployeeNoReservationMapper reservationMapper; private final OrganizationQueryService organizationQueryService;
+ @Transactional(isolation=Isolation.READ_COMMITTED,timeout=3)
+ public EmployeeNoResult execute(EmployeeNoCommand c){return switch(c.action()){case RESERVE->reserve(c);case CONFIRM->change(c,"CONFIRMED");case RELEASE->release(c);};}
+ private EmployeeNoResult reserve(EmployeeNoCommand c){
+  EmployeeNoReservation old=reservationMapper.selectOne(new LambdaQueryWrapper<EmployeeNoReservation>().eq(EmployeeNoReservation::getRequestId,c.requestId()));if(old!=null)return result(old,true);
+  String code=c.departmentCode();if(code==null){if(c.departmentId()==null)throw invalid();var v=organizationQueryService.validate(new ValidateOrganizationRequest(List.of(c.departmentId()),List.of(),LocalDateTime.now()));if(!v.valid()||v.departments().isEmpty())throw invalid();code=v.departments().getFirst().code();}
+  if(code==null||code.length()!=2)throw invalid();EmployeeNoReusePool reusable=reuseMapper.selectAvailableForUpdate(c.entryYear(),code);String no;String source;Long sourceId;
+  if(reusable!=null){no=reusable.getEmployeeNo();source="REUSE";sourceId=reusable.getId();reusable.setStatus(1);reuseMapper.updateById(reusable);}else{EmployeeNoSequence seq=sequenceMapper.selectForUpdate(c.entryYear(),code);if(seq==null){seq=new EmployeeNoSequence();seq.setYear(c.entryYear());seq.setDeptCode(code);seq.setCurrentSeq(0);seq.setVersion(0);sequenceMapper.insert(seq);}int next=seq.getCurrentSeq()+1;if(next>999)throw new BusinessException(EmployeeErrorCode.NUMBER_EXHAUSTED,"工号序号已用尽");seq.setCurrentSeq(next);sequenceMapper.updateById(seq);no=String.format("%04d%s%03d",c.entryYear(),code,next);source="SEQUENCE";sourceId=seq.getId();}
+  EmployeeNoReservation r=new EmployeeNoReservation();r.setReservationId("NO-RES-"+UUID.randomUUID());r.setRequestId(c.requestId());r.setEmployeeNo(no);r.setEntryYear(c.entryYear());r.setDeptCode(code);r.setSourceType(source);r.setSourceId(sourceId);r.setStatus("RESERVED");r.setExpiresAt(LocalDateTime.now().plusMinutes(30));reservationMapper.insert(r);return result(r,false);
+ }
+ private EmployeeNoResult change(EmployeeNoCommand c,String status){EmployeeNoReservation r=find(c);if(status.equals(r.getStatus()))return result(r,true);if(!"RESERVED".equals(r.getStatus())||r.getExpiresAt().isBefore(LocalDateTime.now()))throw new BusinessException(EmployeeErrorCode.ENUM_INVALID,"工号预占状态无效或已过期");r.setStatus(status);r.setEmployeeId(c.employeeId());reservationMapper.updateById(r);if("REUSE".equals(r.getSourceType())){EmployeeNoReusePool pool=reuseMapper.selectById(r.getSourceId());pool.setUsedEmployeeId(c.employeeId());pool.setUsedTime(LocalDateTime.now());reuseMapper.updateById(pool);}return result(r,false);}
+ private EmployeeNoResult release(EmployeeNoCommand c){EmployeeNoReservation r=find(c);if("RELEASED".equals(r.getStatus()))return result(r,true);if("CONFIRMED".equals(r.getStatus()))throw new BusinessException(EmployeeErrorCode.ENUM_INVALID,"已确认工号不能释放");r.setStatus("RELEASED");reservationMapper.updateById(r);if("REUSE".equals(r.getSourceType())){EmployeeNoReusePool pool=reuseMapper.selectById(r.getSourceId());pool.setStatus(0);reuseMapper.updateById(pool);}else{EmployeeNoReusePool pool=new EmployeeNoReusePool();pool.setEmployeeNo(r.getEmployeeNo());pool.setYear(r.getEntryYear());pool.setDeptCode(r.getDeptCode());pool.setStatus(0);pool.setCreatorId(0L);pool.setUpdaterId(0L);reuseMapper.insert(pool);}return result(r,false);}
+ private EmployeeNoReservation find(EmployeeNoCommand c){if(c.reservationId()==null)throw new BusinessException(EmployeeErrorCode.ENUM_INVALID,"reservationId不能为空");EmployeeNoReservation r=reservationMapper.selectOne(new LambdaQueryWrapper<EmployeeNoReservation>().eq(EmployeeNoReservation::getReservationId,c.reservationId()));if(r==null)throw new BusinessException(EmployeeErrorCode.NOT_FOUND,"工号预占记录不存在");return r;}
+ private EmployeeNoResult result(EmployeeNoReservation r,boolean replay){return new EmployeeNoResult(r.getEmployeeNo(),r.getReservationId(),r.getStatus(),r.getExpiresAt(),r.getRequestId(),replay);}
+ private BusinessException invalid(){return new BusinessException(EmployeeErrorCode.DEPARTMENT_INVALID,"部门不存在或编码无效");}
+}

@@ -13,9 +13,41 @@ spring:
       password: <redis-password>
       ssl:
         enabled: true
+  ai:
+    # 默认关闭：普通 HR 模块不需要模型凭证也必须能启动。
+    # 启用时设置 AI_GATEWAY_ENABLED=true、AI_CHAT_MODEL=openai-sdk、
+    # AI_CHAT_CLIENT_ENABLED=true，并在部署环境提供 OPENAI_API_KEY。
+    model:
+      chat: ${AI_CHAT_MODEL:none}
+      embedding: none
+      image: none
+    chat:
+      client:
+        enabled: ${AI_CHAT_CLIENT_ENABLED:false}
+    openai-sdk:
+      api-key: ${OPENAI_API_KEY:}
+      base-url: ${OPENAI_BASE_URL:https://api.openai.com}
+      chat:
+        options:
+          model: ${OPENAI_MODEL:gpt-4o-mini}
 
 minio:
   endpoint: https://<object-storage-endpoint>
   access-key: <access-key>
   secret-key: <secret-key>
   bucket: flowora-hr
+
+# 默认 false 时 AI 使用安全降级响应，不需要模型密钥。
+ai:
+  gateway:
+    enabled: ${AI_GATEWAY_ENABLED:false}
+
+auth:
+  jwt:
+    # 生产环境从部署平台密钥管理注入，不要在文件中填写真实值。
+    secret: ${AUTH_JWT_SECRET}
+    access-token-seconds: 7200
+  refresh-token:
+    seconds: 604800
+    # 生产环境仅通过 HTTPS 下发 Refresh Cookie。
+    cookie-secure: true

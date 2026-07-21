@@ -13,7 +13,7 @@ import {
   UserOutlined,
 } from '@ant-design/icons'
 
-export type PageKind = 'overview' | 'workspace' | 'detail' | 'form' | 'profile' | 'reports'
+export type PageKind = 'overview' | 'workspace' | 'detail' | 'form' | 'profile' | 'reports' | 'attendance' | 'salary'
 
 export type PageDefinition = {
   title: string
@@ -42,7 +42,8 @@ export const navigationGroups: NavigationGroup[] = [
   {
     label: '时间与薪资',
     items: [
-      { key: '/attendance', label: '时间与薪资', icon: createElement(CalendarOutlined) },
+      { key: '/attendance', label: '时间与考勤', icon: createElement(CalendarOutlined) },
+      { key: '/salary', label: '薪酬管理', icon: createElement(DollarOutlined) },
       { key: '/reports', label: '数据洞察', icon: createElement(BarChartOutlined) },
     ],
   },
@@ -73,13 +74,13 @@ export const pages: Record<string, PageDefinition> = {
   '/me/resignation-intents': page('我的离职意向', 'MY REQUESTS', '员工查看、撤销并追踪本人离职意向。', 'workspace', undefined, ['新建意向']),
   '/hr/resignation-intents': page('待处理离职意向', 'HR INBOX', 'HR 审核员工提交的离职意向，并转换为正式流程。', 'workspace', undefined, ['筛选']),
   '/approvals': page('审批中心', 'APPROVAL HUB', '待办、已办和我发起的审批在同一工作台中查看；汇总与趋势数据尚待接口确认。', 'workspace', ['我的待办', '我的申请', '已处理'], ['筛选审批']),
-  '/attendance': page('时间与薪资', 'TIME & PAYROLL', '汇集本月出勤、异常和待处理事项。包含考勤、排班与薪资模块入口。', 'overview', ['总览', '考勤组', '工作日历', '算薪账套', '薪资批次'], ['查看月报', '新建算薪']),
+  '/attendance': page('时间与考勤', 'TIME & ATTENDANCE', '汇集本月出勤、异常和待处理事项。包含考勤与排班模块入口。', 'attendance', ['总览', '考勤组', '工作日历'], ['查看月报', '新建排班']),
   '/attendance/groups': page('考勤组', 'ATTENDANCE GROUPS', '考勤组规则与人员范围的列表工作区。', 'workspace', undefined, ['新增考勤组']),
   '/attendance/calendar': page('工作日历', 'WORK CALENDAR', '按月查看工作日、休息日和节假日配置。', 'workspace', undefined, ['配置日期']),
   '/attendance/shifts': page('员工排班', 'SHIFT CALENDAR', '按员工、部门 and 月份组织排班数据。', 'workspace', undefined, ['安排班次']),
   '/attendance/records': page('考勤记录', 'ATTENDANCE RECORDS', '员工考勤记录、异常状态和补卡关联的查询工作区。', 'workspace', undefined, ['筛选记录']),
   '/attendance/monthly-summaries': page('考勤月报', 'MONTHLY SUMMARY', '月度汇总、生成与复核操作的结构占位。', 'workspace', undefined, ['生成月报']),
-  '/salary': page('薪资总览', 'PAYROLL', '账套、算薪批次和工资条的入口页。敏感金额仅在真实权限控制后展示。', 'overview', ['总览', '账套', '薪资项', '批次'], ['新建薪资批次']),
+  '/salary': page('薪资总览', 'PAYROLL', '账套、算薪批次和工资条的入口页。敏感金额仅在真实权限控制后展示。', 'salary', ['总览', '账套', '薪资项', '批次'], ['新建薪资批次']),
   '/salary/accounts': page('薪资账套', 'PAYROLL ACCOUNTS', '管理薪资账套、状态和适用人员范围。', 'workspace', undefined, ['新建账套']),
   '/salary/batches': page('薪资批次', 'PAYROLL BATCHES', '按月和状态追踪算薪批次、尝试记录与审批进度。', 'workspace', undefined, ['新建批次']),
   '/reports': page('数据洞察', 'DATA INSIGHTS', 'HR、部门、考勤、薪资与决策看板共用的分析容器。', 'reports', ['HR 看板', '部门看板', '考勤报表', '薪资成本', '决策看板'], ['导出报表']),

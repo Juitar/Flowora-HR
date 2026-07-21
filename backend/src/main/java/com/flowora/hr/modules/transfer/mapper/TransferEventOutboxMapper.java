@@ -1,0 +1,1 @@
+package com.flowora.hr.modules.transfer.mapper;import com.baomidou.mybatisplus.core.mapper.BaseMapper;import com.flowora.hr.modules.transfer.entity.TransferEventOutbox;import org.apache.ibatis.annotations.Mapper;@Mapper public interface TransferEventOutboxMapper extends BaseMapper<TransferEventOutbox>{}

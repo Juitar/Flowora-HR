@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.flowora.hr.modules.transfer.mapper.TransferProcessMapper">
+ <select id="countEffectiveDepartures" resultType="long">
+  SELECT COUNT(DISTINCT p.employee_id)
+  FROM transfer_process p JOIN transfer_resignation r ON r.process_id=p.id
+  WHERE p.is_deleted=0 AND p.transfer_type='RESIGNATION' AND p.status=5 AND p.effect_status='SUCCEEDED'
+    AND r.resign_date &gt;= #{start} AND r.resign_date &lt; #{end}
+  <if test="!all and filterDepartments">AND r.effective_department_id IN <foreach collection="departmentIds" item="id" open="(" separator="," close=")">#{id}</foreach></if>
+  <if test="!all and filterEmployees">AND p.employee_id IN <foreach collection="employeeIds" item="id" open="(" separator="," close=")">#{id}</foreach></if>
+ </select>
+</mapper>

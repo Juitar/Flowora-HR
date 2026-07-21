@@ -1,0 +1,21 @@
+spring:
+  main:
+    allow-circular-references: true
+  cache:
+    type: none
+  flyway:
+    enabled: true
+
+organization:
+  outbox:
+    publisher-enabled: false
+employee:
+  crypto:
+    secret-key: ${EMPLOYEE_AES_SECRET_KEY:local-integration-test-key-change-before-deploy}
+  outbox:
+    publisher-enabled: false
+transfer:
+  jobs:
+    enabled: false
+  outbox:
+    publisher-enabled: false

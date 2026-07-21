@@ -1,0 +1,2 @@
+package com.flowora.hr.modules.transfer.dto;import jakarta.validation.constraints.*;import java.math.BigDecimal;import java.time.LocalDate;import java.util.List;
+public record CreateRegularizationRequest(@NotNull Long employeeId,@NotBlank @Size(max=1024)String performanceEvaluation,@NotNull @Min(1)@Max(3)Integer resultType,LocalDate extendedProbationEnd,BigDecimal salaryAdjustment,BigDecimal newBaseSalary,List<Long> attachmentIds,LocalDate resignationDate,Long handoverPersonId,String handoverNote,@NotBlank String requestId){}

@@ -1,0 +1,193 @@
+.attendance-page {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+  padding-bottom: 32px;
+}
+
+.attendance-self-service-page { display: grid; gap: 18px; min-width: 0; padding-bottom: 32px; }
+.attendance-self-service-hero { position: relative; min-height: 210px; overflow: hidden; border: 1px solid var(--border-light); border-radius: var(--radius-hero); background: radial-gradient(circle at 82% 20%, rgba(169,139,255,.2), transparent 34%), radial-gradient(circle at 12% 88%, rgba(101,214,190,.15), transparent 36%), var(--glass-light); box-shadow: var(--shadow-soft); }
+.flowora-dark .attendance-self-service-hero { border-color: var(--border-dark); background: radial-gradient(circle at 82% 20%, rgba(169,139,255,.16), transparent 34%), radial-gradient(circle at 12% 88%, rgba(101,214,190,.1), transparent 36%), var(--glass-dark); }
+.attendance-self-service-copy { position: relative; z-index: 2; max-width: 650px; padding: 35px 38px; }
+.attendance-self-service-copy > span, .attendance-application-form-heading span { color: var(--accent-blue); font-size: 11px; font-weight: 750; letter-spacing: .14em; }
+.attendance-self-service-copy h1 { margin: 10px 0 8px; color: var(--text-primary-light); font-size: clamp(30px, 3vw, 42px); letter-spacing: -.04em; }
+.attendance-self-service-copy p { margin: 0; color: var(--text-secondary-light); line-height: 1.75; }
+.flowora-dark .attendance-self-service-copy h1 { color: var(--text-primary-dark); }
+.flowora-dark .attendance-self-service-copy p { color: var(--text-secondary-dark); }
+.attendance-self-service-art { position: absolute; right: 18px; bottom: 0; width: min(35%, 430px); opacity: .72; pointer-events: none; }
+.attendance-self-service-art svg { display: block; width: 100%; height: auto; transform: translateY(38%); }
+.attendance-application-layout { display: grid; grid-template-columns: minmax(250px, 4fr) minmax(520px, 8fr); gap: 18px; align-items: stretch; }
+.attendance-application-guide, .attendance-application-form-card { border: 1px solid var(--border-light); background: var(--surface-light); box-shadow: var(--shadow-soft); }
+.flowora-dark .attendance-application-guide, .flowora-dark .attendance-application-form-card { border-color: var(--border-dark); background: var(--surface-dark); }
+.attendance-application-guide { padding: 28px; border-radius: var(--radius-feature); }
+.attendance-application-icon { display: grid; width: 48px; height: 48px; place-items: center; border-radius: 16px; background: rgba(101,214,190,.14); color: #2a9d84; font-size: 21px; }
+.attendance-application-guide .ant-typography { margin: 22px 0 14px; }
+.attendance-application-guide ol { margin: 0 0 24px; padding-left: 20px; color: var(--text-secondary-light); line-height: 2; }
+.flowora-dark .attendance-application-guide ol { color: var(--text-secondary-dark); }
+.attendance-application-form-card { min-height: 520px; padding: 30px; border-radius: var(--radius-feature); }
+.attendance-application-form-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; margin-bottom: 22px; }
+.attendance-application-form-heading .ant-typography { margin: 7px 0 0; }
+.attendance-application-form-card .ant-picker-range, .attendance-application-form-card .ant-picker, .attendance-application-form-card .ant-input-number { width: 100%; }
+.attendance-application-attachment-note { margin-bottom: 22px; }
+.attendance-application-actions { display: flex; justify-content: flex-end; gap: 10px; padding-top: 4px; }
+
+@media (max-width: 1000px) { .attendance-application-layout { grid-template-columns: 1fr; } .attendance-application-guide { min-height: auto; } }
+@media (max-width: 760px) { .attendance-self-service-copy { max-width: 100%; padding: 28px 24px; } .attendance-self-service-art { display: none; } .attendance-application-form-card { min-height: 0; padding: 22px; } .attendance-application-form-heading { flex-direction: column; } }
+
+.attendance-hero {
+  position: relative;
+  display: block;
+  min-height: 244px;
+  overflow: hidden;
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-hero);
+  background:
+    radial-gradient(circle at 78% 22%, rgba(169, 139, 255, .18), transparent 34%),
+    radial-gradient(circle at 15% 84%, rgba(101, 214, 190, .14), transparent 34%),
+    var(--glass-light);
+  box-shadow: var(--shadow-soft), inset 0 1px 0 rgba(255, 255, 255, .72);
+  backdrop-filter: blur(22px) saturate(135%);
+}
+
+.flowora-dark .attendance-hero {
+  border-color: var(--border-dark);
+  background:
+    radial-gradient(circle at 78% 22%, rgba(169, 139, 255, .15), transparent 34%),
+    radial-gradient(circle at 15% 84%, rgba(101, 214, 190, .1), transparent 34%),
+    var(--glass-dark);
+  box-shadow: 0 18px 44px rgba(1, 8, 18, .24), inset 0 1px 0 rgba(255, 255, 255, .08);
+}
+
+.attendance-hero-copy { position: relative; z-index: 2; max-width: min(760px, 64%); padding: 34px 36px 28px; }
+.attendance-eyebrow { color: var(--accent-blue); font-size: 11px; font-weight: 750; letter-spacing: .14em; }
+.attendance-hero h1 { margin: 9px 0 8px; color: var(--text-primary-light); font-size: clamp(30px, 3vw, 43px); letter-spacing: -.04em; }
+.flowora-dark .attendance-hero h1 { color: var(--text-primary-dark); }
+.attendance-hero p { max-width: 680px; margin: 0; color: var(--text-secondary-light); line-height: 1.75; }
+.flowora-dark .attendance-hero p { color: var(--text-secondary-dark); }
+.attendance-nav { margin-top: 24px; }
+.attendance-nav .ant-segmented { max-width: 100%; overflow-x: auto; border: 1px solid var(--border-light); border-radius: var(--radius-pill); background: rgba(255,255,255,.52); }
+.flowora-dark .attendance-nav .ant-segmented { border-color: var(--border-dark); background: rgba(8,20,33,.36); }
+.attendance-nav .ant-segmented-item-selected { color: var(--accent-blue); box-shadow: 0 6px 18px rgba(104,123,255,.1); }
+.attendance-hero-extra { position: absolute; z-index: 3; top: 24px; right: 28px; display: flex; justify-content: flex-end; }
+.attendance-hero-art { position: absolute; z-index: 1; right: 22px; bottom: 18px; width: min(38%, 520px); opacity: .8; pointer-events: none; }
+.attendance-hero-art > svg { display: block; width: 100%; height: auto; transform: translateY(39%); }
+
+.attendance-overview-grid { display: grid; grid-template-columns: repeat(12, 1fr); gap: 18px; }
+.attendance-feature-card, .attendance-notice-card, .attendance-workspace-card {
+  border: 1px solid var(--border-light);
+  background: var(--surface-light);
+  box-shadow: var(--shadow-soft);
+  backdrop-filter: blur(18px) saturate(125%);
+}
+.flowora-dark .attendance-feature-card, .flowora-dark .attendance-notice-card, .flowora-dark .attendance-workspace-card { border-color: var(--border-dark); background: var(--surface-dark); }
+.attendance-feature-card { position: relative; grid-column: span 4; min-height: 228px; overflow: hidden; border-radius: var(--radius-card); transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease; }
+.attendance-feature-card::after { position: absolute; inset: auto 20px 0; height: 3px; border-radius: 3px 3px 0 0; background: rgba(104, 123, 255, .3); content: ''; }
+.attendance-feature-card:hover { border-color: rgba(104, 123, 255, .22); box-shadow: 0 16px 38px rgba(65, 82, 125, .11); transform: translateY(-2px); }
+.attendance-feature-card.featured { grid-column: span 8; }
+.attendance-feature-card .ant-card-body { display: flex; height: 100%; flex-direction: column; padding: 24px; }
+.attendance-feature-heading { display: flex; align-items: center; justify-content: space-between; }
+.attendance-feature-icon { display: grid; width: 42px; height: 42px; place-items: center; border-radius: 14px; background: rgba(104, 123, 255, .12); color: var(--accent-blue); font-size: 19px; }
+.tone-violet .attendance-feature-icon { background: rgba(169, 139, 255, .14); color: var(--accent-violet); }
+.tone-mint .attendance-feature-icon { background: rgba(101, 214, 190, .14); color: #2a9d84; }
+.tone-peach .attendance-feature-icon { background: rgba(255, 155, 134, .14); color: #d96d57; }
+.tone-sky .attendance-feature-icon { background: rgba(101, 185, 255, .14); color: #398dcc; }
+.tone-violet::after { background: rgba(169, 139, 255, .42); }
+.tone-mint::after { background: rgba(101, 214, 190, .46); }
+.tone-peach::after { background: rgba(255, 155, 134, .45); }
+.tone-sky::after, .tone-blue::after { background: rgba(101, 185, 255, .44); }
+.attendance-feature-card h2 { margin: 25px 0 8px; color: var(--text-primary-light); font-size: 20px; }
+.flowora-dark .attendance-feature-card h2, .flowora-dark .attendance-notice-card h2 { color: var(--text-primary-dark); }
+.attendance-feature-card p, .attendance-notice-card p { margin: 0; color: var(--text-secondary-light); line-height: 1.65; }
+.flowora-dark .attendance-feature-card p, .flowora-dark .attendance-notice-card p { color: var(--text-secondary-dark); }
+.attendance-feature-card .ant-btn { align-self: flex-start; margin-top: auto; padding-inline: 0; }
+.attendance-feature-card .ant-btn a { color: inherit; }
+.attendance-notice-card { grid-column: span 8; min-height: 228px; padding: 30px; border-radius: var(--radius-feature); background: linear-gradient(135deg, rgba(255, 255, 255, .82), rgba(238, 249, 248, .7)); }
+.flowora-dark .attendance-notice-card { background: linear-gradient(135deg, rgba(14, 29, 45, .88), rgba(17, 43, 50, .7)); }
+.attendance-notice-card > span { color: var(--accent-mint); font-size: 12px; font-weight: 750; letter-spacing: .1em; }
+.attendance-notice-card h2 { max-width: 620px; margin: 14px 0 10px; color: var(--text-primary-light); font-size: 23px; }
+
+.attendance-workspace-card { min-width: 0; padding: 20px; border-radius: var(--radius-feature); }
+.attendance-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
+.attendance-toolbar-note, .attendance-cell-note { display: block; color: var(--text-secondary-light); font-size: 12px; }
+.flowora-dark .attendance-toolbar-note, .flowora-dark .attendance-cell-note { color: var(--text-secondary-dark); }
+.attendance-state { padding: 26px; }
+.attendance-inline-notice { margin-bottom: 18px; }
+.attendance-inline-guidance { margin-bottom: 18px; padding: 12px 14px; border: 1px solid rgba(104, 123, 255, .14); border-radius: var(--radius-control); background: rgba(104, 123, 255, .06); color: var(--text-secondary-light); font-size: 13px; line-height: 1.65; }
+.flowora-dark .attendance-inline-guidance { border-color: rgba(142, 177, 255, .16); background: rgba(72, 127, 217, .08); color: var(--text-secondary-dark); }
+.attendance-drawer-summary { margin-bottom: 22px; }
+.attendance-point-editor { display: grid; gap: 12px; margin-bottom: 20px; padding: 16px; border: 1px solid var(--border-light); border-radius: var(--radius-card); background: rgba(104, 123, 255, .035); }
+.flowora-dark .attendance-point-editor { border-color: var(--border-dark); background: rgba(72, 127, 217, .06); }
+.attendance-point-editor-title { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.attendance-point-row { display: grid; grid-template-columns: 1.4fr 1fr 1fr .8fr .8fr auto auto; align-items: end; gap: 10px; }
+.attendance-point-row .ant-form-item { margin-bottom: 0; }
+.attendance-point-row .ant-input-number { width: 100%; }
+.attendance-map-picker { display: grid; gap: 12px; }
+.attendance-map-picker-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: var(--text-secondary-light); }
+.attendance-map-picker-toolbar > span { display: inline-flex; align-items: center; gap: 7px; font-weight: 600; }
+.attendance-map-picker-canvas { display: grid; min-height: 410px; overflow: hidden; place-items: center; border: 1px solid var(--border-light); border-radius: var(--radius-card); background: rgba(104, 123, 255, .045); }
+.attendance-map-picker > small { color: var(--text-secondary-light); line-height: 1.6; }
+.flowora-dark .attendance-map-picker-toolbar, .flowora-dark .attendance-map-picker > small { color: var(--text-secondary-dark); }
+.flowora-dark .attendance-map-picker-canvas { border-color: var(--border-dark); background: rgba(72, 127, 217, .08); }
+.attendance-form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
+.attendance-form-grid .ant-picker, .attendance-form-grid .ant-input-number { width: 100%; }
+.attendance-calendar-card { padding-top: 14px; }
+.attendance-calendar-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding: 2px 6px 16px; color: var(--text-secondary-light); }
+.flowora-dark .attendance-calendar-legend { color: var(--text-secondary-dark); }
+.attendance-calendar-cell { position: relative; display: grid; gap: 3px; padding-top: 4px; }
+.attendance-calendar-cell small { color: var(--text-secondary-light); }
+.attendance-calendar-cell.is-today small:first-of-type { color: var(--accent-blue); font-weight: 700; }
+.attendance-calendar-card .ant-picker-cell-today .ant-picker-calendar-date { background: rgba(104, 123, 255, .06); }
+.attendance-calendar-card .ant-picker-cell-today .ant-picker-calendar-date::before { border: 2px solid rgba(104, 123, 255, .72); border-radius: 8px; }
+.attendance-calendar-card .ant-picker-cell-selected .ant-picker-calendar-date { background: rgba(104, 123, 255, .08); color: inherit; }
+.attendance-calendar-card .ant-picker-cell-selected .ant-picker-calendar-date-value { color: var(--text-primary-light); }
+.flowora-dark .attendance-calendar-card .ant-picker-cell-selected .ant-picker-calendar-date-value { color: var(--text-primary-dark); }
+.attendance-calendar-cell > .anticon { position: absolute; right: 4px; top: 7px; color: var(--accent-blue); opacity: 0; }
+.ant-picker-cell:hover .attendance-calendar-cell > .anticon { opacity: 1; }
+.attendance-workspace-card .ant-table-wrapper .ant-table-thead > tr > th { background: rgba(104,123,255,.045); color: var(--text-secondary-light); font-size: 12px; font-weight: 700; }
+.flowora-dark .attendance-workspace-card .ant-table-wrapper .ant-table-thead > tr > th { background: rgba(72,127,217,.08); color: var(--text-secondary-dark); }
+.attendance-workspace-card .ant-table-wrapper .ant-table-tbody > tr > td { border-bottom-color: rgba(113,132,166,.08); }
+.attendance-workspace-card .ant-table-wrapper .ant-table-tbody > tr.attendance-shift-future > td { background: rgba(104, 123, 255, .035); color: var(--text-secondary-light); }
+.attendance-workspace-card .ant-table-wrapper .ant-table-tbody > tr.attendance-shift-future:hover > td { background: rgba(104, 123, 255, .065); }
+.flowora-dark .attendance-workspace-card .ant-table-wrapper .ant-table-tbody > tr.attendance-shift-future > td { background: rgba(101, 185, 255, .035); color: var(--text-secondary-dark); }
+.flowora-dark .attendance-workspace-card .ant-table-wrapper .ant-table-tbody > tr.attendance-shift-future:hover > td { background: rgba(101, 185, 255, .065); }
+
+@media (max-width: 1200px) {
+  .attendance-hero-copy { max-width: min(720px, 66%); }
+  .attendance-hero-art { right: 18px; bottom: 16px; width: min(37%, 410px); }
+  .attendance-feature-card, .attendance-feature-card.featured, .attendance-notice-card { grid-column: span 6; }
+}
+
+@media (max-width: 760px) {
+  .attendance-hero { min-height: 306px; }
+  .attendance-hero-copy { max-width: none; padding: 26px 22px; }
+  .attendance-hero-extra { top: 18px; right: 18px; }
+  .attendance-hero-art { right: 10px; bottom: 12px; width: 240px; opacity: .48; }
+  .attendance-overview-grid { grid-template-columns: 1fr; gap: 14px; }
+  .attendance-feature-card, .attendance-feature-card.featured, .attendance-notice-card { grid-column: auto; }
+  .attendance-toolbar { align-items: stretch; flex-direction: column; }
+  .attendance-form-grid { grid-template-columns: 1fr; }
+  .attendance-point-row { grid-template-columns: 1fr 1fr; }
+  .attendance-map-picker-canvas { min-height: 300px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .attendance-page *, .attendance-page *::before, .attendance-page *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; }
+}
+
+.attendance-overview-data { margin-top: 22px; }
+.attendance-overview-metrics { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 12px; }
+.attendance-overview-metrics .ant-card,
+.attendance-overview-charts .ant-card { border: 1px solid var(--border-light); background: var(--surface-light); }
+.flowora-dark .attendance-overview-metrics .ant-card,
+.flowora-dark .attendance-overview-charts .ant-card { border-color: var(--border-dark); background: var(--surface-dark); }
+.attendance-overview-charts { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: 16px; margin-top: 16px; }
+.attendance-overview-chart { min-height: 250px; }
+
+@media (max-width: 1280px) {
+  .attendance-overview-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+@media (max-width: 760px) {
+  .attendance-overview-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .attendance-overview-charts { grid-template-columns: 1fr; }
+}
