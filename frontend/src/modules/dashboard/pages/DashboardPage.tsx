@@ -9,6 +9,7 @@ import LeafPurple from '../../../assets/illustrations/elements/leaf-variants/lea
 import { FloworaEmptyState } from '../../../shared/components/FloworaEmptyState'
 import { FloraAgent } from '../../../shared/components/FloraAgent'
 import { attendanceApi, AttendanceApiError } from '../../attendance/api/attendanceApi'
+import { attendanceRecordStatusLabel, attendanceAbnormalReasonLabel } from '../../attendance/displayLabels'
 import type { CheckinResult, TodayCheckinStatus } from '../../attendance/types/attendance'
 import type { PermissionMenu } from '../../auth/types'
 import { useAuthStore } from '../../auth/store'
@@ -172,7 +173,12 @@ function checkinButtonLabel(status: TodayCheckinStatus | null, loading: boolean)
 function checkinStatusDescription(status: TodayCheckinStatus | null, result: CheckinResult | null): string {
   if (!status) return '正在读取今日打卡状态'
   if (!status.checkRequired) return status.reason === 'FIELD' ? '当前为外勤考勤，无需上班和下班打卡。' : '今天不是工作日，无需打卡。'
-  if (result?.checkRequired) return `最近打卡：${result.status}，时间：${result.checkTime}`
+  if (result?.checkRequired) {
+    const statusText = result.status === 'ABNORMAL' && result.reason
+      ? `异常（${attendanceAbnormalReasonLabel(result.reason)}）`
+      : attendanceRecordStatusLabel(result.status)
+    return `最近打卡：${statusText}，时间：${formatCheckinTime(result.checkTime)}`
+  }
   if (status.nextAction === 'ON_DUTY') return `${status.workDate} 尚未上班打卡。`
   if (status.nextAction === 'OFF_DUTY') return `上班 ${formatCheckinTime(status.onDuty?.checkTime)}，请在下班时完成打卡。`
   return `上班 ${formatCheckinTime(status.onDuty?.checkTime)} · 下班 ${formatCheckinTime(status.offDuty?.checkTime)}`
