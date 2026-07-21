@@ -175,6 +175,8 @@ export interface TodayCheckinStatus {
   nextAction: 'ON_DUTY' | 'OFF_DUTY' | 'COMPLETED' | 'NONE'
   onDuty?: TodayCheckinRecord | null
   offDuty?: TodayCheckinRecord | null
+  workStartTime?: string | null
+  workEndTime?: string | null
 }
 
 export interface MonthlySummary {
