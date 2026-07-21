@@ -115,6 +115,10 @@ public class PermissionManagementServiceImpl implements PermissionManagementServ
             throw new BusinessException(PermissionErrorCode.NOT_FOUND, "包含不存在或已停用的权限资源",
                     HttpStatus.BAD_REQUEST);
         }
+        if (roleMapper.advancePermissionVersion(roleId, request.version(), operatorId) != 1) {
+            throw new BusinessException(PermissionErrorCode.VERSION_CONFLICT,
+                    "角色权限已变化，请刷新后重试", HttpStatus.CONFLICT);
+        }
         rolePermissionMapper.deleteAllByRoleId(roleId);
         for (Long permissionId : requested) {
             SysRolePermission relation = new SysRolePermission();
@@ -123,9 +127,6 @@ public class PermissionManagementServiceImpl implements PermissionManagementServ
             relation.setIsDeleted(false);
             rolePermissionMapper.insert(relation);
         }
-        role.setPermissionVersion(role.getPermissionVersion() + 1);
-        role.setUpdaterId(operatorId);
-        roleMapper.updateById(role);
         accountAuthorizations.invalidateUserSessions(roleMapper.selectUserIdsByRoleId(roleId));
     }
 

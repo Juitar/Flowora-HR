@@ -44,6 +44,7 @@ export interface AttendanceOverview {
   overtimeHours: number
   statusDistribution: Array<{ status: string; value: number }>
   anomalyTrend: Array<{ date: string; value: number }>
+  leaveTypeDistribution: Array<{ leaveType: string; hours: number }>
 }
 
 export interface AttendanceGroupScope {

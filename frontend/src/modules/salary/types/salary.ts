@@ -126,6 +126,9 @@ export interface SalaryOverview {
   totalNetSalary: number
   statusDistribution: Array<{ status: string; count: number }>
   netSalaryTrend: Array<{ month: string; value: number }>
+  costTrend: Array<{ month: string; grossSalary: number; netSalary: number }>
+  itemComposition: Array<{ itemName: string; amount: number }>
+  salaryChangeDistribution: Array<{ range: string; count: number }>
 }
 
 export type RemoteStatus = 'idle' | 'loading' | 'success' | 'empty' | 'forbidden' | 'unavailable' | 'error'
