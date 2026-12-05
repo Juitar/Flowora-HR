@@ -27,6 +27,10 @@ HRMS 前后端项目骨架。需求与接口设计以 `HRMS-Docks/定稿文档` 
 
 前端开发地址为 `http://localhost:5173`，后端为 `http://localhost:8080`。Vite 会将 `/api` 请求代理至后端。
 
+## 前端演示模式
+
+在 `frontend` 目录运行 `npm install` 后执行 `npm run dev:demo`，打开终端显示的地址。演示模式无需后端或账号，使用本地模拟身份和数据，Flora 支持简单问答与演示会话；会话保存在页面内存，刷新后清空。演示数据并未覆盖全部接口，业务写操作不会提交。普通 `npm run dev` 仍连接后端并使用正常鉴权，生产构建不会启用演示模式。
+
 本机 Redis/MinIO 仅在需要时执行 `docker compose up -d`；云端 MySQL 不再由 Compose 启动。若 Redis 与对象存储也采用云服务，则不需要 Docker。
 
 上述 PowerShell 设置只在当前终端有效，不会修改系统或用户环境变量。可先执行 `mvn -version`，确认输出为 Java 21。

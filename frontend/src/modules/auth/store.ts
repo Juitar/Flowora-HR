@@ -3,6 +3,7 @@ import { authApi } from './api'
 import { tokenStorage } from '../../shared/auth/tokenStorage'
 import { broadcastLogout } from '../../shared/auth/sessionEvents'
 import type { AuthUser, ChangePasswordRequest, LoginRequest, PermissionMenu } from './types'
+import { navigationGroups } from '../../app/pageRegistry'
 
 type AuthState = {
   initialized: boolean
@@ -31,10 +32,21 @@ const emptyState = {
   forceChangePassword: false,
 }
 
+const localPreview = import.meta.env.DEV && import.meta.env.MODE === 'demo'
+const previewMenus: PermissionMenu[] = navigationGroups.flatMap((group) => group.items.map((item) => ({
+  id: item.key, permissionCode: '', name: item.label, path: item.key,
+  component: null, icon: null, sortOrder: 0, children: [],
+})))
+const previewState = {
+  user: { userId: 'preview', employeeId: null, employeeNo: 'preview', realName: '本地预览', tokenVersion: 0 },
+  roles: ['PREVIEW'], permissions: ['process:instance:view', 'process:task:list', 'process:outbox:manage', 'att:leave:apply', 'att:overtime:apply', 'att:repair:apply', 'att:record:view', 'ai:assistant:log:view', 'ai:assistant:todo:view', 'profile:attendance:view', 'profile:payslip:view', 'report:hr:view', 'report:dept:view', 'report:attendance:view', 'report:decision:view', 'flow:transfer:view', 'sys:role:list', 'sys:user:account'],
+  menus: previewMenus, dataScope: 'ALL', permissionVersion: 0, forceChangePassword: false,
+}
+
 export const useAuthStore = create<AuthState>((set) => ({
-  initialized: false,
+  initialized: localPreview,
   loading: false,
-  ...emptyState,
+  ...(localPreview ? previewState : emptyState),
   initialize: async () => {
     try {
       const current = await authApi.currentUser()

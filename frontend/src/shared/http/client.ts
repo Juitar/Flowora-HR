@@ -17,6 +17,10 @@ export const httpClient = axios.create({
   withCredentials: true,
 })
 
+if (import.meta.env.DEV && import.meta.env.MODE === 'demo') {
+  httpClient.defaults.adapter = async (config) => (await import('./previewAdapter')).previewAdapter(config)
+}
+
 export class ApiError extends Error {
   constructor(message: string, public readonly status?: number, public readonly data?: unknown) {
     super(message)

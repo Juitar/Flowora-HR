@@ -296,6 +296,7 @@ export function AppLayout() {
               </div>
             </Header>
             <Content className="page-content">
+              {import.meta.env.DEV && import.meta.env.MODE === 'demo' && <div role="status" style={{ padding: '8px 16px', marginBottom: 12, borderRadius: 8, background: '#fff7e6', color: '#874d00' }}>本地预览 · 页面数据为模拟数据，业务操作不会提交</div>}
               <AppErrorBoundary scope="page"><Outlet /></AppErrorBoundary>
             </Content>
           </Layout>

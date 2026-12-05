@@ -68,6 +68,7 @@ export const aiApi = {
 }
 
 export async function streamAiMessage(input: { sessionId: string; question: string; context: AiPageContext; requestId?: string; clientMessageId?: string; signal?: AbortSignal; onEvent: (name: string, event: AiStreamEvent) => void }): Promise<void> {
+  if (import.meta.env.DEV && import.meta.env.MODE === 'demo') return (await import('./demo')).demoAi.send(input)
   const token = tokenStorage.get()
   const requestId = input.requestId ?? crypto.randomUUID()
   const clientMessageId = input.clientMessageId ?? crypto.randomUUID()
